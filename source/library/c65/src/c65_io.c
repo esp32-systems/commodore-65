@@ -18,7 +18,8 @@
 //      $D000-$D07F     VIC-III             $D600-$D6FF     UART (not done : $D607 kept)
 //      $D080-$D09F     F011 floppy drive   $D700-$D7FF     DMA controller
 //      $D100-$D3FF     palette (red, green, blue)
-//      $D400-$D5FF     SIDs                $D800-$DBFF     colour RAM (the first 1K)
+//      $D400-$D5FF     SIDs ($D400 right,  $D800-$DBFF     colour RAM (the first 1K)
+//                      $D440 left)
 //
 //      and always $DC00 CIA1, $DD00 CIA2 (or, with VIC-III register $30 bit 0, the second
 //      1K of the colour RAM, $DC00-$DFFF).
@@ -31,11 +32,12 @@ uint8_t c65PortD607 = 0xFF;
 
 #define COLOUR_RAM_AT_DC00  (VICRegister(0x30) & 1)
 
-static uint8_t _ReadSID(int addr) {                                                 // (No SIDs yet : the mouse
-    return 0xFF;                                                                    // pots read nothing.)
+static uint8_t _ReadSID(int addr) {                                                 // Bit 6 : which SID
+    return SIDRead(&c65SID[(addr >> 6) & 1],addr & 31);
 }
 
 static void _WriteSID(int addr,uint8_t data) {
+    SIDWrite(&c65SID[(addr >> 6) & 1],addr & 31,data);
 }
 
 /**
@@ -109,26 +111,4 @@ void C65IOWrite(uint32_t address,uint8_t data) {
             if ((addr & 15) == 0) CPUStopExecution();                               // A job starts : the CPU waits.
             break;
     }
-}
-
-// *******************************************************************************************
-//
-//          The F011 floppy controller : for now, registers only, and no disk.
-//
-// *******************************************************************************************
-
-static uint8_t fdcRegisters[16];
-
-void C65FDCReset(void) {
-    memset(fdcRegisters,0,sizeof(fdcRegisters));
-    fdcRegisters[8] = fdcRegisters[9] = 0xFF;                                       // Clock, step
-}
-
-uint8_t C65FDCRead(int reg) {
-    if (reg == 2 || reg == 3) return 0;                                             // Status : not busy, no disk
-    return fdcRegisters[reg & 15];
-}
-
-void C65FDCWrite(int reg,uint8_t data) {
-    fdcRegisters[reg & 15] = data;
 }

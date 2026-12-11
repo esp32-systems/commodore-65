@@ -51,7 +51,7 @@ add_compile_options(-Wall -Wno-unused-variable -Wno-unused-function -Werror -Wno
 include_directories(include)
 set(LIBDIR ${ROOTDIR}/library)
 include_directories(${LIBDIR}/include)
-foreach(part common display usb keyboard hid sound storage cpu4510 cia dma vic3 c65)
+foreach(part common display usb keyboard hid sound storage cpu4510 cia dma vic3 sid c65)
     include_directories(${LIBDIR}/${part}/include)
 endforeach()
 
@@ -72,6 +72,7 @@ file(GLOB_RECURSE SHARED_LIB
     "${LIBDIR}/cia/src/*.c"
     "${LIBDIR}/dma/src/*.c"
     "${LIBDIR}/vic3/src/*.c"
+    "${LIBDIR}/sid/src/*.c"
     "${LIBDIR}/c65/src/*.c")
 if (CPU_DEBUGGER)
     file(GLOB debugger_sources "${LIBDIR}/cpu4510/debugger/*.c")

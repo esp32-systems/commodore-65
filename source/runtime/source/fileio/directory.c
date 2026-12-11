@@ -97,7 +97,7 @@ int32_t FSCloseDirectory(int32_t handle) {
     int32_t err = FSGetValidateHandle(handle,true,(void **)&ppDir);                     // Validate the handle and get the directory object.
     if (err != 0) return err;
     FSFreeRecord(handle);                                                               // Free up the handle.
-    closedir(*ppDir);
-    return FSMapErrorCode();                                                            // Close it and return mapped error code.
+    if (closedir(*ppDir) != 0) return FSMapErrorCode();                                 // Close it : errno only if it failed.
+    return 0;
 }
 

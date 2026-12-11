@@ -30,6 +30,7 @@
 //
 
 #include <string.h>
+#include <ctype.h>
 #include "c65_module_local.h"
 #include "keyboard_module.h"
 #include "usb_keycodes.h"
@@ -70,6 +71,39 @@ static const uint8_t keyMap[][2] = {
 static uint8_t matrix[10];                                                          // Bit clear : pressed
 static bool restore;
 
+//
+//      Typing : characters, and their keys (SHIFTED for the shifted ones).
+//
+static const char typeChars[] = "abcdefghijklmnopqrstuvwxyz0123456789 \r\n\":;,.=+-*/()!$<>?";
+static const uint8_t typeKeys[] = {
+    0x12,0x34,0x24,0x22,0x16,0x25,0x32,0x35,0x41,0x42,0x45,0x52,0x44,                // a-m
+    0x47,0x46,0x51,0x76,0x21,0x15,0x26,0x36,0x37,0x11,0x27,0x31,0x14,                // n-z
+    0x43,0x70,0x73,0x10,0x13,0x20,0x23,0x30,0x33,0x40,                               // 0-9
+    0x74,0x01,0x01,0x73|SHIFTED,0x55,0x62,0x57,0x54,0x65,0x50,0x53,0x61,0x67,        // space ... /
+    0x33|SHIFTED,0x40|SHIFTED,0x70|SHIFTED,0x13|SHIFTED,0x57|SHIFTED,0x54|SHIFTED,0x67|SHIFTED
+};
+
+#define TYPE_FRAMES     (3)                                                         // Frames a key is down, and up
+
+static char typeBuffer[256];
+static int typePosition = -1,typeFrame;                                             // -1 : not typing
+
+/**
+ * @brief      Type some text, as if on the keyboard : a key every 6 frames. Letters are
+ *             typed unshifted (upper case on the C65), \n is RETURN.
+ *
+ * @param[in]  text  The text (up to 255 characters); it is copied.
+ */
+void C65TypeText(const char *text) {
+    strncpy(typeBuffer,text,sizeof(typeBuffer) - 1);typeBuffer[sizeof(typeBuffer) - 1] = '\0';
+    typePosition = 0;typeFrame = 0;
+}
+
+//
+//      Press the next typed key, if typing.
+//
+static void _PressTyped(void);
+
 static void _Press(int pos) {
     matrix[pos >> 4] &= ~(1 << (pos & 7));
 }
@@ -88,6 +122,22 @@ void C65KeyboardUpdate(void) {
             if (pos & SHIFTED) _Press(RIGHT_SHIFT);
         }
     }
+    _PressTyped();
+}
+
+static void _PressTyped(void) {
+    if (typePosition < 0) return;
+    char c = tolower(typeBuffer[typePosition]);
+    if (c == '\0') { typePosition = -1;return; }
+    if (typeFrame < TYPE_FRAMES) {                                                  // Down
+        const char *p = strchr(typeChars,c);
+        if (p != NULL) {
+            int pos = typeKeys[p - typeChars];
+            _Press(pos);
+            if (pos & SHIFTED) _Press(RIGHT_SHIFT);
+        }
+    }
+    if (++typeFrame == TYPE_FRAMES * 2) { typeFrame = 0;typePosition++; }           // then up, then the next.
 }
 
 /**

@@ -24,3 +24,5 @@ void C65Reset(void);
 bool C65RunScanline(void);                                                          // true at the end of a frame
 void C65RunFrame(void);                                                             // A frame (1/50s), and the keyboard.
 uint8_t C65ReadPhysical(uint32_t address);                                          // 20 bit address
+void C65TypeText(const char *text);                                                  // Type, as on the keyboard
+bool C65InsertDisk(int drive,const char *image);                                    // A D81 file in drive 0 or 1 (NULL : out)

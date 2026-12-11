@@ -15,12 +15,14 @@
 #include <stdlib.h>
 #include <string.h>
 #include "c65_module_local.h"
+#include "sound_module.h"
 #ifndef RUNTIME
 #include "esp_heap_caps.h"
 #endif
 
 uint8_t *c65Memory;
 CIASTATE c65CIA1,c65CIA2;
+SIDSTATE c65SID[2];
 
 static uint32_t readMap[16],writeMap[16];                                           // Added to an address, for each 4K
 static uint32_t mapMask,mapLow,mapHigh;                                             // MAP's mask and offsets
@@ -200,6 +202,15 @@ static void _SpeedChanged(bool fast) {
     CPUSetSlow(!fast);
 }
 
+//
+//      The sound task's source : the SIDs, $D400 on the right, $D440 on the left.
+//
+static void _SoundSource(int16_t *stereo,int frames) {
+    memset(stereo,0,frames * 2 * sizeof(int16_t));
+    SIDRender(&c65SID[1],stereo,frames,2);
+    SIDRender(&c65SID[0],stereo + 1,frames,2);
+}
+
 static uint8_t _DMAReadIO(uint32_t a) { return C65IORead(a); }
 static void _DMAWriteIO(uint32_t a,uint8_t d) { C65IOWrite(a,d); }
 static void _DMAWriteMemory(uint32_t a,uint8_t d) { C65WritePhysical(a & 0xFFFFF,d); }
@@ -234,7 +245,11 @@ bool C65Initialise(const uint8_t *rom) {
     CIAInitialise(&c65CIA2,_CIA2OutA,NULL,_CIA2InA,_CIA2InB,_CIA2Interrupt);
     static const DMAACCESS dma = { C65ReadPhysical,_DMAWriteMemory,_DMAReadIO,_DMAWriteIO };
     DMAInitialise(&dma,rom);
+    SIDInitialise(&c65SID[0],SNDGetSampleFrequency());
+    SIDInitialise(&c65SID[1],SNDGetSampleFrequency());
+    C65FDCInitialise();
     C65Reset();
+    SNDSetSource(_SoundSource);
     return true;
 }
 
@@ -247,6 +262,7 @@ void C65Reset(void) {
     VICReset();
     CIAReset(&c65CIA1);CIAReset(&c65CIA2);
     DMAReset();
+    SIDReset(&c65SID[0]);SIDReset(&c65SID[1]);
     C65FDCReset();
     c65PortD607 = 0xFF;
     irqCIA = irqVIC = false;nmiLevel = 0;

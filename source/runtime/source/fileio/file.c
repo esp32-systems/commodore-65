@@ -88,8 +88,8 @@ int32_t FSSeek(int32_t handle,uint32_t position) {
     FILE **ppFile;
     int32_t err = FSGetValidateHandle(handle,false,(void **)&ppFile);               // Validate the handle and get the file object.
     if (err != 0) return err;
-    fseek(*ppFile,position,SEEK_SET);
-    return FSMapErrorCode();                                                        // Try to do the move.
+    if (fseek(*ppFile,position,SEEK_SET) != 0) return FSMapErrorCode();             // Try to do the move
+    return 0;                                                                       // (errno only means something if it failed).
 }
 
 /**
@@ -121,6 +121,6 @@ int32_t FSClose(int32_t handle) {
     int32_t err = FSGetValidateHandle(handle,false,(void **)&ppFile);               // Validate the handle and get the file object.
     if (err != 0) return err;
     FSFreeRecord(handle);                                                           // Free up the handle.
-    fclose(*ppFile);
-    return FSMapErrorCode();
+    if (fclose(*ppFile) != 0) return FSMapErrorCode();                              // (errno only if it failed.)
+    return 0;
 }

@@ -13,6 +13,9 @@ This emulator owes most of its knowledge of the C65 to **xemu**, by LGB (Gábor 
 | DMA controller (`library/dma`) | `targets/c65/dma65.c` |
 | VIC-III (`library/vic3`) | `targets/c65/vic3.c` |
 | The C65 machine (`library/c65` : memory map, I/O, keyboard) | `targets/c65/commodore_65.c`, `xemu/c64_kbd_mapping.c` |
+| F011 floppy controller and D81 images (`library/c65`) | `xemu/f011_core.c`, `xemu/d81access.c` |
+
+The SID (`library/sid`) is not from xemu : xemu's is derived from TinySid, under a non-commercial licence (CC BY-NC-SA) that can't be combined with the GPL, so it was written for this project.
 
 Each file adapted from xemu says so at its top. Thanks to LGB for xemu, and for making it open.
 

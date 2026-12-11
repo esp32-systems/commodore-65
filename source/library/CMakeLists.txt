@@ -15,7 +15,7 @@
 #
 # *******************************************************************************************
 
-set(LIBRARY_PARTS common display usb keyboard hid sound storage cpu4510 cia dma vic3 c65)
+set(LIBRARY_PARTS common display usb keyboard hid sound storage cpu4510 cia dma vic3 sid c65)
 
 set(LIBRARY_SOURCES "")
 set(LIBRARY_INCLUDES include)

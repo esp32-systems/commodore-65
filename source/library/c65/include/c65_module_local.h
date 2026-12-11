@@ -19,6 +19,7 @@
 #include "cia_module.h"
 #include "dma_module.h"
 #include "vic3_module.h"
+#include "sid_module.h"
 
 //
 //      The memory : RAM $00000-$1FFFF (the colour RAM is its last 2K, $1F800), the ROM
@@ -31,12 +32,14 @@
 
 extern uint8_t *c65Memory;
 extern CIASTATE c65CIA1,c65CIA2;
+extern SIDSTATE c65SID[2];                                                          // $D400 (right), $D440 (left)
 extern uint8_t c65PortD607;
 
 void C65ApplyMemoryConfig(void);
 void C65WritePhysical(uint32_t address,uint8_t data);
 uint8_t C65IORead(uint32_t address);
 void C65IOWrite(uint32_t address,uint8_t data);
+void C65FDCInitialise(void);
 void C65FDCReset(void);
 uint8_t C65FDCRead(int reg);
 void C65FDCWrite(int reg,uint8_t data);
