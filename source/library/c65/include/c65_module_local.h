@@ -31,6 +31,8 @@
 #define IO_START        (0x10FF00)                                                  // and anything from here is I/O.
 
 extern uint8_t *c65Memory;
+extern uint8_t *c65Expansion;                                                       // The expansion RAM (NULL : none)
+extern uint8_t c65ExpansionControl;                                                 // Its controller's register ($D0A0)
 extern CIASTATE c65CIA1,c65CIA2;
 extern SIDSTATE c65SID[2];                                                          // $D400 (right), $D440 (left)
 extern uint8_t c65PortD607;

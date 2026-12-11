@@ -66,7 +66,8 @@ uint8_t C65IORead(uint32_t address) {
         case 0x00:
             if (addr < 0x80) return VICRead(addr);
             if (addr < 0xA0) return C65FDCRead(addr & 15);
-            return 0xFF;
+            if (addr == 0xA0) return (c65Expansion != NULL) ? 0x7F : 0xFF;           // The RAM expansion controller :
+            return 0xFF;                                                            // bit 7 low if there is one.
         case 0x04:case 0x05:
             return _ReadSID(addr);
         case 0x06:
@@ -104,6 +105,7 @@ void C65IOWrite(uint32_t address,uint8_t data) {
         case 0x00:
             if (addr < 0x80) VICWrite(addr,data);
             else if (addr < 0xA0) C65FDCWrite(addr & 15,data);
+            else if (addr == 0xA0) c65ExpansionControl = data & 15;                 // The RAM expansion controller
             break;
         case 0x01:case 0x02:case 0x03:
             VICWritePalette(addr - 0x100,data);

@@ -21,6 +21,20 @@
 #endif
 
 uint8_t *c65Memory;
+uint8_t *c65Expansion = NULL;
+uint8_t c65ExpansionControl = 0;
+
+//
+//      The expansion RAM (the RAM Expansion Controller, C65 specification 2.8) : 1MB. The
+//      CPU sees 512K of it at $80000-$FFFFF, the half bit 3 of its register ($D0A0) picks ;
+//      the DMA controller sees all of it at $400000 (repeated, to 8MB), where the ROM
+//      looks for it. The VIC-III bits of the register aren't done : the VIC sees its 128K.
+//
+#define CPU_WINDOW      (0x80000)                                                   // 512K
+#define IS_EXPANSION(p) ((p) >= C65_EXPANSION_START && (p) <= 0xFFFFF && c65Expansion != NULL)
+#define EXPANSION(p)    c65Expansion[(p) - C65_EXPANSION_START + ((c65ExpansionControl & 8) ? CPU_WINDOW : 0)]
+#define DMA_EXPANSION   (0x400000)
+#define IS_DMA_EXPANSION(p) ((p) - DMA_EXPANSION < DMA_EXPANSION && c65Expansion != NULL)
 CIASTATE c65CIA1,c65CIA2;
 SIDSTATE c65SID[2];
 
@@ -40,7 +54,7 @@ static int nmiLevel;                                                            
 static uint8_t _ReadOther(uint32_t p) {
     if (p >= IO_START) return C65IORead(p);
     p &= 0xFFFFF;
-    return (p < MEMORY_SIZE) ? c65Memory[p] : 0xFF;
+    return C65ReadPhysical(p);
 }
 
 static inline __attribute__((always_inline)) uint8_t _Read(uint16_t a) {
@@ -75,6 +89,7 @@ static void _WriteRMW(uint16_t a,uint8_t old,uint8_t d) {
 static inline __attribute__((always_inline)) uint8_t *_Pointer(uint16_t a) {
     uint32_t p = readMap[a >> 12] + a;
     if (__builtin_expect(p < MEMORY_SIZE,1)) return c65Memory + p;
+    if (IS_EXPANSION(p)) return &EXPANSION(p);                                      // (Code can run there.)
     notMemory = 0xFF;
     return &notMemory;
 }
@@ -104,6 +119,8 @@ void C65WritePhysical(uint32_t address,uint8_t data) {
         if (change) C65ApplyMemoryConfig();
     } else if (address < C65_RAM_SIZE) {
         c65Memory[address] = data;
+    } else if (IS_EXPANSION(address)) {
+        EXPANSION(address) = data;
     }
 }
 
@@ -180,7 +197,18 @@ bool C65GetTextScreen(uint8_t **chars,int *columns,int *rows) {
  * @brief      Read a physical address (as the DMA controller does).
  */
 uint8_t C65ReadPhysical(uint32_t address) {
-    return (address < MEMORY_SIZE) ? c65Memory[address] : 0xFF;
+    if (address < MEMORY_SIZE) return c65Memory[address];
+    if (IS_EXPANSION(address)) return EXPANSION(address);
+    return 0xFF;
+}
+
+//
+//      The DMA controller's addresses are 23 bits : the expansion RAM is also at $400000 up,
+//      where the ROM looks for it (repeated every 1MB). Nothing else is above 1MB.
+//
+static uint8_t _DMAReadMemory(uint32_t a) {
+    if (IS_DMA_EXPANSION(a)) return c65Expansion[(a - DMA_EXPANSION) % C65_EXPANSION_SIZE];
+    return (a <= 0xFFFFF) ? C65ReadPhysical(a) : 0xFF;
 }
 
 /**
@@ -295,7 +323,10 @@ static void _SoundSource(int16_t *stereo,int frames) {
 
 static uint8_t _DMAReadIO(uint32_t a) { return C65IORead(a); }
 static void _DMAWriteIO(uint32_t a,uint8_t d) { C65IOWrite(a,d); }
-static void _DMAWriteMemory(uint32_t a,uint8_t d) { C65WritePhysical(a & 0xFFFFF,d); }
+static void _DMAWriteMemory(uint32_t a,uint8_t d) {
+    if (IS_DMA_EXPANSION(a)) c65Expansion[(a - DMA_EXPANSION) % C65_EXPANSION_SIZE] = d;
+    else if (a <= 0xFFFFF) C65WritePhysical(a,d);                                   // (Not above 1MB : nothing there.)
+}
 
 // *******************************************************************************************
 //
@@ -318,6 +349,13 @@ bool C65Initialise(const uint8_t *rom) {
     c65Memory = malloc(MEMORY_SIZE);
     #endif
     if (c65Memory == NULL) return false;
+    #ifndef RUNTIME                                                                 // The expansion RAM, in PSRAM (it is
+    c65Expansion = heap_caps_malloc(C65_EXPANSION_SIZE,MALLOC_CAP_SPIRAM);          // only reached by the slower paths).
+    if (c65Expansion == NULL) LOG("No memory for the expansion RAM");
+    #else
+    c65Expansion = malloc(C65_EXPANSION_SIZE);
+    #endif
+    if (c65Expansion != NULL) memset(c65Expansion,0xFF,C65_EXPANSION_SIZE);
     memset(c65Memory,0xFF,C65_RAM_SIZE);
     memcpy(c65Memory + C65_RAM_SIZE,rom,C65_ROM_SIZE);
 
@@ -325,7 +363,7 @@ bool C65Initialise(const uint8_t *rom) {
     VICInitialise(&vic,c65Memory);
     CIAInitialise(&c65CIA1,NULL,NULL,_CIA1InA,_CIA1InB,_CIA1Interrupt);
     CIAInitialise(&c65CIA2,_CIA2OutA,NULL,_CIA2InA,_CIA2InB,_CIA2Interrupt);
-    static const DMAACCESS dma = { C65ReadPhysical,_DMAWriteMemory,_DMAReadIO,_DMAWriteIO };
+    static const DMAACCESS dma = { _DMAReadMemory,_DMAWriteMemory,_DMAReadIO,_DMAWriteIO };
     DMAInitialise(&dma,rom);
     SIDInitialise(&c65SID[0],SNDGetSampleFrequency());
     SIDInitialise(&c65SID[1],SNDGetSampleFrequency());
@@ -347,6 +385,7 @@ void C65Reset(void) {
     SIDReset(&c65SID[0]);SIDReset(&c65SID[1]);
     C65FDCReset();
     C65UartReset();
+    c65ExpansionControl = 0;
     c65PortD607 = 0xFF;
     irqCIA = irqVIC = false;nmiLevel = 0;
     cpu4510.lines = 0;

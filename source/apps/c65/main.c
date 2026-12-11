@@ -215,7 +215,8 @@ int MAINPROGRAM(void) {
             }
             busy += COMClockMicroseconds() - now;
             if (++frames == 250) {                                                  // Every 5 seconds, how busy.
-                LOG("%u%% of the time running the C65",(unsigned)(busy * 100 / (250 * FRAME_US)));
+                LOG("%u%% of the time running the C65, %uK of on chip memory free",
+                    (unsigned)(busy * 100 / (250 * FRAME_US)),(unsigned)(COMGetFreeSystemMemory() / 1024));
                 frames = 0;busy = 0;
             }
         }

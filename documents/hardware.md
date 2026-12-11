@@ -102,7 +102,7 @@ TinyUSB's mass storage host (only built when USESDCARD is 0), with a FatFs drive
 
 ## Internal RAM
 
-The application's large arrays must not be static (in .bss) : they go on the heap. A 100K static array moves .bss into the second internal RAM region (from $4FF40000), and the board then fails while starting, before app_main(), with a cache access error ; the same array from malloc() is fine. Memory the emulator wants fast (the C65's RAM, for one) is allocated from the internal heap (heap_caps_malloc(..., MALLOC_CAP_INTERNAL)).
+The application's large arrays must not be static (in .bss) : they go on the heap. A 100K static array moves .bss into the second internal RAM region (from $4FF40000), and the board then fails while starting, before app_main(), with a cache access error ; the same array from malloc() is fine. Memory the emulator wants fast (the C65's RAM, for one) is allocated from the internal heap (heap_caps_malloc(..., MALLOC_CAP_INTERNAL)). The C65's 1MB of expansion RAM is in PSRAM (MALLOC_CAP_SPIRAM) : it is only reached by the slower paths. With the C65 running, about 323K of internal RAM is free ; the log says how much every 5 seconds.
 
 ## The UART (UEXT)
 

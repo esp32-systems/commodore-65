@@ -18,6 +18,8 @@
 
 #define C65_ROM_SIZE    (0x20000)                                                   // 128K ROM,
 #define C65_RAM_SIZE    (0x20000)                                                   // 128K RAM.
+#define C65_EXPANSION_START (0x80000)                                               // 1MB of expansion RAM : the CPU sees
+#define C65_EXPANSION_SIZE  (0x100000)                                              // half, at $80000-$FFFFF.
 
 bool C65Initialise(const uint8_t *rom);                                             // The machine, reset.
 void C65Reset(void);

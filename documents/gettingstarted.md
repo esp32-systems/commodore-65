@@ -136,6 +136,34 @@ The C65's drive takes 3.5" double sided disks, 800K, formatted as the Commodore 
 
 `default.d81` is the demo disk : `RUN "START"` shows the demos, and runs the one picked (R on the disk menu, below, resets and does this). The demos are in `source/demos`, each in its own directory; `make` there builds the disk, `make runtime` puts it in the PC's storage, and `make board` copies it to the board's SD card. `helloworld` is a small program to start your own from.
 
+### Expansion RAM
+
+The C65 has 1MB of expansion RAM, as the C65's RAM expansion card would give it : the start up screen says "1024K EXPANSION RAM", and FRE(2) is 16 (64K banks). BASIC uses it with BANK : BANK 8 to 15 are the expansion RAM ($80000-$FFFFF : the CPU sees 512K of it at a time, chosen by bit 3 of $D0A0). The DMA controller sees all of it, at $400000. On the board it is in the PSRAM.
+
+### Writing BASIC on the PC
+
+`source/environment/scripts/basic.py` turns a BASIC program written in a text file, in any editor, into a PRG file the C65 can load and run :
+
+```
+basic.py game.txt                  # makes game.prg
+basic.py game.txt -o other.prg     # names it
+basic.py game.txt --c64            # C64 BASIC (for GO64) : loaded at $0801
+```
+
+- **The text** is as it would be typed : a line number, then the statements. Keywords can be in either case, and all of BASIC 10's are known (DLOAD, BANK, BEGIN, and the rest). Lines can be in any order; blank lines, and lines starting with `#` or `;`, are skipped.
+- **Letters** : lower case is shown as capitals on the C65 (its normal upper case mode), and capitals as the shifted graphics, as typing them would. A file typed all in capitals, as listings often are, is all unshifted.
+- **Codes** : in quotes, names in braces are control codes, as in printed listings : `{clr}`, `{home}`, `{up}` `{down}` `{left}` `{right}`, `{rvs on}` `{rvs off}`, `{del}` `{inst}`, `{f1}`-`{f8}`, the colours `{blk}` `{wht}` `{red}` `{cyn}` `{pur}` `{grn}` `{blu}` `{yel}` `{orng}` `{brn}` `{lred}` `{gry1}` `{gry2}` `{lgrn}` `{lblu}` `{gry3}`, or any byte, `{147}` or `{$93}`. `{down*5}` (or `{5 down}`) repeats one.
+- **Errors** (no line number, an unknown code, a line too long) give the line of the text file.
+
+To run it, put it on a disk (`control.py d81 put game.prg`), or load it straight into memory : `control.py load game.prg` then `control.py run`, or `make run ARGS="-load game.prg -run"` on the PC. For example :
+
+```
+10 print "{clr}{down*2}hello"
+20 for i=1 to 3:print i:next
+```
+
+**A ROM bug** : in a program, `RUN "NAME"` gives ?BREAK ERROR, with the 911210 ROM (typed, it works). Use `DLOAD "NAME"` in a program instead : it loads the program and runs it from the start. The demo menu does this.
+
 ### Changing disks
 
 **Print Screen** opens the disk menu, over the C65's screen. The C65 stops while it is open.
