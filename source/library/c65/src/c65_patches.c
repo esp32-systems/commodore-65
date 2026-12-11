@@ -98,6 +98,15 @@ static const uint8_t runNew[] = { 0x18,0x18,0x18 };                             
 //      with) is made the channel buffer's header, and read in, all of it. The channel's
 //      block count ($69,$75) is set to the sectors counted, and it goes on as before.
 //
+//      A file of one sector skips the chain (at $B4FB) and so the fix : its block count
+//      starts at 1, not 0, and the directory has one block too many. So $B4FB's LDA $02 :
+//      BEQ jumps to $C3EA, which sets the count to 0 for one sector, else goes to $C376 :
+//
+//      $C3EA   LDA $02 : BEQ .one  ; the first sector's link : 0 if there is only one
+//              JMP $C376
+//      .one    LDX $04 : LDA #0 : STA $69,X : STA $75,X
+//              JMP $B509
+//
 //      $C376   SMB5 $10            ; as it was : allow blocks already allocated
 //              SMB7 $10            ; count the sectors
 //              LDA #0 : STA $01C4 : STA $01C5
@@ -120,6 +129,12 @@ static const uint8_t runNew[] = { 0x18,0x18,0x18 };                             
 
 static const uint8_t appendJumpOld[] = { 0xD7,0x10,0x20 };                          // $B4FF : SMB5 $10 : JSR ..
 static const uint8_t appendJumpNew[] = { 0x4C,0x76,0xC3 };                          //         JMP $C376
+static const uint8_t appendOneOld[] = { 0xA5,0x02,0xF0 };                          // $B4FB : LDA $02 : BEQ ..
+static const uint8_t appendOneNew[] = { 0x4C,0xEA,0xC3 };                          //         JMP $C3EA
+static const uint8_t appendOneCode[] = {
+    0xA5,0x02, 0xF0,0x03, 0x4C,0x76,0xC3,                                           // $C3EA
+    0xA6,0x04, 0xA9,0x00, 0x95,0x69, 0x95,0x75, 0x4C,0x09,0xB5
+};
 static const uint8_t appendCodeNew[] = {
     0xD7,0x10, 0xF7,0x10, 0xA9,0x00, 0x8D,0xC4,0x01, 0x8D,0xC5,0x01,
     0x20,0xC9,0x8B, 0x57,0x10, 0x77,0x10,
@@ -128,9 +143,68 @@ static const uint8_t appendCodeNew[] = {
     0xA6,0x04, 0xAD,0xC4,0x01, 0x95,0x69, 0xAD,0xC5,0x01, 0x95,0x75,
     0x20,0x1D,0x94, 0x4C,0x09,0xB5
 };
-static const uint8_t unused[sizeof(appendCodeNew)] = {                              // $C376 : (unused, $FF)
+static const uint8_t unused[sizeof(appendCodeNew)] = {                              // (Unused bytes, $FF)
     [0 ... sizeof(appendCodeNew)-1] = 0xFF
 };
+
+// *******************************************************************************************
+//
+//      CONCAT (the DOS's C:NEW=OLD1,OLD2) always gives 34,MISSING FILENAME.
+//
+//      The copy command ($A522) looks for the colon with $A3DC, which counts the commas
+//      before it in X, then for the "=" (twice) with $A3E3, which goes on counting commas
+//      in X. At $A579 it calls $A372, which gives the error if X, meant to be the commas
+//      before the colon, isn't 0 : with two files after the "=" there is always one.
+//
+//      The fix : X, as $A3DC left it, is kept on the stack while the "=" is looked for,
+//      and put back before $A372. The command's PHY : JSR $A3E3 ($A545) and PLY : JSR
+//      $A372 ($A579) become jumps to the unused bytes after APPEND's fix :
+//
+//      $C3B6   PHX : PHY : JSR $A3E3 : JMP $A549
+//      $C3BE   PLY : PLX : JSR $A372 : JMP $A57D
+//
+//      Then CONCAT (C0:ONE=0:ONE,0:TWO, as BASIC sends it) made a second file ONE, with
+//      ONE and TWO in it, rather than adding TWO to ONE. The copy command appends when the
+//      new file is the first old one ($A66F), seeing that by where their directory entries
+//      were found ($0117 and $0121, for each name). But the directory search gives an
+//      entry to only the first name that matches it, so the new file is never found, and
+//      the test always fails. The fix : the test ($A681) compares the names instead, as
+//      they are in the command ($0200, from $0151 for the new file, up to the "=", and
+//      $0152 for the first old one, up to the ","). The append uses the old file's entry.
+//
+//      $C3C6   LDX $0151 : LDY $0152
+//      .loop   LDA $0200,X : CMP #'=' : BEQ .end   ; the end of the new file's name
+//              CMP $0200,Y : BNE .not
+//              INX : INY : BRA .loop
+//      .end    LDA $0200,Y : CMP #',' : BNE .not   ; the old file's ends there too ?
+//              JMP $A691                           ; the same : append
+//      .not    JMP $A6DE                           ; not : copy, as before
+//
+// *******************************************************************************************
+
+static const uint8_t concatOld1[] = { 0x5A,0x20,0xE3 };                             // $A545 : PHY : JSR $A3E3
+static const uint8_t concatNew1[] = { 0x4C,0xB6,0xC3 };                             //         JMP $C3B6
+static const uint8_t concatOld2[] = { 0x7A,0x20,0x72 };                             // $A579 : PLY : JSR $A372
+static const uint8_t concatNew2[] = { 0x4C,0xBE,0xC3 };                             //         JMP $C3BE
+static const uint8_t concatOld3[] = { 0xAD,0x21,0x01 };                             // $A681 : LDA $0121
+static const uint8_t concatNew3[] = { 0x4C,0xC6,0xC3 };                             //         JMP $C3C6
+static const uint8_t concatCodeNew[] = {
+    0xDA, 0x5A, 0x20,0xE3,0xA3, 0x4C,0x49,0xA5,                                     // $C3B6
+    0x7A, 0xFA, 0x20,0x72,0xA3, 0x4C,0x7D,0xA5,                                     // $C3BE
+    0xAE,0x51,0x01, 0xAC,0x52,0x01,                                                 // $C3C6
+    0xBD,0x00,0x02, 0xC9,0x3D, 0xF0,0x09, 0xD9,0x00,0x02, 0xD0,0x0E, 0xE8, 0xC8, 0x80,0xF0,
+    0xB9,0x00,0x02, 0xC9,0x2C, 0xD0,0x03, 0x4C,0x91,0xA6, 0x4C,0xDE,0xA6
+};
+
+// *******************************************************************************************
+//
+//      The version on the start up screen, so a ROM with these fixes can be told from
+//      Commodore's : V0.9B.911210 becomes V0.9C.261211 (the date of the fixes, as yymmdd).
+//
+// *******************************************************************************************
+
+static const uint8_t versionOld[] = { 'V','0','.','9','B','.','9','1','1','2','1','0' };
+static const uint8_t versionNew[] = { 'V','0','.','9','C','.','2','6','1','2','1','1' };
 
 #define BASIC(a)    (0x12000 + (a) - 0x2000)                                        // BASIC, at $2000-$7FFF
 #define DOS(a)      ((a) - 0x8000)                                                  // DOS, at $8000-$BFFF
@@ -142,6 +216,13 @@ static const PATCH patches[] = {
     { "RUN \"NAME\"",BASIC(0x3DF3),3,runOld,runNew },
     { "APPEND (code)",INTERFACE(0xC376),sizeof(appendCodeNew),unused,appendCodeNew },
     { "APPEND",DOS(0xB4FF),3,appendJumpOld,appendJumpNew },
+    { "APPEND (one sector, code)",INTERFACE(0xC3EA),sizeof(appendOneCode),unused,appendOneCode },
+    { "APPEND (one sector)",DOS(0xB4FB),3,appendOneOld,appendOneNew },
+    { "CONCAT (code)",INTERFACE(0xC3B6),sizeof(concatCodeNew),unused,concatCodeNew },
+    { "CONCAT",DOS(0xA545),3,concatOld1,concatNew1 },
+    { "CONCAT ",DOS(0xA579),3,concatOld2,concatNew2 },
+    { "CONCAT  ",DOS(0xA681),3,concatOld3,concatNew3 },
+    { "Version",0x12282,sizeof(versionNew),versionOld,versionNew },          // "BASIC 10.0   V0.9B.911210"
 };
 
 #define PATCH_COUNT (sizeof(patches) / sizeof(patches[0]))

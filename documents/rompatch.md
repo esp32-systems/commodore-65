@@ -9,11 +9,11 @@ The C65's ROM was never finished : Commodore stopped work on the machine with bu
 | IF ... THEN ... : ELSE BEGIN ... BEND skips the rest of the line after BEND | BASIC 10 | yes |
 | `RUN "NAME"` in a program gives ?BREAK ERROR | BASIC 10 | yes |
 | APPEND loses all but the start of a file | DOS | yes |
-| CONCAT gives ?DOS: MISSING FILENAME | DOS | no |
+| CONCAT gives ?DOS: MISSING FILENAME, then makes a second file | DOS | yes |
 
 The fixes are only made to the 911210 ROM, the one built in. Each patch lists the bytes it changes as they are in that ROM, and they are made only if every one is as expected. So another ROM (one given with `-rom`, or `c65.rom` on the SD card), or one already fixed, is left as it is : it is all of the patches, or none. To turn them off, and run the ROM as Commodore left it, build with `C65_ROM_PATCHES` set to 0 (in `c65_module.h`).
 
-The ROM CHECKSUM shown when the C65 starts is different with the patches, as the ROM is.
+The start up screen shows `V0.9C.261211`, not `V0.9B.911210`, so a ROM with the fixes can be told from Commodore's (the date is that of the fixes). The ROM CHECKSUM it shows is different too, as the ROM is.
 
 The fixes are our own, written from the 911210 ROM's code (a disassembly of it, and a trace of what the DOS does). Where someone else found the bug, that is credited below. No code was taken from anywhere else.
 
@@ -51,7 +51,21 @@ Before line 20, F is 1092 bytes in 5 blocks. After it should be 1098 bytes, stil
 
 Described by Dennis Jarvis, who wrote the DOS, in a note with the ROM's source (3rd December 1991, in the [C65 ROM archive](https://bio.nic.funet.fi/pub/cbm/firmware/computers/c65/index.html)'s 911210.zip) : the routine he calls MARKTS doesn't read the file's last sector into the buffer, nor set the header (HDRS) to it. The fix he outlines, never finished, is to read the sector in (READSEC) without the "track and sector only" flag. The fix here does that, in its own way, and also the block count, which his note doesn't mention.
 
-Tested : appending a line, then 60 lines (two new sectors), to a file of 5 sectors ; and to a file whose last sector is exactly full. Bytes read back, blocks in the directory and BLOCKS FREE are all right, and COLLECT (which rebuilds the block allocation) changes nothing.
+A file of one sector was appended to correctly, but its block count in the directory was one too many.
+
+Tested : appending a line, then 60 lines (two new sectors), to a file of 5 sectors ; to a file whose last sector is exactly full ; and to files of one sector. Bytes read back, blocks in the directory and BLOCKS FREE are all right, and COLLECT (which rebuilds the block allocation) changes nothing.
+
+### CONCAT
+
+```
+CONCAT "TWO" TO "ONE"
+```
+
+should add TWO to the end of ONE. It gives ?DOS: MISSING FILENAME (DOS error 34), as does the DOS's command for copying more than one file into a new one (`C:THREE=ONE,TWO`). COPY, of one file, works. With that fixed, CONCAT made a second file called ONE, with ONE and TWO in it, and left the first.
+
+BASIC sends `C0:ONE=0:ONE,0:TWO` : the copy command, with the new file also the first old one, which the DOS should see and append to. Found here.
+
+Tested : CONCAT of one sector files, of a file of 5 sectors to one of 1, and of 5 to 9 ; `C:THREE=ONE,TWO` ; COPY ; CONCAT from a file that isn't there (62,FILE NOT FOUND) ; and a comma before the colon, which is still an error. Bytes, blocks and BLOCKS FREE are right, and COLLECT changes nothing.
 
 ## Bugs looked at, and not fixed
 
@@ -78,8 +92,7 @@ Many others there are for the MEGA65's own hardware (the 45GS02, its keyboard an
 
 ### Looked at, and left
 
-- **Nested BEGIN ... BEND**, said to crash the machine in the same [post](https://c65gs.blogspot.com/2021/02/guest-post-from-bit-shifter-improving.html). Not seen : blocks nested two deep, run and skipped, inside FOR loops, worked. What was seen : with the IF false, `IF 0 THEN BEGIN ... BEND : PRINT "B"` skips the BEGIN block *and* the statements after BEND. That may be meant (the rest of an IF's line belongs to THEN, up to an ELSE, which is looked for after BEND), so it is left alone.
-- **CONCAT** gives ?DOS: MISSING FILENAME, as does the DOS's own command for it (`C0:A=0:A,0:B`). Not looked into.
+- **Nested BEGIN ... BEND**, said to crash the machine in the same [post](https://c65gs.blogspot.com/2021/02/guest-post-from-bit-shifter-improving.html). Not seen : blocks nested two deep, run and skipped, inside FOR loops, worked. What was seen : with the IF false, `IF 0 THEN BEGIN ... BEND : PRINT "B"` skips the BEGIN block *and* the statements after BEND. That is intended : the rest of an IF's line belongs to THEN, up to an ELSE, which is looked for after BEND.
 
 ## Sources
 
@@ -102,7 +115,7 @@ Addresses are as the CPU sees them when the code runs :
 A fix longer than the code it replaces needs room. The ROM has no spare bytes inside BASIC or the DOS, but there are some unused ($FF) close by, in reach while the code runs :
 
 - **$7FFA-$7FFF** (ROM $17FFA), six bytes at the very end of BASIC.
-- **$C376-$C3FF** (ROM $0C376), 138 bytes before the routine at $C400. The DOS runs with ROM $2C000 at $C000, as it calls routines there ($C0CB, $C1A7 and others). Nothing in the ROM refers to these bytes.
+- **$C376-$C3FF** (ROM $0C376), 138 bytes before the routine at $C400 : the fixes use $C376-$C3FB. The DOS runs with ROM $2C000 at $C000, as it calls routines there ($C0CB, $C1A7 and others). Nothing in the ROM refers to these bytes.
 
 `c65_patches.c` has a table of patches : where (as a ROM offset), the bytes that should be there, and what they become. `C65PatchROM()`, called by `C65Initialise()` after it copies the ROM into memory, checks every patch's bytes first, and then makes them all, or none. Below, each fix's bytes, and the 4510 code they are.
 
@@ -205,4 +218,84 @@ D7 10 F7 10 A9 00 8D C4 01 8D C5 01 20 C9 8B 57
 AD C4 01 95 69 AD C5 01 95 75 20 1D 94 4C 09 B5
 ```
 
-CONCAT also calls $B4FB (from $A6D3), so would be fixed by this too, but it doesn't get that far.
+A file of only one sector doesn't follow the chain : $B4FB's `LDA $02 : BEQ $B509` skips it, and with it the fix above, and the block count was left at 1 (one too many). So that becomes a jump to $C3EA, which sets the count to 0 for one sector, or goes on to $C376 :
+
+| Address | ROM | Was | Now |
+| --- | --- | --- | --- |
+| $B4FB | $034FB | `A5 02 F0` | `4C EA C3` |
+| $C3EA | $0C3EA | 18 bytes of `FF` | `A5 02 F0 03 4C 76 C3 A6 04 A9 00 95 69 95 75 4C 09 B5` |
+
+```
+$B4FB   JMP $C3EA           ; was LDA $02 : BEQ $B509
+
+$C3EA   LDA $02             ; the first sector's link
+        BEQ one             ; 0 : there is only one
+        JMP $C376           ; else follow the chain, as above
+one     LDX $04             ; the channel
+        LDA #$00            ; its block count := 0
+        STA $69,X
+        STA $75,X
+        JMP $B509           ; and on, as before
+```
+
+CONCAT appends with this too (from $A6D3).
+
+### CONCAT
+
+The copy command (`C`, at $A522) first looks for the colon with $A3DC, which counts the commas before it in X, then for the "=" (twice : a second "=" gives a file type) with $A3E3, which goes on counting commas in the same X. At $A579 it calls $A372, which gives error 34 if X, meant to be the commas before the colon, isn't 0. After the "=", copying more than one file always has a comma. The fix keeps X, as $A3DC left it, on the stack while the "=" is looked for, and puts it back before $A372 :
+
+```
+$A545   JMP $C3B6           ; was PHY : JSR $A3E3
+$A579   JMP $C3BE           ; was PLY : JSR $A372
+
+$C3B6   PHX                 ; the commas before the colon
+        PHY                 ; as before
+        JSR $A3E3           ; as before : look for the "="
+        JMP $A549           ; and on
+$C3BE   PLY                 ; as before
+        PLX                 ; the commas before the colon, again
+        JSR $A372           ; as before : error if there are any
+        JMP $A57D           ; and on
+```
+
+Then, at $A66F, the copy appends to the new file if it is the first old one, on the same drive : it sees that by where each file's directory entry was found ($0117 and $0121, by the file's number). But the directory search ($A105) gives each entry to only the first name that matches it, so with `ONE=ONE,TWO` the new file is never found, and the test never passes. It went on to copy, making a new ONE.
+
+The fix compares the names, as they are in the command (in $0200 : the new file's from $0151, up to the "=", the first old one's from $0152, up to the ","). The append ($A691 on) uses the old file's entry, which was found, so the new file not being found doesn't matter.
+
+```
+$A681   JMP $C3C6           ; was LDA $0121 : CMP $0122 : BNE .. (and the same for $0117)
+
+$C3C6   LDX $0151           ; the new file's name
+        LDY $0152           ; the first old file's
+loop    LDA $0200,X
+        CMP #'='            ; the end of the new file's name ?
+        BEQ end
+        CMP $0200,Y
+        BNE not
+        INX
+        INY
+        BRA loop
+end     LDA $0200,Y         ; does the old file's end there too ?
+        CMP #','
+        BNE not
+        JMP $A691           ; the same file : append the others to it
+not     JMP $A6DE           ; not : copy, as before
+```
+
+| Address | ROM | Was | Now |
+| --- | --- | --- | --- |
+| $A545 | $02545 | `5A 20 E3` | `4C B6 C3` |
+| $A579 | $02579 | `7A 20 72` | `4C BE C3` |
+| $A681 | $02681 | `AD 21 01` | `4C C6 C3` |
+| $C3B6 | $0C3B6 | 51 bytes of `FF` | the code above |
+
+```
+DA 5A 20 E3 A3 4C 49 A5 7A FA 20 72 A3 4C 7D A5
+AE 51 01 AC 52 01 BD 00 02 C9 3D F0 09 D9 00 02
+D0 0E E8 C8 80 F0 B9 00 02 C9 2C D0 03 4C 91 A6
+4C DE A6
+```
+
+### The version
+
+The start up screen's `BASIC 10.0   V0.9B.911210` is text in BASIC's ROM : the twelve characters at ROM $12282 become `V0.9C.261211`. (The DOS's version, `V911203` at ROM $16, from which the DMA controller's revision is chosen, isn't changed.)
