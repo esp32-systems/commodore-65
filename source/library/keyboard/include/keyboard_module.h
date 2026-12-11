@@ -4,7 +4,7 @@
 //      Name :      keyboard_module.h
 //      Purpose :   USB keyboard, US layout : a stream of characters and the state of each key.
 //      Date :      9th December 2026
-//      Author :    Paul Robson (paul@robsons.org.uk)
+//      Author :    Paul Robson (paul@robsons.org.uk) and claude.ai
 //
 // *******************************************************************************************
 // *******************************************************************************************

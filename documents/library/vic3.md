@@ -32,7 +32,9 @@ As xemu's :
 
 - It draws a scanline at a time, not a cycle at a time : changes in the middle of a line show on the next.
 - Sprites are drawn with each line (xemu draws them over the finished frame, always in front). They are in front of or behind the foreground (register $1B), and collisions with each other and the foreground are seen ($1E, $1F, and their interrupts). Not in the border : they are only drawn on the 200 lines of the display.
-- The V400, H1280, MONO and interlace bits of register $31 are not done.
+- V400 (with INT, in bitplane mode) : 400 lines, the odd ones from the other half of each bitplane address ($D033-$D03A bits 4-7). The 400 lines fill the 600 display rows alternately 2 and 1 high. In text and the C64's modes V400 has no effect, as the specification says, and INT alone draws as normal (there is no real interlace).
+- H1280 (bitplane mode) : each 640 pixel is drawn as two, coloured by index & $7F then index | $80, across all 1280 display pixels.
+- MONO : the output is greyscale.
 - The hardware attributes are done in text modes only.
 
 ## Files

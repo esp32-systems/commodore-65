@@ -4,7 +4,7 @@
 //      Name :      harness.c
 //      Purpose :   Tests the 4510 core against xemu's 65CE02 core.
 //      Date :      11th December 2026
-//      Author :    Paul Robson (paul@robsons.org.uk)
+//      Author :    Paul Robson (paul@robsons.org.uk) and claude.ai
 //
 // *******************************************************************************************
 // *******************************************************************************************

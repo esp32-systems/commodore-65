@@ -4,7 +4,7 @@
 //      Name :      cpu_disassemble.c
 //      Purpose :   4510 disassembler.
 //      Date :      11th December 2026
-//      Author :    Paul Robson (paul@robsons.org.uk)
+//      Author :    Paul Robson (paul@robsons.org.uk) and claude.ai
 //
 //      The mnemonics and addressing modes are from xemu's tables (cpu65ce02_disasm_tables.c),
 //      by LGB (Gabor Lenart), GPL v2 or later.

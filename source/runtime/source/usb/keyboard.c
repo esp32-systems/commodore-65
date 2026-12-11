@@ -4,7 +4,7 @@
 //      Name :      keyboard.c
 //      Purpose :   Keyboard event processor.
 //      Date :      4th December 2026
-//      Author :    Paul Robson (paul@robsons.org.uk)
+//      Author :    Paul Robson (paul@robsons.org.uk) and claude.ai
 //
 // *******************************************************************************************
 // *******************************************************************************************

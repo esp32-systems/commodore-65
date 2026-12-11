@@ -5,7 +5,7 @@
 //      Purpose :   Storage test : lists the root directory of the SD card (or USB key), then
 //                  writes a file, reads it back, checks it and deletes it.
 //      Date :      11th December 2026
-//      Author :    Paul Robson (paul@robsons.org.uk)
+//      Author :    Paul Robson (paul@robsons.org.uk) and claude.ai
 //
 // *******************************************************************************************
 // *******************************************************************************************

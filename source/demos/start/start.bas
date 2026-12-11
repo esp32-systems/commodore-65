@@ -1,0 +1,27 @@
+10 rem c65 demos : the menu (start)
+20 print chr$(147);"c65 demos":print
+30 for i=1 to 10:read n$,d$:print i;tab(5);n$;tab(16);d$:next
+40 print:print "a number, then return (0 for basic)"
+50 print "reset to leave a demo":print
+60 input k:if k<1 or k>10 then end
+70 on k goto 110,120,130,140,150,160,170,180,190,195
+110 run "keyboard"
+120 run "sound"
+130 run "joystick"
+140 run "mouse"
+150 run "modes"
+160 run "sprites"
+170 run "multiplex"
+180 run "music"
+190 run "hello"
+195 run "helloworld"
+200 data keyboard,"the key matrix, live"
+210 data sound,"the sid's voices and waveforms"
+220 data joystick,"both joystick ports"
+230 data mouse,"a 1351 mouse in port 1"
+240 data modes,"the display modes"
+250 data sprites,"sprites, priority, collisions"
+260 data multiplex,"32 sprites, by raster"
+270 data music,"both sids, all six voices"
+280 data hello,"a basic program"
+290 data helloworld,"the kernal : a base"

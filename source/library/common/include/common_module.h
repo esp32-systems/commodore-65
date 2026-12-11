@@ -4,7 +4,7 @@
 //      Name :      common_module.h
 //      Purpose :   Common include files
 //      Date :      11th December 2026
-//      Author :    Paul Robson (paul@robsons.org.uk)
+//      Author :    Paul Robson (paul@robsons.org.uk) and claude.ai
 //
 // *******************************************************************************************
 // *******************************************************************************************
@@ -52,8 +52,15 @@ bool COMAppRunning(void);
 void COMAddUpdateFunction(COMUPDATEFUNCTION updateFunc);
 void COMUpdate(void);
 APIX char *COMPlatformName(void);
+APIX int COMArgumentCount(void);                                                    // The command line (in the runtime;
+APIX char *COMArgument(int n);                                                      // none on the board) : argv[1] on.
 APIX void COMSerialWrite(uint8_t byte);                                             // The serial link (on the board, the
 APIX int COMSerialRead(void);                                                       // USB-C port the log uses) : next byte, or -1.
+APIX void COMSerialWriteBlock(const uint8_t *data,int count);                       // Bytes, waiting for room (up to a second).
+APIX void COMSetLogging(bool on);                                                   // Log on or off (off : the link is in use).
+APIX void COMUartSetup(int baud,int dataBits,int parity);                          // The UART (UEXT) : parity 0 none, 1 odd, 2 even
+APIX bool COMUartWrite(uint8_t byte);                                               // Send : false if there is no room.
+APIX int COMUartRead(void);                                                         // Next byte received, or -1.
 
 //
 //      The application's main function is MAINPROGRAM() : in the runtime, the SDL wrapper

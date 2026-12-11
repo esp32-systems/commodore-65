@@ -5,7 +5,7 @@
 //      Purpose :   USB : the HID devices (keyboard, mouse, gamepads) on the board's USB hub,
 //                  passed on as reports.
 //      Date :      11th December 2026
-//      Author :    Paul Robson (paul@robsons.org.uk)
+//      Author :    Paul Robson (paul@robsons.org.uk) and claude.ai
 //
 // *******************************************************************************************
 // *******************************************************************************************

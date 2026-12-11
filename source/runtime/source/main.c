@@ -4,7 +4,7 @@
 //      Name :      main.c
 //      Purpose :   Runtime main program.
 //      Date :      11th December 2026
-//      Author :    Paul Robson (paul@robsons.org.uk)
+//      Author :    Paul Robson (paul@robsons.org.uk) and claude.ai
 //
 // *******************************************************************************************
 // *******************************************************************************************
@@ -83,9 +83,18 @@ bool SYSYield(void) {
 
 int main(int argc,char *argv[]) {
     bool headless = false,debug = false;
+    SYSSetArguments(argc,argv);                                                     // (The application may have its own.)
     for (int i = 1;i < argc;i++) {                                                  // Options
         if (strcmp(argv[i],"-headless") == 0) headless = true;                      // -headless : no window or sound
         if (strcmp(argv[i],"-debug") == 0) debug = true;                            // -debug : start in the CPU debugger
+        if (strcmp(argv[i],"-control") == 0 && !SERListen(6565)) {                  // -control : the serial link on TCP
+            printf("Can't listen on port 6565.\n");
+            return 1;
+        }
+        if (strcmp(argv[i],"-uart") == 0 && !SERListenUart(6511)) {                 // -uart : the C65's UART on TCP
+            printf("Can't listen on port 6511.\n");
+            return 1;
+        }
     }
     if (headless && debug) {                                                        // It couldn't be seen, or left.
         printf("-debug and -headless can't be used together.\n");

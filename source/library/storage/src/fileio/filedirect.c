@@ -4,7 +4,7 @@
 //      Name :      filedirect.c
 //      Purpose :   Operations on complete files/directories (e.g. no open/close)
 //      Date :      4th December 2026
-//      Author :    Paul Robson (paul@robsons.org.uk)
+//      Author :    Paul Robson (paul@robsons.org.uk) and claude.ai
 //
 // *******************************************************************************************
 // *******************************************************************************************
@@ -42,6 +42,25 @@ int32_t FSDelete(char *fileName) {
     if (!FSProcessFileName(&fileName)) return FSERR_BADNAME;
     f_unlink(fileName);
     return 0;
+}
+
+/**
+ * @brief      Rename (or move) a file or directory.
+ *
+ * @param      oldName  Its name
+ * @param      newName  The new name, which must not exist
+ *
+ * @return     error code or 0
+ */
+int32_t FSRename(char *oldName,char *newName) {
+    CHECKFSAVAILABLE();                                                             // Storage available ?
+    char old[520];
+    if (!FSProcessFileName(&oldName)) return FSERR_BADNAME;
+    if (strlen(oldName) >= sizeof(old)) return FSERR_BADNAME;
+    strcpy(old,oldName);                                                            // (The name is in a static buffer.)
+    if (!FSProcessFileName(&newName)) return FSERR_BADNAME;
+    FRESULT res = f_rename(old,newName);
+    return (res == FR_OK) ? 0 : FSMapErrorCode(res);
 }
 
 /**

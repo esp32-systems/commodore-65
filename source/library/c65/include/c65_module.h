@@ -4,7 +4,7 @@
 //      Name :      c65_module.h
 //      Purpose :   The Commodore 65 : the chips, memory and I/O together, interface.
 //      Date :      11th December 2026
-//      Author :    Paul Robson (paul@robsons.org.uk)
+//      Author :    Paul Robson (paul@robsons.org.uk) and claude.ai
 //
 //      Adapted from xemu's C65 emulator (targets/c65/commodore_65.c), by LGB (Gabor
 //      Lenart), https://github.com/lgblgblgb/xemu, GPL v2 or later.
@@ -24,5 +24,16 @@ void C65Reset(void);
 bool C65RunScanline(void);                                                          // true at the end of a frame
 void C65RunFrame(void);                                                             // A frame (1/50s), and the keyboard.
 uint8_t C65ReadPhysical(uint32_t address);                                          // 20 bit address
+void C65WritePhysicalMemory(uint32_t address,uint8_t data);                         // (RAM only)
+uint8_t C65ReadCPU(uint16_t address);                                               // As the CPU sees it now (I/O too)
+void C65WriteCPU(uint16_t address,uint8_t data);
+const char *C65GetDisk(int drive);                                                  // The disk image in a drive, or NULL
+bool C65GetTextScreen(uint8_t **chars,int *columns,int *rows);                      // The text screen, if it is one
 void C65TypeText(const char *text);                                                  // Type, as on the keyboard
+bool C65DiskMenuUpdate(void);
+void C65SetFast(bool fast);                                                         // Flat out (also $D6FF bit 0)
+bool C65IsFast(void);
+bool C65IsReady(void);                                                              // The screen says READY.
+void C65ResetAndType(const char *text);                                             // Reset, then type when READY.                                                       // Print Screen : the disk menu (true : open)
+bool C65IsTyping(void);                                                             // Still typing
 bool C65InsertDisk(int drive,const char *image);                                    // A D81 file in drive 0 or 1 (NULL : out)

@@ -5,7 +5,7 @@
 //      Purpose :   Stands in for xemu's own, so its 65CE02 core (cpu65.c) can be built on
 //                  its own, for the test harness.
 //      Date :      11th December 2026
-//      Author :    Paul Robson (paul@robsons.org.uk)
+//      Author :    Paul Robson (paul@robsons.org.uk) and claude.ai
 //
 // *******************************************************************************************
 // *******************************************************************************************

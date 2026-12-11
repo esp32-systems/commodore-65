@@ -2,6 +2,8 @@
 
 C65 Emulation on the ESP32-P4-PC board
 
+`documents/install.md` is how to set up the board and build it, `documents/gettingstarted.md` how to use it (on the board and on the PC, the debugger, and `control.py`), and `documents/limits.md` what it doesn't do.
+
 ## Acknowledgements
 
 This emulator owes most of its knowledge of the C65 to **xemu**, by LGB (Gábor Lénárt) : https://github.com/lgblgblgb/xemu, GPL v2 or later. xemu is the reference it is checked against, and several parts are adapted from its code, which is why this project is GPL :

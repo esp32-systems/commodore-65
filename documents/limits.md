@@ -1,0 +1,68 @@
+# Limits of the emulation
+
+The C65 was never finished : a few hundred prototypes were made, and they differ from each other and from the specification. This emulator follows xemu's C65 emulator (by LGB), which follows the prototypes and the ROM, so it runs what the ROM and BASIC 10 do. Software that relied on exact hardware timing, or on parts that are missing here, may not work.
+
+This is the emulator as it is now. Each part's own notes (`documents/library`) have the details.
+
+## The machine
+
+- **The ROM** : the 911210 ROM (BASIC 10.0 V0.9B) is built in, and is the one tested. Another can be used (`c65.rom` on the SD card, or `-rom`), but only 128K ROMs, and others may need things this one doesn't. The DMA controller's revision is chosen from the ROM's date, as xemu does.
+- **128K of RAM**, with no RAM expansion. The C65's 1MB address space reads $FF where there is nothing.
+- **PAL only**, 50 frames a second.
+- **No expansion port**, so no cartridges, and no user port or IEC serial bus : there is no 1541 or printer. The CIAs' serial ports do nothing.
+- **The UART** ($D600, RS-232) is asynchronous only, with no handshaking lines; framing and parity errors are never reported. On the board it is the UEXT connector, on the PC a TCP port (`-uart`). Its speed is the C65's (in flat out, faster), but on the board the real UART sends at the baud rate set, so a fast program fills its 4K buffer and then waits.
+- **Speed** : on the board, the C65 takes about 65% of one of the two cores. It keeps to real speed; if it falls more than 10 frames behind (the debugger, the disk menu, a slow SD card) it carries on from there rather than catching up.
+
+## The CPU
+
+- The 4510 is emulated a whole instruction at a time, with xemu's cycle counts, and has been checked against xemu's on 800,000 random instructions.
+- Its timing within a scanline is approximate : the CPU runs a scanline's worth of cycles (3.5MHz or 1MHz), then the rest of the machine catches up. Something that depends on the exact cycle in a line won't be right.
+
+## The display (VIC-III)
+
+- **A line at a time** : a change to a VIC register in the middle of a line shows from the next line. Effects that change registers mid line (some raster tricks, "FLI") won't look right.
+- **400 lines** (V400) work in bitplane mode, the only mode it affects; its lines are drawn alternately 2 and 1 display rows high. INT alone (interlace) is drawn as a normal 200 line screen. The 1280 pixel bitplane mode (H1280) and MONO work.
+- **Sprites** are only shown in the 200 lines of the display, not in the top and bottom borders.
+- **Hardware attributes** (blink, underline, reverse, bold) work in the text modes only.
+- **Colours** : the C65's palette is 4 bits per colour, shown as 8; the monitor is sent 1280 x 720, so the C65's 640 x 200 is scaled, 1.5 across and 3 down. 80 column pixels are alternately 1 and 2 pixels wide.
+- **Light pen** : none.
+
+## Sound (SID)
+
+- Two SIDs, in stereo : $D400 on the right, $D440 on the left. They are a model of what the 6581 does, sample by sample, not of its circuits.
+- **Not done** : the ADSR "bug", the 6581's combined waveforms (they are ANDed), "digis" by changing the volume register, and the paddles ($D419, $D41A read $FF). Voice 3's oscillator and envelope ($D41B, $D41C) can be read, roughly.
+- **The filter** is a clean digital one, about like a 6581's, but not its distortion.
+- **Timing** : sound is made in blocks, so a change to a SID register can be heard up to a block (about 20ms) late.
+
+## Floppy disks (F011)
+
+- Two drives, 0 (the built in one) and 1, with D81 disk images (800K, 3.5"). No D64 or D71, and no other drives.
+- Each read or write of a sector is done at once : the drive is never busy, has no motor or head to wait for, and never gives an error. Copy protection that looks at the disk itself won't work.
+- The controller's interrupt isn't done. C65 DOS doesn't use it.
+- A sector written is on the SD card at once : taking the card out while the C65 is writing is the only way to lose a write.
+
+## DMA controller
+
+- COPY and FILL work. MIX and SWAP are best guesses, as nothing is known to use them.
+- Modulo isn't done, nor the DMA interrupt.
+- The timing is approximate.
+
+## CIAs
+
+- The timers run in steps of a scanline (64 cycles), so an underflow is seen up to that much late.
+- The time of day clocks are set from the board's (or PC's) clock, rather than counted; the alarm isn't checked.
+
+## Keyboard and joysticks
+
+- The keyboard is a PC keyboard mapped to the C65's, by position (`gettingstarted.md` has the table). Some shifted symbols are where the C65 has them, not where the PC keyboard shows them : SHIFT 2 is ", for instance.
+- Two joysticks, from USB gamepads or the keypad, and a 1351 mouse in port 1. No paddles or light pen.
+- The mouse is read from the board's (or PC's) pointer, which stops at the edge of its 1280 x 960 area : near an edge, the C65 sees it stop moving that way.
+
+## The debugger and control.py
+
+- The debugger has one breakpoint, works on the CPU's 64K view of memory (not physical addresses), and can't stop on a memory read or write.
+- While the debugger is showing, or the disk menu is open, the C65 stops.
+- Flat out, the sound plays at the speed the program runs, and the display is drawn 50 times a second, so most of what a fast program draws isn't seen.
+- `control.py` sends a command between frames, so what it reads (the screen, memory, registers) is as the C65 was at the end of a frame.
+- `control.py`'s disk commands understand D81 disks with ordinary files (PRG, SEQ, USR) : not partitions or sub directories in the disk, or relative (REL) files.
+- On the board, `control.py` copies at about 200K a second reading and 60K a second writing. A new disk (800K) takes about 13 seconds to make.

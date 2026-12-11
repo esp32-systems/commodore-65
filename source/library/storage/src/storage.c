@@ -4,7 +4,7 @@
 //      Name :      storage.c
 //      Purpose :   Storage : starts the file layer, and mounts the card (or USB key).
 //      Date :      11th December 2026
-//      Author :    Paul Robson (paul@robsons.org.uk)
+//      Author :    Paul Robson (paul@robsons.org.uk) and claude.ai
 //
 // *******************************************************************************************
 // *******************************************************************************************

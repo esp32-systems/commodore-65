@@ -4,7 +4,7 @@
 //      Name :      vic3.c
 //      Purpose :   C65 VIC-III video chip emulation.
 //      Date :      11th December 2026
-//      Author :    Paul Robson (paul@robsons.org.uk)
+//      Author :    Paul Robson (paul@robsons.org.uk) and claude.ai
 //
 //      Adapted from xemu's (targets/c65/vic3.c), by LGB (Gabor Lenart),
 //      https://github.com/lgblgblgb/xemu, GPL v2 or later. As xemu's, it draws a scanline
@@ -47,6 +47,7 @@ static uint8_t attributes;                                                      
 static int videoCounter,videoCounterStep,rowCounter;
 static int bankNumber;
 static bool frameSkip;
+static bool speedSkip;                                                              // Not drawn, to run flat out
 
 static uint32_t rgbPalette[4096];                                                   // All the colours, $RRGGBB
 static uint32_t vicPalette[256];                                                    // The palette registers
@@ -55,21 +56,28 @@ static uint32_t *palette;                                                       
 static uint8_t paletteNibbles[0x300];
 
 static uint8_t *videoMatrix40,*videoMatrix80,*charGen,*bank16K,*bank32K,*bitmap320,*bitmap640;
-static int bitplane320[8],bitplane640[8];
+static int bitplane320[8],bitplane640[8];                                           // Bitplane addresses : the even lines,
+static int bitplane320Odd[8],bitplane640Odd[8];                                     // and the odd ones (V400)
+static int *planes320,*planes640;                                                   // Those used for this line
 
 static uint32_t line[SCREEN_WIDTH];                                                 // The line being drawn
 static uint8_t foreground[SCREEN_WIDTH];                                            // Its foreground pixels (not background)
 static uint32_t *pixel;
 static uint8_t *fgPixel;                                                            // Moves with pixel
 static uint8_t spriteSprite,spriteBackground;                                       // Collisions ($D01E, $D01F)
-static uint32_t lineHash[SCREEN_HEIGHT];                                            // What is on the display
-static bool lineValid[SCREEN_HEIGHT];
+static uint32_t wideLine[SCREEN_WIDTH * 2];                                         // The line being drawn, H1280
+static uint32_t lineHash[SCREEN_HEIGHT * 2];                                        // What is on the display (V400's odd
+static bool lineValid[SCREEN_HEIGHT * 2];                                           // lines after the others)
+static bool rowsWide[SCREEN_HEIGHT];                                                // Drawn H1280, across the whole display
 
 static void (*renderer)(void);
 
 #define COLOUR_RAM      (memory + 0x1F800)
 #define IS_H640         (registers[0x31] & 0x80)
 #define IS_BPM          (registers[0x31] & 0x10)
+#define IS_V400         (IS_BPM && (registers[0x31] & 0x09) == 0x09)                // V400 and INT, bitplanes only
+#define IS_H1280        (IS_BPM && IS_H640 && (registers[0x31] & 0x04))
+#define IS_MONO         (registers[0x31] & 0x02)
 #define REG_COLOUR(n)   palette[registers[n]]
 #define RGB(r,g,b)      rgbPalette[((r) << 8) | ((g) << 4) | (b)]
 
@@ -235,7 +243,7 @@ static void name(void) { \
             for (int p = 0;p < 8;p++) if (fetch[p] & bit) index |= (1 << p); \
             index = (index & enable) ^ complement; \
             uint32_t c = palette[index]; \
-            for (int w = 0;w < W;w++) { *pixel++ = c;*fgPixel++ = (index != 0); } \
+            for (int w = 0;w < W;w++) { *pixel++ = c;*fgPixel++ = (index >> 2) & 1; } \
         } \
         bp += 8; \
     } \
@@ -252,8 +260,37 @@ BITMAP_RENDERER(_RenderBitmap320,40,2,videoMatrix40,bitmap320)
 BITMAP_RENDERER(_RenderBitmap640,80,1,videoMatrix80,bitmap640)
 MCMBITMAP_RENDERER(_RenderMCMBitmap320,40,2,videoMatrix40,bitmap320)
 MCMBITMAP_RENDERER(_RenderMCMBitmap640,80,1,videoMatrix80,bitmap640)
-BITPLANE_RENDERER(_RenderBitplane320,40,2,bitplane320,registers[0x32])
-BITPLANE_RENDERER(_RenderBitplane640,80,1,bitplane640,registers[0x32] & 15)          // (Only 4 planes, as xemu.)
+BITPLANE_RENDERER(_RenderBitplane320,40,2,planes320,registers[0x32])
+BITPLANE_RENDERER(_RenderBitplane640,80,1,planes640,registers[0x32] & 15)            // (Only 4 planes, as xemu.)
+
+/**
+ * @brief      The 640 pixel bitplanes, as 1280 : each pixel is two, the first its colour
+ *             (with bitplane 7 low), the second with bitplane 7 high. The palette is set so
+ *             that they show different bitplanes. Drawn into wideLine.
+ */
+static void _RenderBitplane1280(void) {
+    uint8_t *bp = memory + (videoCounter << 3) + rowCounter;
+    uint8_t enable = registers[0x32] & 15,complement = registers[0x3B];
+    uint32_t *wide = wideLine;
+    uint32_t border = REG_COLOUR(0x20);
+    for (int i = 0;i < LEFT_BORDER * 2;i++) *wide++ = border;
+    memset(foreground,0,SCREEN_WIDTH);
+    uint8_t *fg = foreground + LEFT_BORDER;
+    for (int i = 0;i < 80;i++) {
+        uint8_t fetch[4];
+        for (int p = 0;p < 4;p++) fetch[p] = bp[planes640[p]];
+        for (int bit = 0x80;bit != 0;bit >>= 1) {
+            int index = 0;
+            for (int p = 0;p < 4;p++) if (fetch[p] & bit) index |= (1 << p);
+            index = (index & enable) ^ complement;
+            *wide++ = palette[index & 0x7F];
+            *wide++ = palette[index | 0x80];
+            *fg++ = (index >> 2) & 1;
+        }
+        bp += 8;
+    }
+    for (int i = 0;i < RIGHT_BORDER * 2;i++) *wide++ = border;
+}
 
 // *******************************************************************************************
 //
@@ -282,7 +319,7 @@ static inline void _SpritePixels(int n,int x,int count,uint32_t colour) {
  *
  * @param[in]  y     The line, 0-199
  */
-static void _RenderSprites(int y) {
+static void _RenderSprites(int y,bool wide) {
     uint8_t enabled = registers[0x15];
     if (enabled == 0) return;
     uint8_t *pointers,*bank;
@@ -338,7 +375,13 @@ static void _RenderSprites(int y) {
         if (m == 0) continue;
         if (m & (m - 1)) ss |= m;                                                   // More than one : collide.
         if (fg[x]) sb |= m;                                                         // On the foreground : collide.
-        if (!fg[x] || !(registers[0x1B] & (1 << spriteFront[x]))) p[x] = spriteColour[x];
+        if (!fg[x] || !(registers[0x1B] & (1 << spriteFront[x]))) {
+            if (wide) {
+                wideLine[(LEFT_BORDER + x) * 2] = wideLine[(LEFT_BORDER + x) * 2 + 1] = spriteColour[x];
+            } else {
+                p[x] = spriteColour[x];
+            }
+        }
     }
     if (ss != 0) {                                                                  // The first collision interrupts.
         if (spriteSprite == 0) interruptStatus |= 4;
@@ -358,27 +401,74 @@ static void _RenderSprites(int y) {
 // *******************************************************************************************
 
 /**
- * @brief      Copy the line to the display, if it has changed.
+ * @brief      Copy a line to the display, if it has changed : normally 2 pixels to 3
+ *             across, in the middle; a wide (H1280) line 1 to 1 across the whole display,
+ *             without the side borders.
  *
- * @param[in]  y     The screen line, 0 to SCREEN_HEIGHT-1
+ * @param      source  The line : SCREEN_WIDTH pixels, or twice that if wide
+ * @param[in]  wide    An H1280 line
+ * @param[in]  slot    Its place in lineHash[]
+ * @param[in]  row     The first display row (of OUT_HEIGHT)
+ * @param[in]  rows    How many rows high
  */
-static void _OutputLine(int y) {
-    uint32_t hash = 2166136261u;                                                    // FNV-1a
-    for (int i = 0;i < SCREEN_WIDTH;i++) hash = (hash ^ line[i]) * 16777619u;
-    if (lineValid[y] && lineHash[y] == hash) return;
-    lineValid[y] = true;lineHash[y] = hash;
-    uint8_t *row = DSPGetFrameBuffer() + (OUT_Y + y * 3) * DSP_STRIDE + OUT_X * DSP_BYTES_PER_PIXEL;
-    uint8_t *p = row;
-    for (int i = 0;i < SCREEN_WIDTH;i += 2) {                                       // 2 pixels to 3
-        uint32_t a = line[i],b = line[i+1];
-        p[0] = a;p[1] = a >> 8;p[2] = a >> 16;
-        p[3] = a;p[4] = a >> 8;p[5] = a >> 16;
-        p[6] = b;p[7] = b >> 8;p[8] = b >> 16;
-        p += 9;
+static void _OutputLine(uint32_t *source,bool wide,int slot,int row,int rows) {
+    int count = wide ? SCREEN_WIDTH * 2 : SCREEN_WIDTH;
+    if (IS_MONO) {                                                                  // No colour : grey.
+        for (int i = 0;i < count;i++) {
+            uint32_t c = source[i];
+            uint32_t g = (((c >> 16) & 0xFF) * 77 + ((c >> 8) & 0xFF) * 150 + (c & 0xFF) * 29) >> 8;
+            source[i] = g * 0x010101;
+        }
     }
-    memcpy(row + DSP_STRIDE,row,OUT_WIDTH * DSP_BYTES_PER_PIXEL);                   // 3 lines down
-    memcpy(row + 2 * DSP_STRIDE,row,OUT_WIDTH * DSP_BYTES_PER_PIXEL);
-    DSPFlush(OUT_Y + y * 3,3);
+    uint32_t hash = 2166136261u ^ (wide ? 1 : 0) ^ (rows << 1);                     // FNV-1a, and how it is drawn
+    for (int i = 0;i < count;i++) hash = (hash ^ source[i]) * 16777619u;
+    if (lineValid[slot] && lineHash[slot] == hash) return;
+    lineValid[slot] = true;lineHash[slot] = hash;
+    uint8_t *start = DSPGetFrameBuffer() + (OUT_Y + row) * DSP_STRIDE;
+    int y = row / 3;
+    if (wide) {
+        uint8_t *p = start;
+        uint32_t *s = source + (SCREEN_WIDTH * 2 - DSP_WIDTH) / 2;                  // (The middle 1280.)
+        for (int i = 0;i < DSP_WIDTH;i++) {
+            uint32_t a = *s++;
+            p[0] = a;p[1] = a >> 8;p[2] = a >> 16;
+            p += 3;
+        }
+        rowsWide[y] = true;
+    } else {
+        if (rowsWide[y]) {                                                          // Was wide : clear the sides.
+            for (int r = y * 3;r < y * 3 + 3;r++) {
+                uint8_t *line = DSPGetFrameBuffer() + (OUT_Y + r) * DSP_STRIDE;
+                memset(line,0,OUT_X * DSP_BYTES_PER_PIXEL);
+                memset(line + (OUT_X + OUT_WIDTH) * DSP_BYTES_PER_PIXEL,0,(DSP_WIDTH - OUT_X - OUT_WIDTH) * DSP_BYTES_PER_PIXEL);
+            }
+            rowsWide[y] = false;
+            lineValid[y] = lineValid[SCREEN_HEIGHT + y] = false;
+        }
+        uint8_t *p = start + OUT_X * DSP_BYTES_PER_PIXEL;
+        for (int i = 0;i < SCREEN_WIDTH;i += 2) {                                   // 2 pixels to 3
+            uint32_t a = source[i],b = source[i+1];
+            p[0] = a;p[1] = a >> 8;p[2] = a >> 16;
+            p[3] = a;p[4] = a >> 8;p[5] = a >> 16;
+            p[6] = b;p[7] = b >> 8;p[8] = b >> 16;
+            p += 9;
+        }
+    }
+    int width = wide ? DSP_STRIDE : OUT_WIDTH * DSP_BYTES_PER_PIXEL;
+    uint8_t *first = wide ? start : start + OUT_X * DSP_BYTES_PER_PIXEL;
+    for (int r = 1;r < rows;r++) memcpy(first + r * DSP_STRIDE,first,width);        // Down
+    DSPFlush(OUT_Y + row,rows);
+}
+
+//
+//      Draw a line of the display : the renderer, then the sprites.
+//
+static void _DrawLine(int y,int slot,int row,int rows) {
+    pixel = line;fgPixel = foreground;
+    bool wide = IS_H1280;
+    if (wide) _RenderBitplane1280(); else renderer();
+    _RenderSprites(y,wide);
+    _OutputLine(wide ? wideLine : line,wide,slot,row,rows);
 }
 
 /**
@@ -399,15 +489,24 @@ bool VICRenderScanline(void) {
     if (scanline >= 50 - TOP_BORDER && scanline < 250 + BOTTOM_BORDER) {
         int y = scanline - (50 - TOP_BORDER);
         bool display = scanline >= 50 && scanline < 250;
-        if (!frameSkip) {
-            pixel = line;fgPixel = foreground;
-            if (display) {
-                renderer();
-                _RenderSprites(scanline - 50);
-            } else {
+        if (!frameSkip && !speedSkip) {
+            if (!display && IS_H1280) {                                             // (As wide as the lines.)
+                for (int i = 0;i < SCREEN_WIDTH * 2;i++) wideLine[i] = REG_COLOUR(0x20);
+                _OutputLine(wideLine,true,y,y * 3,3);
+            } else if (!display) {
+                pixel = line;fgPixel = foreground;
                 _RenderBorder();
+                _OutputLine(line,false,y,y * 3,3);
+            } else if (IS_V400) {                                                   // 400 lines : the even one, 2 rows
+                planes320 = bitplane320;planes640 = bitplane640;                    // high, then the odd one, 1 row.
+                _DrawLine(scanline - 50,y,y * 3,2);
+                planes320 = bitplane320Odd;planes640 = bitplane640Odd;
+                _DrawLine(scanline - 50,SCREEN_HEIGHT + y,y * 3 + 2,1);
+            } else {
+                planes320 = bitplane320;planes640 = bitplane640;
+                _DrawLine(scanline - 50,y,y * 3,3);
+                lineValid[SCREEN_HEIGHT + y] = false;                               // (Its odd line is gone.)
             }
-            _OutputLine(y);
         }
         if (display) {
             if (rowCounter == 7) {
@@ -422,8 +521,32 @@ bool VICRenderScanline(void) {
 }
 
 /**
- * @brief      Don't draw (the debugger is showing, or to save time). Turning it off
- *             redraws everything.
+ * @brief      The text screen.
+ *
+ * @param      chars    Set to its characters (screen codes)
+ * @param      columns  Set to 40 or 80
+ * @param      rows     Set to 25
+ *
+ * @return     false if it is not a text mode (bitmap or bitplanes).
+ */
+bool VICGetTextScreen(uint8_t **chars,int *columns,int *rows) {
+    if (IS_BPM || (registers[0x11] & 0x20)) return false;
+    *columns = IS_H640 ? 80 : 40;*rows = 25;
+    *chars = IS_H640 ? videoMatrix80 : videoMatrix40;
+    return true;
+}
+
+/**
+ * @brief      Don't draw this frame, to save time (flat out). The display is left as it
+ *             is, so only lines that change are drawn after.
+ */
+void VICSkipDrawing(bool skip) {
+    speedSkip = skip;
+}
+
+/**
+ * @brief      Don't draw, or do (the debugger is showing). Turning it off redraws
+ *             everything.
  */
 void VICSetFrameSkip(bool skip) {
     if (frameSkip && !skip) memset(lineValid,0,sizeof(lineValid));
@@ -494,7 +617,10 @@ static int _DATAddress(int plane) {
     int x = registers[0x3C];
     int y = registers[0x3D] + ((x << 1) & 0x100);
     x &= 0x7F;
-    return (x << 3) + (y & 7) + (IS_H640 ? bitplane640[plane] + (y >> 3) * 640 : bitplane320[plane] + (y >> 3) * 320);
+    bool odd = false;
+    if (IS_V400) { odd = (y & 1) != 0;y >>= 1; }                                    // 400 lines : odd lines, odd addresses
+    int base = IS_H640 ? (odd ? bitplane640Odd : bitplane640)[plane] : (odd ? bitplane320Odd : bitplane320)[plane];
+    return (x << 3) + (y & 7) + base + (y >> 3) * (IS_H640 ? 640 : 320);
 }
 
 // *******************************************************************************************
@@ -555,6 +681,8 @@ void VICWrite(int reg,uint8_t data) {
         case 0x33:case 0x34:case 0x35:case 0x36:case 0x37:case 0x38:case 0x39:case 0x3A:
             bitplane320[reg - 0x33] = ((data & 14) << 12) + ((reg & 1) ? 0 : 0x10000);
             bitplane640[reg - 0x33] = ((data & 12) << 12) + ((reg & 1) ? 0 : 0x10000);
+            bitplane320Odd[reg - 0x33] = ((data & 0xE0) << 8) + ((reg & 1) ? 0 : 0x10000);
+            bitplane640Odd[reg - 0x33] = ((data & 0xC0) << 8) + ((reg & 1) ? 0 : 0x10000);
             break;
         case 0x40:case 0x41:case 0x42:case 0x43:case 0x44:case 0x45:case 0x46:case 0x47: {
             int a = _DATAddress(reg - 0x40);
@@ -653,7 +781,10 @@ void VICReset(void) {
     for (int i = 0;i < 256;i++) romPalette[i] = vicPalette[i] = rgbPalette[0];
     for (int i = 0;i < 16;i++) romPalette[i] = rgbPalette[c64Colours[i]];
     palette = romPalette;
-    for (int i = 0;i < 8;i++) bitplane320[i] = bitplane640[i] = (i & 1) ? 0x10000 : 0;
+    for (int i = 0;i < 8;i++) {
+        bitplane320[i] = bitplane640[i] = bitplane320Odd[i] = bitplane640Odd[i] = (i & 1) ? 0x10000 : 0;
+    }
+    planes320 = bitplane320;planes640 = bitplane640;
     bankNumber = -1;
     VICSelectBank(0);
     _SelectRenderer();

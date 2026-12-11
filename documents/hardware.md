@@ -13,7 +13,8 @@ The emulator runs on an Olimex ESP32-P4-PC (Rev D). This document describes the 
 | USB | Four USB-A sockets, on an FE1.1s hub. The USB-C socket is the chip's USB Serial/JTAG, for uploading and the log. |
 | Storage | A microSD socket, 4 bit SDMMC (or a USB key on the hub). |
 | Audio | An ES8311 codec (mono), to a 3.5mm jack. |
-| Other | 100Mb Ethernet (IP101 PHY), MIPI CSI and DSI connectors, UEXT, GPIO header. Not used. |
+| UEXT | A 10 pin connector : 3.3V, ground, UART0, I2C, SPI. Its UART is the C65's. |
+| Other | 100Mb Ethernet (IP101 PHY), MIPI CSI and DSI connectors, GPIO header. Not used. |
 
 ## Building and Uploading
 
@@ -26,7 +27,7 @@ The board is programmed with ESP-IDF, through PlatformIO (source/environment/boa
 
 ## The Log and the Serial Link
 
-The log (LOG(), printf) and COMSerialRead() / COMSerialWrite() use the USB Serial/JTAG on the USB-C socket. It is USB, so the baud rate a terminal sets (make serial uses 115200) does not matter. Its driver is installed at start, so that bytes can be read without waiting.
+The log (LOG(), printf) and COMSerialRead() / COMSerialWrite() use the USB Serial/JTAG on the USB-C socket. It is USB, so the baud rate a terminal sets (make serial uses 115200) does not matter. Its driver is installed at start, so that bytes can be read without waiting, with a 16K receive buffer and an 8K send buffer (for control.py's commands). COMSerialWriteBlock() sends in pieces of 1K : the driver won't take more than its buffer holds in one go. COMSetLogging(false) stops the log, ESP-IDF's own included (esp_log_set_vprintf()), while control.py uses the link.
 
 ## I2C
 
@@ -102,6 +103,10 @@ TinyUSB's mass storage host (only built when USESDCARD is 0), with a FatFs drive
 ## Internal RAM
 
 The application's large arrays must not be static (in .bss) : they go on the heap. A 100K static array moves .bss into the second internal RAM region (from $4FF40000), and the board then fails while starting, before app_main(), with a cache access error ; the same array from malloc() is fine. Memory the emulator wants fast (the C65's RAM, for one) is allocated from the internal heap (heap_caps_malloc(..., MALLOC_CAP_INTERNAL)).
+
+## The UART (UEXT)
+
+The C65's UART is UART0, on the UEXT connector : pin 3 TXD (GPIO37), pin 4 RXD (GPIO38), pin 1 3.3V, pin 2 ground. 3.3V levels : RS-232 needs a level converter. UART0 is free because the console is the USB Serial/JTAG (the chip's ROM boot loader does print to it at reset, at 115200 baud). The driver is installed the first time the C65 sets the UART up (COMUartSetup()), with 4K buffers each way ; the speed, data bits and parity follow the C65's registers, with one stop bit. COMUartWrite() doesn't wait : the C65 sees its transmitter busy while the buffer is full.
 
 ## Not Yet Used
 

@@ -4,7 +4,7 @@
 //      Name :      cpu_lines.c
 //      Purpose :   4510 state, interrupt lines and speed.
 //      Date :      11th December 2026
-//      Author :    Paul Robson (paul@robsons.org.uk)
+//      Author :    Paul Robson (paul@robsons.org.uk) and claude.ai
 //
 // *******************************************************************************************
 // *******************************************************************************************

@@ -4,7 +4,7 @@
 //      Name :      draw.c
 //      Purpose :   Drawing on the display's frame buffer, on the board and in the runtime.
 //      Date :      11th December 2026
-//      Author :    Paul Robson (paul@robsons.org.uk)
+//      Author :    Paul Robson (paul@robsons.org.uk) and claude.ai
 //
 // *******************************************************************************************
 // *******************************************************************************************

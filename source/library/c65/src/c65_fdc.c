@@ -4,7 +4,7 @@
 //      Name :      c65_fdc.c
 //      Purpose :   The C65's F011 floppy disk controller, with D81 disk images.
 //      Date :      11th December 2026
-//      Author :    Paul Robson (paul@robsons.org.uk)
+//      Author :    Paul Robson (paul@robsons.org.uk) and claude.ai
 //
 //      Adapted from xemu's (xemu/f011_core.c, and d81access.c for the image layout), by
 //      LGB (Gabor Lenart), https://github.com/lgblgblgb/xemu, GPL v2 or later.
@@ -87,6 +87,14 @@ bool C65InsertDisk(int which,const char *image) {
     d->statusA &= ~0x02;                                                            // writable.
     LOG("Drive %d : %s",which,image);
     return true;
+}
+
+/**
+ * @return     The disk image in a drive (0 or 1), or NULL if there is none.
+ */
+const char *C65GetDisk(int drive) {
+    if (drive < 0 || drive > 1 || drives[drive].image[0] == '\0') return NULL;
+    return drives[drive].image;
 }
 
 //

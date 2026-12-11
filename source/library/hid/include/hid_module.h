@@ -4,7 +4,7 @@
 //      Name :      hid_module.h
 //      Purpose :   Mouse and gamepad
 //      Date :      9th December 2026
-//      Author :    Paul Robson (paul@robsons.org.uk)
+//      Author :    Paul Robson (paul@robsons.org.uk) and claude.ai
 //
 // *******************************************************************************************
 // *******************************************************************************************

@@ -4,7 +4,7 @@
 //      Name :      descriptor.c
 //      Purpose :   Decode a HID report descriptor into the fields of a gamepad's reports
 //      Date :      9th December 2026
-//      Author :    Paul Robson (paul@robsons.org.uk)
+//      Author :    Paul Robson (paul@robsons.org.uk) and claude.ai
 //
 // *******************************************************************************************
 // *******************************************************************************************

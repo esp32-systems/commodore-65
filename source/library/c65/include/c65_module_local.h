@@ -4,7 +4,7 @@
 //      Name :      c65_module_local.h
 //      Purpose :   The Commodore 65, shared between its files.
 //      Date :      11th December 2026
-//      Author :    Paul Robson (paul@robsons.org.uk)
+//      Author :    Paul Robson (paul@robsons.org.uk) and claude.ai
 //
 //      Adapted from xemu's C65 emulator (targets/c65/commodore_65.c), by LGB (Gabor
 //      Lenart), https://github.com/lgblgblgb/xemu, GPL v2 or later.
@@ -47,3 +47,10 @@ void C65KeyboardUpdate(void);
 bool C65KeyboardRestore(void);
 uint8_t C65KeyboardReadB(uint8_t select,uint8_t effect);
 uint8_t C65KeyboardReadA(uint8_t select,uint8_t effect);
+void C65UartReset(void);                                                            // The UART, $D600-$D606
+uint8_t C65UartRead(int reg);
+void C65UartWrite(int reg,uint8_t data);
+void C65UartUpdate(void);                                                           // (Each scanline.)
+void C65UartInterrupts(bool irq,bool nmi);                                          // (Its interrupt lines.)
+uint8_t C65MousePot(int axis);                                                      // (1351 mouse)
+extern bool c65FastMode;                                                            // Flat out                                                      // 1351 mouse : 0 X, 1 Y

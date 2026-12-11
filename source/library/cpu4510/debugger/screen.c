@@ -4,7 +4,7 @@
 //      Name :      screen.c
 //      Purpose :   4510 debugger screen, as a grid of characters.
 //      Date :      11th December 2026
-//      Author :    Paul Robson (paul@robsons.org.uk)
+//      Author :    Paul Robson (paul@robsons.org.uk) and claude.ai
 //
 // *******************************************************************************************
 // *******************************************************************************************

@@ -5,7 +5,7 @@
 #       Purpose :   Builds and runs the 4510 test harness, which compares the core with
 #                   xemu's (downloaded at a fixed version).
 #       Date :      11th December 2026
-#       Author :    Paul Robson (paul@robsons.org.uk)
+#       Author :    Paul Robson (paul@robsons.org.uk) and claude.ai
 #
 # *******************************************************************************************
 # *******************************************************************************************

@@ -5,7 +5,7 @@
 //      Purpose :   Sound test : a beep, then a 440Hz tone on the left only, the right only,
 //                  then both, two seconds each, over and over.
 //      Date :      11th December 2026
-//      Author :    Paul Robson (paul@robsons.org.uk)
+//      Author :    Paul Robson (paul@robsons.org.uk) and claude.ai
 //
 // *******************************************************************************************
 // *******************************************************************************************

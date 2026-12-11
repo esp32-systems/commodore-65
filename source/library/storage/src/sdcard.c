@@ -4,7 +4,7 @@
 //      Name :      sdcard.c
 //      Purpose :   The microSD card : native 4 bit SDMMC, mounted as FatFs drive 0.
 //      Date :      11th December 2026
-//      Author :    Paul Robson (paul@robsons.org.uk)
+//      Author :    Paul Robson (paul@robsons.org.uk) and claude.ai
 //
 // *******************************************************************************************
 // *******************************************************************************************

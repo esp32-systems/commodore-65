@@ -5,7 +5,7 @@
 //      Purpose :   Sound output for the runtime, using SDL 3 : the sound source, with the
 //                  beep and samples over it, played through an SDL audio stream in stereo.
 //      Date :      11th December 2026
-//      Author :    Paul Robson (paul@robsons.org.uk)
+//      Author :    Paul Robson (paul@robsons.org.uk) and claude.ai
 //
 // *******************************************************************************************
 // *******************************************************************************************

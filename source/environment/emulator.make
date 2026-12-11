@@ -4,7 +4,7 @@
 #       Name :      emulator.make
 #       Purpose :   Build and run an application under the runtime (SDL emulator)
 #       Date :      11th December 2026
-#       Author :    Paul Robson (paul@robsons.org.uk)
+#       Author :    Paul Robson (paul@robsons.org.uk) and claude.ai
 #
 # *******************************************************************************************
 # *******************************************************************************************

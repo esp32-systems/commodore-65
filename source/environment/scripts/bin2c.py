@@ -4,7 +4,7 @@
 #       Name :      bin2c.py
 #       Purpose :   Make a C source file of a binary file : a const uint8_t array.
 #       Date :      11th December 2026
-#       Author :    Paul Robson (paul@robsons.org.uk)
+#       Author :    Paul Robson (paul@robsons.org.uk) and claude.ai
 #
 # *******************************************************************************************
 # *******************************************************************************************

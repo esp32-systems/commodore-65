@@ -4,7 +4,7 @@
 //      Name :      cpu_tables.c
 //      Purpose :   4510 cycle tables.
 //      Date :      11th December 2026
-//      Author :    Paul Robson (paul@robsons.org.uk)
+//      Author :    Paul Robson (paul@robsons.org.uk) and claude.ai
 //
 //      Both tables are xemu's (cpu65.c), by LGB (Gabor Lenart), GPL v2 or later : the
 //      65CE02's cycles (xemu's from gs4510.vhdl), and the 65CE02 with "dead cycles" as a

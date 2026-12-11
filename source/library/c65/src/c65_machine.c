@@ -4,7 +4,7 @@
 //      Name :      c65_machine.c
 //      Purpose :   The Commodore 65 : memory, the CPU, and running a scanline at a time.
 //      Date :      11th December 2026
-//      Author :    Paul Robson (paul@robsons.org.uk)
+//      Author :    Paul Robson (paul@robsons.org.uk) and claude.ai
 //
 //      Adapted from xemu's C65 emulator (targets/c65/commodore_65.c), by LGB (Gabor
 //      Lenart), https://github.com/lgblgblgb/xemu, GPL v2 or later.
@@ -107,6 +107,75 @@ void C65WritePhysical(uint32_t address,uint8_t data) {
     }
 }
 
+bool c65FastMode = false;
+
+static char resetTyping[64];                                                        // Typed after a reset, when ready
+static bool resetPending = false,resetWasFast,resetCleared;                         // (Cleared : READY has gone.)
+
+/**
+ * @return     true if the text screen says READY. (BASIC has started).
+ */
+bool C65IsReady(void) {
+    static const uint8_t ready[] = { 18,5,1,4,25,46 };                              // "READY." as screen codes
+    uint8_t *chars;
+    int columns,rows;
+    if (!C65GetTextScreen(&chars,&columns,&rows)) return false;
+    for (int i = 0;i + 6 <= columns * rows;i++) {
+        if (memcmp(chars + i,ready,6) == 0) return true;
+    }
+    return false;
+}
+
+/**
+ * @brief      Reset the C65 and, when BASIC is ready (starting flat out), type something.
+ *
+ * @param      text  What to type (as C65TypeText())
+ */
+void C65ResetAndType(const char *text) {
+    strncpy(resetTyping,text,sizeof(resetTyping) - 1);resetTyping[sizeof(resetTyping) - 1] = '\0';
+    if (!resetPending) resetWasFast = c65FastMode;
+    resetPending = true;resetCleared = false;                                       // (The old screen says READY.
+    c65FastMode = true;                                                             // until the ROM clears it.)
+    C65Reset();
+}
+
+/**
+ * @brief      Run flat out (frames as fast as they can be, drawn every 50th of a second),
+ *             or at the C65's speed. Also bit 0 of $D6FF.
+ */
+void C65SetFast(bool fast) {
+    c65FastMode = fast;
+}
+
+bool C65IsFast(void) {
+    return c65FastMode;
+}
+
+/**
+ * @brief      Read or write memory as the CPU sees it now, I/O included (for the control
+ *             link : between frames, not while the CPU runs).
+ */
+uint8_t C65ReadCPU(uint16_t address) {
+    return _Read(address);
+}
+
+void C65WriteCPU(uint16_t address,uint8_t data) {
+    _Write(address,data);
+}
+
+void C65WritePhysicalMemory(uint32_t address,uint8_t data) {
+    C65WritePhysical(address & 0xFFFFF,data);
+}
+
+/**
+ * @brief      The text screen : its characters (screen codes), 40 or 80 by 25.
+ *
+ * @return     false if it is not a text mode.
+ */
+bool C65GetTextScreen(uint8_t **chars,int *columns,int *rows) {
+    return VICGetTextScreen(chars,columns,rows);
+}
+
 /**
  * @brief      Read a physical address (as the DMA controller does).
  */
@@ -153,8 +222,10 @@ void C65ApplyMemoryConfig(void) {
 //
 // *******************************************************************************************
 
+static bool irqUART = false;
+
 static void _SetIRQ(void) {
-    CPUSetIRQ(irqCIA || irqVIC);
+    CPUSetIRQ(irqCIA || irqVIC || irqUART);
 }
 
 static void _CIA1Interrupt(bool on) { irqCIA = on;_SetIRQ(); }
@@ -170,6 +241,17 @@ static void _SetNMI(int mask,bool on) {
 }
 
 static void _CIA2Interrupt(bool on) { _SetNMI(1,on); }
+
+/**
+ * @brief      The UART's interrupt lines.
+ *
+ * @param[in]  irq   IRQ on
+ * @param[in]  nmi   NMI on
+ */
+void C65UartInterrupts(bool irq,bool nmi) {
+    irqUART = irq;_SetIRQ();
+    _SetNMI(4,nmi);
+}
 
 // *******************************************************************************************
 //
@@ -264,6 +346,7 @@ void C65Reset(void) {
     DMAReset();
     SIDReset(&c65SID[0]);SIDReset(&c65SID[1]);
     C65FDCReset();
+    C65UartReset();
     c65PortD607 = 0xFF;
     irqCIA = irqVIC = false;nmiLevel = 0;
     cpu4510.lines = 0;
@@ -291,6 +374,7 @@ bool C65RunScanline(void) {
     cyclesOver -= cyclesPerLine;
     CIATick(&c65CIA1,VIC_SLOW_CYCLES);                                              // The CIAs run at 1MHz.
     CIATick(&c65CIA2,VIC_SLOW_CYCLES);
+    C65UartUpdate();
     bool endFrame = VICRenderScanline();
     VICCheckRasterInterrupt();
     return endFrame;
@@ -303,9 +387,19 @@ void C65RunFrame(void) {
     #ifdef CPU_DEBUGGER
     VICSetFrameSkip(DBGIsShowing());                                                // Not over the debugger.
     #endif
+    static uint32_t lastDrawn = 0;                                                  // Flat out : drawn a 50th of a second
+    bool draw = !c65FastMode || COMClock() - lastDrawn >= 20;                       // apart.
+    if (draw) lastDrawn = COMClock();
+    VICSkipDrawing(!draw);
     while (!C65RunScanline()) {}
     C65KeyboardUpdate();
     _SetNMI(2,C65KeyboardRestore());
     uint32_t ms = COMClock();
     CIASetTimeOfDay(&c65CIA1,ms);CIASetTimeOfDay(&c65CIA2,ms);
+    if (resetPending && !resetCleared && !C65IsReady()) resetCleared = true;
+    if (resetPending && resetCleared && C65IsReady()) {                             // Reset and type : ready.
+        resetPending = false;
+        c65FastMode = resetWasFast;
+        C65TypeText(resetTyping);
+    }
 }

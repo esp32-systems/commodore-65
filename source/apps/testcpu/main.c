@@ -5,7 +5,7 @@
 //      Purpose :   Tests the 4510 emulation and its debugger : a small program, in 64K of
 //                  plain memory, which fills a 40 x 25 "screen" at $0400, shown as blocks.
 //      Date :      11th December 2026
-//      Author :    Paul Robson (paul@robsons.org.uk)
+//      Author :    Paul Robson (paul@robsons.org.uk) and claude.ai
 //
 // *******************************************************************************************
 // *******************************************************************************************

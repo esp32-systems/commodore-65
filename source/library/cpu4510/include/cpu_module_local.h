@@ -4,7 +4,7 @@
 //      Name :      cpu_module_local.h
 //      Purpose :   4510 emulation internals.
 //      Date :      11th December 2026
-//      Author :    Paul Robson (paul@robsons.org.uk)
+//      Author :    Paul Robson (paul@robsons.org.uk) and claude.ai
 //
 // *******************************************************************************************
 // *******************************************************************************************

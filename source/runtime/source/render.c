@@ -4,7 +4,7 @@
 //      Name :      render.c
 //      Purpose :   The display in the runtime : the frame buffer, shown in the window.
 //      Date :      11th December 2026
-//      Author :    Paul Robson (paul@robsons.org.uk)
+//      Author :    Paul Robson (paul@robsons.org.uk) and claude.ai
 //
 // *******************************************************************************************
 // *******************************************************************************************

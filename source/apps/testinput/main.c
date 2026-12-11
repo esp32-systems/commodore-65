@@ -4,7 +4,7 @@
 //      Name :      main.c
 //      Purpose :   Input test : logs the keys typed, the mouse and the gamepad as they change.
 //      Date :      11th December 2026
-//      Author :    Paul Robson (paul@robsons.org.uk)
+//      Author :    Paul Robson (paul@robsons.org.uk) and claude.ai
 //
 // *******************************************************************************************
 // *******************************************************************************************

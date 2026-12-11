@@ -4,7 +4,7 @@
 //      Name :      xemu_config.h
 //      Purpose :   xemu's 65CE02 core, as its C65 target builds it.
 //      Date :      11th December 2026
-//      Author :    Paul Robson (paul@robsons.org.uk)
+//      Author :    Paul Robson (paul@robsons.org.uk) and claude.ai
 //
 // *******************************************************************************************
 // *******************************************************************************************

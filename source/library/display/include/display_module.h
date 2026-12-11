@@ -4,7 +4,7 @@
 //      Name :      display_module.h
 //      Purpose :   Display : the board's HDMI output, a 1280 x 720 60Hz RGB888 frame buffer.
 //      Date :      11th December 2026
-//      Author :    Paul Robson (paul@robsons.org.uk)
+//      Author :    Paul Robson (paul@robsons.org.uk) and claude.ai
 //
 // *******************************************************************************************
 // *******************************************************************************************

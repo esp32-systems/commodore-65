@@ -5,7 +5,7 @@
 //      Purpose :   Sample playback : 16 bit mono samples added to the sound output, on top of
 //                  the sound source (and any beep), on the board and in the runtime.
 //      Date :      10th December 2026
-//      Author :    Paul Robson (paul@robsons.org.uk)
+//      Author :    Paul Robson (paul@robsons.org.uk) and claude.ai
 //
 // *******************************************************************************************
 // *******************************************************************************************

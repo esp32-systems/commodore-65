@@ -6,7 +6,7 @@
 //                  column each, bit 0 the top row). From the Neo6502 emulator
 //                  (neo6502-firmware/core/emulator/include/font.h, MIT License).
 //      Date :      11th December 2026
-//      Author :    Paul Robson (paul@robsons.org.uk)
+//      Author :    Paul Robson (paul@robsons.org.uk) and claude.ai
 //
 // *******************************************************************************************
 // *******************************************************************************************

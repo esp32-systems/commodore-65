@@ -4,7 +4,7 @@
 //      Name :      c65_keyboard.c
 //      Purpose :   The Commodore 65's keyboard, from the USB keyboard.
 //      Date :      11th December 2026
-//      Author :    Paul Robson (paul@robsons.org.uk)
+//      Author :    Paul Robson (paul@robsons.org.uk) and claude.ai
 //
 //      Adapted from xemu (xemu/c64_kbd_mapping.c and .h), by LGB (Gabor Lenart),
 //      https://github.com/lgblgblgb/xemu, GPL v2 or later.
@@ -14,6 +14,8 @@
 //
 //      The joysticks are read by CIA1 as well : port 2 (port A) is the first gamepad and the
 //      numeric keypad (8 2 4 6 and the diagonals, 0 or 5 fire), port 1 (port B) the second.
+//      Port 1 also has the mouse, as a 1351 : its position in the SID's paddle registers,
+//      its left button fire and its right button up.
 //
 //      The keyboard is the C64's 8x8 matrix, scanned by CIA1 (port A selects rows, port B
 //      reads them), with a ninth row for the C65's extra keys (selected by $D607 bit 1).
@@ -75,6 +77,7 @@ static const uint8_t keyMap[][2] = {
 static uint8_t matrix[10];                                                          // Bit clear : pressed
 static bool restore;
 static uint8_t joystick[2] = { 0xFF,0xFF };                                         // Ports 1 and 2 : bit clear, pressed
+static uint8_t mousePot[2] = { 0,0 };                                               // 1351 mouse in port 1 : X, Y
 
 //
 //      The numeric keypad as a joystick in port 2 : directions (up, down, left, right) and fire.
@@ -105,13 +108,26 @@ static uint8_t _ReadPad(int player) {
 //
 //      Typing : characters, and their keys (SHIFTED for the shifted ones).
 //
-static const char typeChars[] = "abcdefghijklmnopqrstuvwxyz0123456789 \r\n\":;,.=+-*/()!$<>?";
+static const char typeChars[] = "abcdefghijklmnopqrstuvwxyz0123456789 \r\n\":;,.=+-*/()!$<>?#%&'@[]^";
 static const uint8_t typeKeys[] = {
     0x12,0x34,0x24,0x22,0x16,0x25,0x32,0x35,0x41,0x42,0x45,0x52,0x44,                // a-m
     0x47,0x46,0x51,0x76,0x21,0x15,0x26,0x36,0x37,0x11,0x27,0x31,0x14,                // n-z
     0x43,0x70,0x73,0x10,0x13,0x20,0x23,0x30,0x33,0x40,                               // 0-9
     0x74,0x01,0x01,0x73|SHIFTED,0x55,0x62,0x57,0x54,0x65,0x50,0x53,0x61,0x67,        // space ... /
-    0x33|SHIFTED,0x40|SHIFTED,0x70|SHIFTED,0x13|SHIFTED,0x57|SHIFTED,0x54|SHIFTED,0x67|SHIFTED
+    0x33|SHIFTED,0x40|SHIFTED,0x70|SHIFTED,0x13|SHIFTED,0x57|SHIFTED,0x54|SHIFTED,0x67|SHIFTED,
+    0x10|SHIFTED,0x20|SHIFTED,0x23|SHIFTED,0x30|SHIFTED,0x56,0x55|SHIFTED,0x62|SHIFTED,0x66 // # ... ^ (up arrow)
+};
+
+//
+//      Special keys, as the C64's control codes.
+//
+static const uint8_t typeSpecial[][2] = {
+    { 0x0D,0x01 },{ 0x03,0x77 },{ 0x13,0x63 },{ 0x93,0x63|SHIFTED },                 // RETURN, RUN/STOP, HOME, CLR
+    { 0x14,0x00 },{ 0x94,0x00|SHIFTED },                                             // DEL, INST
+    { 0x11,0x07 },{ 0x91,0x07|SHIFTED },{ 0x1D,0x02 },{ 0x9D,0x02|SHIFTED },         // down, up, right, left
+    { 0x85,0x04 },{ 0x89,0x04|SHIFTED },{ 0x86,0x05 },{ 0x8A,0x05|SHIFTED },         // F1-F8
+    { 0x87,0x06 },{ 0x8B,0x06|SHIFTED },{ 0x88,0x03 },{ 0x8C,0x03|SHIFTED },
+    { 0x1B,0x87 },{ 0x09,0x81 },{ 0x1F,0x83 },                                       // ESC, TAB, HELP
 };
 
 #define TYPE_FRAMES     (3)                                                         // Frames a key is down, and up
@@ -121,13 +137,34 @@ static int typePosition = -1,typeFrame;                                         
 
 /**
  * @brief      Type some text, as if on the keyboard : a key every 6 frames. Letters are
- *             typed unshifted (upper case on the C65), \n is RETURN.
+ *             typed unshifted (upper case on the C65), \n is RETURN, and the C64's control
+ *             codes are their keys ($0D RETURN, $03 RUN/STOP, $13 HOME, $93 CLR, $14 DEL,
+ *             $94 INST, $11 $91 $1D $9D down up right left, $85-$8C F1-F8) and $1B ESC,
+ *             $09 TAB, $1F HELP.
  *
  * @param[in]  text  The text (up to 255 characters); it is copied.
  */
 void C65TypeText(const char *text) {
     strncpy(typeBuffer,text,sizeof(typeBuffer) - 1);typeBuffer[sizeof(typeBuffer) - 1] = '\0';
     typePosition = 0;typeFrame = 0;
+}
+
+/**
+ * @brief      The SID's paddle registers ($D419, $D41A) : the 1351 mouse in port 1.
+ *
+ * @param[in]  axis  0 X, 1 Y
+ *
+ * @return     Its position, mod 64, in bits 1-6.
+ */
+uint8_t C65MousePot(int axis) {
+    return mousePot[axis & 1];
+}
+
+/**
+ * @return     true if C65TypeText() is still typing.
+ */
+bool C65IsTyping(void) {
+    return typePosition >= 0;
 }
 
 //
@@ -154,7 +191,13 @@ void C65KeyboardUpdate(void) {
         }
     }
     _PressTyped();
-    joystick[0] = _ReadPad(1);                                                      // Port 1 : the second pad.
+    joystick[0] = _ReadPad(1);                                                      // Port 1 : the second pad,
+    int32_t mx,my,buttons;                                                          // and the mouse, a 1351 : its
+    HIDGetMouseStatus(&mx,&my,&buttons);                                            // position (mod 64) in the paddles,
+    mousePot[0] = (mx & 63) << 1;                                                   // Y up the screen, left button
+    mousePot[1] = (-my & 63) << 1;                                                  // fire, right button up.
+    if (buttons & 1) joystick[0] &= ~0x10;
+    if (buttons & 4) joystick[0] &= ~0x01;
     joystick[1] = _ReadPad(0);                                                      // Port 2 : the first, and the keypad.
     for (unsigned i = 0;i < sizeof(keypadJoystick) / sizeof(keypadJoystick[0]);i++) {
         if (KBDIsUSBKeyDown(keypadJoystick[i][0])) joystick[1] &= ~keypadJoystick[i][1];
@@ -163,12 +206,17 @@ void C65KeyboardUpdate(void) {
 
 static void _PressTyped(void) {
     if (typePosition < 0) return;
-    char c = tolower(typeBuffer[typePosition]);
+    uint8_t c = (uint8_t)typeBuffer[typePosition];
     if (c == '\0') { typePosition = -1;return; }
+    if (c >= 'A' && c <= 'Z') c = c - 'A' + 'a';
     if (typeFrame < TYPE_FRAMES) {                                                  // Down
-        const char *p = strchr(typeChars,c);
-        if (p != NULL) {
-            int pos = typeKeys[p - typeChars];
+        int pos = -1;
+        const char *p = (c < 0x80 && c != 0x0D && c != 0x09) ? strchr(typeChars,c) : NULL;
+        if (p != NULL && c != 0) pos = typeKeys[p - typeChars];
+        for (unsigned i = 0;i < sizeof(typeSpecial) / sizeof(typeSpecial[0]);i++) {
+            if (typeSpecial[i][0] == c) pos = typeSpecial[i][1];
+        }
+        if (pos >= 0) {
             _Press(pos);
             if (pos & SHIFTED) _Press(RIGHT_SHIFT);
         }

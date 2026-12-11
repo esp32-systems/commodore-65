@@ -5,7 +5,7 @@
 //      Purpose :   Handles HID devices : TinyUSB's callbacks, in its task, queue the reports
 //                  (usb_handler.c) for USBUpdate() to dispatch.
 //      Date :      11th December 2026
-//      Author :    Paul Robson (paul@robsons.org.uk)
+//      Author :    Paul Robson (paul@robsons.org.uk) and claude.ai
 //
 // *******************************************************************************************
 // *******************************************************************************************

@@ -4,7 +4,7 @@
 //      Name :      common.c
 //      Purpose :   Common code
 //      Date :      11th December 2026
-//      Author :    Paul Robson (paul@robsons.org.uk)
+//      Author :    Paul Robson (paul@robsons.org.uk) and claude.ai
 //
 // *******************************************************************************************
 // *******************************************************************************************
@@ -16,7 +16,9 @@
 #include "esp_heap_caps.h"
 #include "driver/usb_serial_jtag.h"
 #include "driver/usb_serial_jtag_vfs.h"
+#include "esp_log.h"
 #include "driver/i2c_master.h"
+#include "driver/uart.h"
 
 static COMUPDATEFUNCTION updateFunctions[MAX_UPDATE_FUNCS];                         // Update functions
 static uint32_t updateFunctionCount = 0;
@@ -39,6 +41,7 @@ void COMInitialise(void) {
     isInitialised = true;
     updateFunctionCount = 0;                                                        // No defined update functions
     usb_serial_jtag_driver_config_t config = USB_SERIAL_JTAG_DRIVER_CONFIG_DEFAULT();
+    config.rx_buffer_size = 16384;config.tx_buffer_size = 8192;                     // Room for control.py's commands.
     usb_serial_jtag_driver_install(&config);                                        // Buffered USB Serial/JTAG, so that
     usb_serial_jtag_vfs_use_driver();                                               // bytes can be read without waiting.
 }
@@ -65,11 +68,114 @@ void COMSerialWrite(uint8_t byte) {
 }
 
 /**
+ * @brief      Send bytes over the serial link, waiting for room for them, but not more
+ *             than a second (nothing may be reading them). They go in pieces : the driver
+ *             won't take more than its buffer holds at once.
+ *
+ * @param[in]  data   The bytes
+ * @param[in]  count  How many
+ */
+void COMSerialWriteBlock(const uint8_t *data,int count) {
+    fflush(stdout);
+    uint32_t start = COMClock();
+    while (count > 0 && COMClock() - start < 1000) {
+        int sent = usb_serial_jtag_write_bytes(data,(count > 1024) ? 1024 : count,pdMS_TO_TICKS(20));
+        if (sent > 0) { data += sent;count -= sent; }
+    }
+}
+
+static bool loggingOn = true;
+static vprintf_like_t espLogger = NULL;
+
+static int _NoLog(const char *format,va_list args) {
+    return 0;
+}
+
+/**
+ * @brief      Turn the log (LOG() and ESP-IDF's own) on or off. It is turned off while a
+ *             program on the PC uses the serial link, so the two don't mix.
+ *
+ * @param[in]  on    true for on
+ */
+void COMSetLogging(bool on) {
+    if (on == loggingOn) return;
+    loggingOn = on;
+    if (on) {
+        esp_log_set_vprintf(espLogger);
+    } else {
+        fflush(stdout);
+        espLogger = esp_log_set_vprintf(_NoLog);
+    }
+}
+
+/**
  * @return     The next byte received on the serial link, or -1 if none has been.
  */
 int COMSerialRead(void) {
     uint8_t byte;
     return (usb_serial_jtag_read_bytes(&byte,1,0) == 1) ? byte : -1;
+}
+
+// *******************************************************************************************
+//
+//      The UART : UART0, on the UEXT connector (pin 3 TXD GPIO37, pin 4 RXD GPIO38, 3.3V).
+//      Installed the first time it is set up.
+//
+// *******************************************************************************************
+
+#define UART_PORT   UART_NUM_0
+#define UART_TXD    37
+#define UART_RXD    38
+#define UART_BUFFER 4096
+
+static bool uartReady = false;
+
+/**
+ * @brief      Set the UART's speed and format (one stop bit).
+ *
+ * @param[in]  baud      Bits a second
+ * @param[in]  dataBits  5 to 8
+ * @param[in]  parity    0 none, 1 odd, 2 even
+ */
+void COMUartSetup(int baud,int dataBits,int parity) {
+    static const uart_word_length_t lengths[] = { UART_DATA_5_BITS,UART_DATA_6_BITS,UART_DATA_7_BITS,UART_DATA_8_BITS };
+    static const uart_parity_t parities[] = { UART_PARITY_DISABLE,UART_PARITY_ODD,UART_PARITY_EVEN };
+    if (baud < 50) baud = 50;
+    if (dataBits < 5 || dataBits > 8) dataBits = 8;
+    uart_config_t config = {
+        .baud_rate = baud,.data_bits = lengths[dataBits - 5],.parity = parities[parity % 3],
+        .stop_bits = UART_STOP_BITS_1,.flow_ctrl = UART_HW_FLOWCTRL_DISABLE,.source_clk = UART_SCLK_DEFAULT
+    };
+    if (!uartReady) {
+        if (uart_driver_install(UART_PORT,UART_BUFFER,UART_BUFFER,0,NULL,0) != ESP_OK) return;
+        uart_set_pin(UART_PORT,UART_TXD,UART_RXD,UART_PIN_NO_CHANGE,UART_PIN_NO_CHANGE);
+        uartReady = true;
+    }
+    uart_param_config(UART_PORT,&config);
+}
+
+/**
+ * @brief      Send a byte on the UART.
+ *
+ * @param[in]  byte  The byte
+ *
+ * @return     false if it couldn't be : no room, or not set up.
+ */
+bool COMUartWrite(uint8_t byte) {
+    if (!uartReady) return false;
+    size_t waiting = 0;
+    uart_get_tx_buffer_free_size(UART_PORT,&waiting);
+    if (waiting < 1) return false;
+    return uart_write_bytes(UART_PORT,&byte,1) == 1;
+}
+
+/**
+ * @return     The next byte received on the UART, or -1 if none has been.
+ */
+int COMUartRead(void) {
+    if (!uartReady) return -1;
+    uint8_t byte;
+    return (uart_read_bytes(UART_PORT,&byte,1,0) == 1) ? byte : -1;
 }
 
 /**
@@ -93,6 +199,7 @@ void COMPrint(char *format,...) {
  * @param      s     string to write.
  */
 void COMWrite(char *s) {
+    if (!loggingOn) return;
     printf("%s",s);
     fflush(stdout);
 }
@@ -174,6 +281,17 @@ uint32_t COMGetFreeSystemMemory(void) {
  */
 char *COMPlatformName(void) {
     return "ESP32-P4";
+}
+
+/**
+ * @brief      The command line : the board has none.
+ */
+int COMArgumentCount(void) {
+    return 0;
+}
+
+char *COMArgument(int n) {
+    return NULL;
 }
 
 /**

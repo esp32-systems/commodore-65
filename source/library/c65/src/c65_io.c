@@ -4,7 +4,7 @@
 //      Name :      c65_io.c
 //      Purpose :   The Commodore 65's I/O, $D000-$DFFF.
 //      Date :      11th December 2026
-//      Author :    Paul Robson (paul@robsons.org.uk)
+//      Author :    Paul Robson (paul@robsons.org.uk) and claude.ai
 //
 //      Adapted from xemu's C65 emulator (targets/c65/commodore_65.c), by LGB (Gabor
 //      Lenart), https://github.com/lgblgblgb/xemu, GPL v2 or later.
@@ -15,7 +15,9 @@
 //      Until the VIC-III is unlocked ("new mode") the I/O is the C64's : the VIC-II's
 //      registers repeat through $D000-$D3FF, and SIDs fill $D400-$D7FF. Unlocked :
 //
-//      $D000-$D07F     VIC-III             $D600-$D6FF     UART (not done : $D607 kept)
+//      $D000-$D07F     VIC-III             $D600-$D6FF     UART ($D600-$D606), $D607 the
+//                                                          keyboard's extra row, $D6FF
+//                                                          bit 0 runs flat out
 //      $D080-$D09F     F011 floppy drive   $D700-$D7FF     DMA controller
 //      $D100-$D3FF     palette (red, green, blue)
 //      $D400-$D5FF     SIDs ($D400 right,  $D800-$DBFF     colour RAM (the first 1K)
@@ -33,7 +35,9 @@ uint8_t c65PortD607 = 0xFF;
 #define COLOUR_RAM_AT_DC00  (VICRegister(0x30) & 1)
 
 static uint8_t _ReadSID(int addr) {                                                 // Bit 6 : which SID
-    return SIDRead(&c65SID[(addr >> 6) & 1],addr & 31);
+    int reg = addr & 31;
+    if (reg == 0x19 || reg == 0x1A) return C65MousePot(reg - 0x19);                 // The paddles : the mouse
+    return SIDRead(&c65SID[(addr >> 6) & 1],reg);
 }
 
 static void _WriteSID(int addr,uint8_t data) {
@@ -65,6 +69,10 @@ uint8_t C65IORead(uint32_t address) {
             return 0xFF;
         case 0x04:case 0x05:
             return _ReadSID(addr);
+        case 0x06:
+            if (addr <= 0x606) return C65UartRead(addr & 7);
+            if (addr == 0x6FF) return 0xFE | (c65FastMode ? 1 : 0);                 // The emulator's : flat out
+            return 0xFF;
         case 0x07:
             return DMARead(addr & 15);
         default:                                                                    // Palette (write only), UART
@@ -104,7 +112,9 @@ void C65IOWrite(uint32_t address,uint8_t data) {
             _WriteSID(addr,data);
             break;
         case 0x06:
+            if (addr <= 0x606) C65UartWrite(addr & 7,data);
             if (addr == 0x607) c65PortD607 = data;
+            if (addr == 0x6FF) C65SetFast(data & 1);                                // The emulator's : flat out
             break;
         case 0x07:
             DMAWrite(addr & 15,data);

@@ -4,7 +4,7 @@
 //      Name :      dma_module.h
 //      Purpose :   C65 DMA controller ("DMAgic", F018A or F018B) emulation, interface.
 //      Date :      11th December 2026
-//      Author :    Paul Robson (paul@robsons.org.uk)
+//      Author :    Paul Robson (paul@robsons.org.uk) and claude.ai
 //
 //      Adapted from xemu's (targets/c65/dma65.c), by LGB (Gabor Lenart),
 //      https://github.com/lgblgblgb/xemu, GPL v2 or later.

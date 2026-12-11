@@ -5,7 +5,7 @@
 //      Purpose :   A beep : a square wave added to the sound output, on top of the sound source,
 //                  on the board and in the runtime.
 //      Date :      10th December 2026
-//      Author :    Paul Robson (paul@robsons.org.uk)
+//      Author :    Paul Robson (paul@robsons.org.uk) and claude.ai
 //
 // *******************************************************************************************
 // *******************************************************************************************

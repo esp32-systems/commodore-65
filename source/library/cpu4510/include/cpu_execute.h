@@ -4,7 +4,7 @@
 //      Name :      cpu_execute.h
 //      Purpose :   CSG 4510 CPU emulation core.
 //      Date :      11th December 2026
-//      Author :    Paul Robson (paul@robsons.org.uk)
+//      Author :    Paul Robson (paul@robsons.org.uk) and claude.ai
 //
 //      The behaviour follows xemu's 65CE02 emulation (cpu65.c), by LGB (Gabor Lenart),
 //      https://github.com/lgblgblgb/xemu, GPL v2 or later, and is tested against it

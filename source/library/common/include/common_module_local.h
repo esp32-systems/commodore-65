@@ -4,7 +4,7 @@
 //      Name :      common_module_local.h
 //      Purpose :   Common include files (library internals)
 //      Date :      11th December 2026
-//      Author :    Paul Robson (paul@robsons.org.uk)
+//      Author :    Paul Robson (paul@robsons.org.uk) and claude.ai
 //
 // *******************************************************************************************
 // *******************************************************************************************

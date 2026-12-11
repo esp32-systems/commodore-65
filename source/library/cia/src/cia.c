@@ -4,7 +4,7 @@
 //      Name :      cia.c
 //      Purpose :   MOS 6526 CIA emulation.
 //      Date :      11th December 2026
-//      Author :    Paul Robson (paul@robsons.org.uk)
+//      Author :    Paul Robson (paul@robsons.org.uk) and claude.ai
 //
 //      Adapted from xemu's CIA emulation (cia6526.c), by LGB (Gabor Lenart),
 //      https://github.com/lgblgblgb/xemu, GPL v2 or later.

@@ -4,7 +4,7 @@
 #       Name :      CMakeLists.txt
 #       Purpose :   The library, as one ESP-IDF component ("library")
 #       Date :      11th December 2026
-#       Author :    Paul Robson (paul@robsons.org.uk)
+#       Author :    Paul Robson (paul@robsons.org.uk) and claude.ai
 #
 # *******************************************************************************************
 # *******************************************************************************************
@@ -15,7 +15,7 @@
 #
 # *******************************************************************************************
 
-set(LIBRARY_PARTS common display usb keyboard hid sound storage cpu4510 cia dma vic3 sid c65)
+set(LIBRARY_PARTS common display usb keyboard hid sound storage cpu4510 cia dma vic3 sid c65 control)
 
 set(LIBRARY_SOURCES "")
 set(LIBRARY_INCLUDES include)

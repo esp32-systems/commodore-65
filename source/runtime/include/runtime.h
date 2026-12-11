@@ -4,7 +4,7 @@
 //      Name :      runtime.h
 //      Purpose :   Runtime header
 //      Date :      11th December 2026
-//      Author :    Paul Robson (paul@robsons.org.uk)
+//      Author :    Paul Robson (paul@robsons.org.uk) and claude.ai
 //
 // *******************************************************************************************
 // *******************************************************************************************
@@ -29,6 +29,9 @@
 #define __in_flash()
 
 void SYSOpen(bool muteSound,bool headless);
+bool SERListen(int port);
+bool SERListenUart(int port);
+void SYSSetArguments(int argc,char *argv[]);                                        // For COMArgument()                                                           // -control : the serial link is TCP
 int SYSPollUpdate(void);
 void SYSClose(void);
 void SYSRectangle(SDL_Rect *rc,int colour);

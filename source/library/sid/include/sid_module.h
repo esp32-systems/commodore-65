@@ -4,7 +4,7 @@
 //      Name :      sid_module.h
 //      Purpose :   MOS 6581 SID sound chip emulation, interface.
 //      Date :      11th December 2026
-//      Author :    Paul Robson (paul@robsons.org.uk)
+//      Author :    Paul Robson (paul@robsons.org.uk) and claude.ai
 //
 //      Written for this project (not from xemu, whose SID is not GPL) : three voices
 //      (triangle, sawtooth, pulse, noise, ring modulation and sync), their envelopes, the

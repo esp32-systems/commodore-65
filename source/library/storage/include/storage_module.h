@@ -5,7 +5,7 @@
 //      Purpose :   Storage : files and directories on the microSD card (or a USB key, if
 //                  USESDCARD is 0 : see common_module.h).
 //      Date :      11th December 2026
-//      Author :    Paul Robson (paul@robsons.org.uk)
+//      Author :    Paul Robson (paul@robsons.org.uk) and claude.ai
 //
 // *******************************************************************************************
 // *******************************************************************************************
@@ -33,6 +33,7 @@ typedef struct _fsobjectInfo {                                                  
 
 APIX int32_t FSCreate(char *fileName);                                              // File & Directory prototypes.
 APIX int32_t FSDelete(char *fileName);
+APIX int32_t FSRename(char *oldName,char *newName);
 APIX int32_t FSCreateDirectory(char *dirName);
 APIX int32_t FSDeleteDirectory(char *dirName);
 APIX int32_t FSChangeDirectory(char *newDir);

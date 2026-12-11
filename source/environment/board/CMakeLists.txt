@@ -4,7 +4,7 @@
 #       Name :      CMakeLists.txt
 #       Purpose :   ESP-IDF project : the application (main component) and the library
 #       Date :      11th December 2026
-#       Author :    Paul Robson (paul@robsons.org.uk)
+#       Author :    Paul Robson (paul@robsons.org.uk) and claude.ai
 #
 # *******************************************************************************************
 # *******************************************************************************************

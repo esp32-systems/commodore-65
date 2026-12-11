@@ -6,7 +6,7 @@
 //                  samples over it, through the ES8311 codec to the 3.5mm jack (or SDL in
 //                  the runtime).
 //      Date :      11th December 2026
-//      Author :    Paul Robson (paul@robsons.org.uk)
+//      Author :    Paul Robson (paul@robsons.org.uk) and claude.ai
 //
 // *******************************************************************************************
 // *******************************************************************************************

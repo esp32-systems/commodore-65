@@ -4,7 +4,7 @@
 //      Name :      usbkey.c
 //      Purpose :   A USB key (USESDCARD 0) : TinyUSB's mass storage host, as FatFs drive 0.
 //      Date :      11th December 2026
-//      Author :    Veselin Sladkov, Paul Robson (paul@robsons.org.uk)
+//      Author :    Veselin Sladkov, Paul Robson (paul@robsons.org.uk) and claude.ai
 //
 // *******************************************************************************************
 // *******************************************************************************************

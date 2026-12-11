@@ -4,7 +4,7 @@
 //      Name :      tusb_config.h
 //      Purpose :   TinyUSB configuration : a host, on the ESP32-P4's high speed port.
 //      Date :      11th December 2026
-//      Author :    Paul Robson (paul@robsons.org.uk)
+//      Author :    Paul Robson (paul@robsons.org.uk) and claude.ai
 //
 // *******************************************************************************************
 // *******************************************************************************************

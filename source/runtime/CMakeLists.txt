@@ -4,7 +4,7 @@
 #       Name :      CMakeLists.txt
 #       Purpose :   The runtime : an application, with the library, on the PC using SDL 3.
 #       Date :      11th December 2026
-#       Author :    Paul Robson (paul@robsons.org.uk)
+#       Author :    Paul Robson (paul@robsons.org.uk) and claude.ai
 #
 # *******************************************************************************************
 # *******************************************************************************************
@@ -51,7 +51,7 @@ add_compile_options(-Wall -Wno-unused-variable -Wno-unused-function -Werror -Wno
 include_directories(include)
 set(LIBDIR ${ROOTDIR}/library)
 include_directories(${LIBDIR}/include)
-foreach(part common display usb keyboard hid sound storage cpu4510 cia dma vic3 sid c65)
+foreach(part common display usb keyboard hid sound storage cpu4510 cia dma vic3 sid c65 control)
     include_directories(${LIBDIR}/${part}/include)
 endforeach()
 
@@ -73,7 +73,8 @@ file(GLOB_RECURSE SHARED_LIB
     "${LIBDIR}/dma/src/*.c"
     "${LIBDIR}/vic3/src/*.c"
     "${LIBDIR}/sid/src/*.c"
-    "${LIBDIR}/c65/src/*.c")
+    "${LIBDIR}/c65/src/*.c"
+    "${LIBDIR}/control/src/*.c")
 if (CPU_DEBUGGER)
     file(GLOB debugger_sources "${LIBDIR}/cpu4510/debugger/*.c")
     list(APPEND SHARED_LIB ${debugger_sources})
@@ -92,3 +93,6 @@ add_library(shared STATIC ${SHARED_LIB})
 target_link_libraries(shared PRIVATE SDL3::SDL3)
 add_executable(runtime ${APP_TOP_SOURCES} ${APP_SOURCES} ${RUNTIME_SOURCES})
 target_link_libraries(runtime PRIVATE shared SDL3::SDL3 m)
+if (WIN32)
+    target_link_libraries(runtime PRIVATE ws2_32)                                   # -control's TCP port
+endif()

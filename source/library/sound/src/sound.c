@@ -7,7 +7,7 @@
 //                  samples playing, and writes it to the I2S DMA (which paces it). The codec
 //                  (and the jack) is mono, so left and right are mixed.
 //      Date :      11th December 2026
-//      Author :    Paul Robson (paul@robsons.org.uk)
+//      Author :    Paul Robson (paul@robsons.org.uk) and claude.ai
 //
 // *******************************************************************************************
 // *******************************************************************************************

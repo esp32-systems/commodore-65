@@ -4,7 +4,7 @@
 //      Name :      vic3_module.h
 //      Purpose :   C65 VIC-III video chip emulation, interface.
 //      Date :      11th December 2026
-//      Author :    Paul Robson (paul@robsons.org.uk)
+//      Author :    Paul Robson (paul@robsons.org.uk) and claude.ai
 //
 //      Adapted from xemu's (targets/c65/vic3.c), by LGB (Gabor Lenart),
 //      https://github.com/lgblgblgb/xemu, GPL v2 or later.
@@ -39,4 +39,6 @@ bool VICIsNewMode(void);                                                        
 uint8_t VICRegister(int reg);                                                       // A register as written.
 bool VICRenderScanline(void);                                                       // true at the end of a frame
 void VICCheckRasterInterrupt(void);
-void VICSetFrameSkip(bool skip);                                                    // Don't draw (but keep counting).
+void VICSetFrameSkip(bool skip);
+void VICSkipDrawing(bool skip);                                                     // This frame not drawn (flat out)
+bool VICGetTextScreen(uint8_t **chars,int *columns,int *rows);                      // The characters, if a text mode                                                    // Don't draw (but keep counting).

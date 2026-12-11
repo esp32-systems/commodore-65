@@ -4,7 +4,7 @@
 #       Name :      board.make
 #       Purpose :   Build, upload and monitor an application on the ESP32-P4-PC (PlatformIO)
 #       Date :      11th December 2026
-#       Author :    Paul Robson (paul@robsons.org.uk)
+#       Author :    Paul Robson (paul@robsons.org.uk) and claude.ai
 #
 # *******************************************************************************************
 # *******************************************************************************************
