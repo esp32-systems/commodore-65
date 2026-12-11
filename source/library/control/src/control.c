@@ -9,7 +9,7 @@
 // *******************************************************************************************
 // *******************************************************************************************
 //
-//      A program on the PC (environment/scripts/control.py) sends commands over the serial
+//      A program on the PC (source/scripts/control.py) sends commands over the serial
 //      link : on the board the USB-C port the log uses, in the runtime a TCP port (-control).
 //      They are done by CTLUpdate(), between the C65's frames.
 //

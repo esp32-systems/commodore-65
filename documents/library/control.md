@@ -2,7 +2,7 @@
 
 `source/library/control`
 
-Control of the C65 from the PC, over the serial link : on the board the USB-C port the log uses, in the runtime a TCP port (`-control`, 127.0.0.1:6565). The program on the PC is `source/environment/scripts/control.py`; `documents/gettingstarted.md` has how to use it.
+Control of the C65 from the PC, over the serial link : on the board the USB-C port the log uses, in the runtime a TCP port (`-control`, 127.0.0.1:6565). The program on the PC is `source/scripts/control.py`; `documents/scripts/control.md` has how to use it.
 
 ## Required Modules
 
@@ -52,7 +52,7 @@ A D81's files are worked on by `control.py` itself, which reads and writes the i
 | --- | --- |
 | `include/control_module.h` | The interface |
 | `src/control.c` | The commands |
-| `../../environment/scripts/control.py` | The PC's end |
+| `../../scripts/control.py` | The PC's end |
 | `../../runtime/source/serial.c` | The runtime's TCP link |
 
 ## Revision

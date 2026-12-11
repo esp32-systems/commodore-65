@@ -15,7 +15,7 @@
 #           1.  Copy the directory, and rename helloworld.asm to your program's name.
 #           2.  Change NAME below to the same name.
 #           3.  If the copy is not in source/demos, change SCRIPTS to where control.py is
-#               (source/environment/scripts), so that make runtime and make board work.
+#               (source/scripts), so that make runtime and make board work.
 #
 #       make            build build/helloworld.prg
 #       make runtime    build it, load it into the PC emulator and run it. The emulator
@@ -41,7 +41,7 @@ NAME = helloworld
 #       Where control.py is : the script that talks to the emulator. Only make runtime and
 #       make board use it. (It can be given instead : make runtime SCRIPTS=/path/to/scripts)
 #
-SCRIPTS = ../../environment/scripts
+SCRIPTS = ../../scripts
 
 #
 #       The assembler, and how it is used :

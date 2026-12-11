@@ -2,7 +2,7 @@
 
 C65 Emulation on the ESP32-P4-PC board
 
-`documents/install.md` is how to set up the board and build it, `documents/gettingstarted.md` how to use it (on the board and on the PC, the debugger, `control.py`, and `basic.py` for writing BASIC on the PC), and `documents/limits.md` what it doesn't do.
+`documents/install.md` is how to set up the board and build it, `documents/gettingstarted.md` how to use it (on the board and on the PC, the debugger, `control.py`), `documents/limits.md` what it doesn't do, and `documents/scripts` the Python scripts in `source/scripts` (`control.py`, `basic.py` for writing BASIC on the PC, `makedisk.py`, `bin2c.py`).
 
 ## Acknowledgements
 

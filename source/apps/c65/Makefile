@@ -8,7 +8,7 @@ ROMSOURCE = $(CURDIR)/c65_rom.c
 RUNDEPS = $(ROMSOURCE)
 include $(BUILDENVDIR)board.make
 
-$(ROMSOURCE): $(ROOTDIR)../documents/c65-system.rom $(BUILDENVDIR)scripts/bin2c.py
-	$(PYTHON) $(BUILDENVDIR)scripts/bin2c.py $< $@ c65Rom
+$(ROMSOURCE): $(ROOTDIR)../documents/c65-system.rom $(ROOTDIR)scripts/bin2c.py
+	$(PYTHON) $(ROOTDIR)scripts/bin2c.py $< $@ c65Rom
 
 prepare: $(ROMSOURCE)

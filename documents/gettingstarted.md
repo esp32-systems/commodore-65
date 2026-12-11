@@ -136,31 +136,28 @@ The C65's drive takes 3.5" double sided disks, 800K, formatted as the Commodore 
 
 `default.d81` is the demo disk : `RUN "START"` shows the demos, and runs the one picked (R on the disk menu, below, resets and does this). The demos are in `source/demos`, each in its own directory; `make` there builds the disk, `make runtime` puts it in the PC's storage, and `make board` copies it to the board's SD card. `helloworld` is a small program to start your own from.
 
+| Demo | Shows |
+| --- | --- |
+| keyboard | The key matrix, live : each key lights as it is pressed |
+| sound | The six SID voices, one a key, and their waveforms |
+| joystick | Both joystick ports |
+| mouse | A 1351 mouse in port 1 : a pointer, and painting |
+| modes | The display modes, one by one : the C64's text and bitmaps, 80 columns, bitplanes (256 colours), 400 lines and 1280 across |
+| sprites | Multicolour and expanded sprites, sprites behind the text, and the collision registers |
+| multiplex | 32 sprites from 8, moved down the screen by raster interrupts |
+| music | A tune on both SIDs, all six voices, each voice's note and level |
+| hello | A BASIC program |
+| helloworld | Prints HELLO WORLD with the Kernal's CHROUT : a skeleton to start from |
+
+The assembly demos are commented throughout, to be read as examples ; `source/demos/include/c65.asm` is the start up and the routines they share.
+
 ### Expansion RAM
 
 The C65 has 1MB of expansion RAM, as the C65's RAM expansion card would give it : the start up screen says "1024K EXPANSION RAM", and FRE(2) is 16 (64K banks). BASIC uses it with BANK : BANK 8 to 15 are the expansion RAM ($80000-$FFFFF : the CPU sees 512K of it at a time, chosen by bit 3 of $D0A0). The DMA controller sees all of it, at $400000. On the board it is in the PSRAM.
 
 ### Writing BASIC on the PC
 
-`source/environment/scripts/basic.py` turns a BASIC program written in a text file, in any editor, into a PRG file the C65 can load and run :
-
-```
-basic.py game.txt                  # makes game.prg
-basic.py game.txt -o other.prg     # names it
-basic.py game.txt --c64            # C64 BASIC (for GO64) : loaded at $0801
-```
-
-- **The text** is as it would be typed : a line number, then the statements. Keywords can be in either case, and all of BASIC 10's are known (DLOAD, BANK, BEGIN, and the rest). Lines can be in any order; blank lines, and lines starting with `#` or `;`, are skipped.
-- **Letters** : lower case is shown as capitals on the C65 (its normal upper case mode), and capitals as the shifted graphics, as typing them would. A file typed all in capitals, as listings often are, is all unshifted.
-- **Codes** : in quotes, names in braces are control codes, as in printed listings : `{clr}`, `{home}`, `{up}` `{down}` `{left}` `{right}`, `{rvs on}` `{rvs off}`, `{del}` `{inst}`, `{f1}`-`{f8}`, the colours `{blk}` `{wht}` `{red}` `{cyn}` `{pur}` `{grn}` `{blu}` `{yel}` `{orng}` `{brn}` `{lred}` `{gry1}` `{gry2}` `{lgrn}` `{lblu}` `{gry3}`, or any byte, `{147}` or `{$93}`. `{down*5}` (or `{5 down}`) repeats one.
-- **Errors** (no line number, an unknown code, a line too long) give the line of the text file.
-
-To run it, put it on a disk (`control.py d81 put game.prg`), or load it straight into memory : `control.py load game.prg` then `control.py run`, or `make run ARGS="-load game.prg -run"` on the PC. For example :
-
-```
-10 print "{clr}{down*2}hello"
-20 for i=1 to 3:print i:next
-```
+`source/scripts/basic.py` turns a BASIC program written in a text file, in any editor, into a PRG file the C65 can load and run : `basic.py game.txt` makes `game.prg`. [scripts/basic.md](scripts/basic.md) has how to write the text.
 
 **A ROM bug** : in a program, `RUN "NAME"` gives ?BREAK ERROR, with the 911210 ROM (typed, it works). Use `DLOAD "NAME"` in a program instead : it loads the program and runs it from the start. The demo menu does this.
 
@@ -211,87 +208,11 @@ There is one breakpoint. Memory and addresses are as the CPU sees them now (MAP 
 
 ## control.py : controlling it from the PC
 
-`source/environment/scripts/control.py` controls the emulator, on the board (through the USB-C port) or on the PC (started with `make run ARGS=-control`). It can copy files and disks to and from the SD card, change disks, type into the C65, read its screen, and look at and change its memory and registers.
-
-While it is talking to the board the board's log is turned off, so the two don't get mixed up. It comes back when `control.py` finishes (or 10 seconds after it stops answering).
-
-```
-control.py [options] <command> ...
-```
-
-| Option | Does |
-| --- | --- |
-| `-r` | The emulator on the PC, rather than the board |
-| `--port <port>` | The board's port (default `/dev/ttyACM0`, or `COM3` on Windows), or `tcp:host:port` |
-| `-w` | `type`, `run` : wait until the C65 says READY. |
-| `-t <seconds>` | How long `-w` waits (30) |
-| `-p` | `peek`, `poke` : physical (20 bit) addresses, rather than the CPU's |
-| `-v` | Show what is sent and received |
-
-Numbers are in hex; `$` or `0x` may go in front, and `#` in front is decimal.
-
-### Files on the SD card
-
-| Command | Does |
-| --- | --- |
-| `ls [dir]` | List a directory |
-| `get <file> [local]` | Copy a file from the SD card to the PC |
-| `put <local> [file]` | Copy a file from the PC to the SD card |
-| `rm <file>` | Delete a file (or an empty directory) |
-| `mv <old> <new>` | Rename a file |
-| `mkdir <dir>` | Make a directory |
-
-### Files on a disk
-
-These work on a D81 disk image on the SD card : the one in drive 0, unless one is named (a name ending in `.d81`). The C65 sees the change straight away, as if the disk had been taken out and put back.
-
-| Command | Does |
-| --- | --- |
-| `d81 ls [image]` | List the disk, as DIR does |
-| `d81 get [image] <name> [local]` | Copy a file off the disk (to `name.prg`) |
-| `d81 put [image] <local> [name]` | Copy a file onto the disk, as a PRG (the name defaults to the PC file's, without `.prg`) |
-| `d81 rm [image] <name>` | Delete a file on the disk |
-| `d81 mv [image] <old> <new>` | Rename a file on the disk |
-
-### Disks and drives
-
-| Command | Does |
-| --- | --- |
-| `newdisk <image> [name] [id]` | Make a new, empty disk |
-| `deldisk <image>` | Delete a disk (taking it out of its drive first) |
-| `mount [drive] <image>` | Put a disk in drive 0, or 1 |
-| `umount [drive]` | Take it out |
-| `disks` | What is in the drives |
-
-### The C65
-
-| Command | Does |
-| --- | --- |
-| `type <text>` | Type, as on the keyboard |
-| `screen` | Print the text screen |
-| `regs` | Show the CPU's registers |
-| `regs pc=2000 a=1` | Change them (A X Y Z B SP PC P) |
-| `peek <address> [count]` | Show memory (64 bytes, unless a count is given) |
-| `poke <address> <byte> ...` | Change memory |
-| `load <file.prg> [address]` | Put a program from the PC straight into memory, as DLOAD would |
-| `run` | Type RUN |
-| `reset` | Reset the C65 (the disks stay in) |
-| `pause`, `resume` | Stop and start the C65 |
-
-In `type`, `\n` or `{return}` is RETURN, and these are keys : `{stop}` `{home}` `{clr}` `{del}` `{inst}` `{up}` `{down}` `{left}` `{right}` `{f1}`-`{f8}` `{esc}` `{tab}` `{help}`. Letters are typed as capitals, as the C65 shows them. Put the text in single quotes, so the shell leaves it alone.
-
-### Examples
+`source/scripts/control.py` controls the emulator, on the board (through the USB-C port) or on the PC (started with `make run ARGS=-control`). It can copy files and disks to and from the SD card, change disks, type into the C65, read its screen, and look at and change its memory and registers. [scripts/control.md](scripts/control.md) has its commands. For example :
 
 ```
 control.py newdisk games.d81 "GAMES" 01        a new disk
 control.py d81 put games.d81 invaders.prg      a program onto it
 control.py mount games.d81                     into drive 0
 control.py -w type 'dload "invaders"\nrun\n'   load and run it
-
-control.py load test.prg ; control.py -w run    run a program straight from the PC
-control.py screen                              what is on the screen
-
-control.py -r d81 ls                           the disk in drive 0, on the PC's emulator
-control.py peek d020 2                         the border and background colours
-control.py poke d020 0                         a black border
 ```

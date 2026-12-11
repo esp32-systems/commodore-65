@@ -17,7 +17,7 @@
 # *******************************************************************************************
 
 DEMOS = $(dir $(lastword $(MAKEFILE_LIST)))
-SCRIPTS = $(DEMOS)../environment/scripts
+SCRIPTS = $(DEMOS)../scripts
 PYTHON = python3
 ASM = 64tass -C -a -q --cbm-prg -I $(DEMOS)include
 CONTROL = $(PYTHON) $(SCRIPTS)/control.py

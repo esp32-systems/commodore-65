@@ -13,7 +13,7 @@
 //      directory of the SD card (the runtime's storage directory), is put in drive 0. The
 //      Windows key (or CTRL SHIFT ALT) turns the debugger on (make run ARGS=-debug starts
 //      it stopped). Print Screen is the disk menu. It can be controlled from the PC with
-//      environment/scripts/control.py (in the runtime, make run ARGS=-control).
+//      scripts/control.py (in the runtime, make run ARGS=-control).
 //
 //      In the runtime, these options can be given too (as make run ARGS="...") :
 //

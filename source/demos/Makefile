@@ -21,8 +21,8 @@
 # *******************************************************************************************
 # *******************************************************************************************
 
-DEMOS = start hello keyboard sound joystick mouse modes helloworld
-SCRIPTS = ../environment/scripts
+DEMOS = start hello keyboard sound joystick mouse modes sprites multiplex music helloworld
+SCRIPTS = ../scripts
 PYTHON = python3
 
 PRGS = $(foreach d,$(DEMOS),$(d)/build/$(d).prg)

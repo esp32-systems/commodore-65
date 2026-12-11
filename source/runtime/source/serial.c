@@ -15,7 +15,7 @@
 //      pressed, and echoes what is typed.
 //
 //      With -control, the link is a TCP port on this computer (127.0.0.1:6565) instead, so
-//      a program (environment/scripts/control.py) can use it as it does the board's USB-C
+//      a program (source/scripts/control.py) can use it as it does the board's USB-C
 //      port. One connection at a time; the log stays on stdout, separate.
 //
 //      With -uart, the C65's UART is a TCP port too (127.0.0.1:6511) : on the board it is
