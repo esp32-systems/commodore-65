@@ -146,7 +146,7 @@ The C65's drive takes 3.5" double sided disks, 800K, formatted as the Commodore 
 | sprites | Multicolour and expanded sprites, sprites behind the text, and the collision registers |
 | multiplex | 32 sprites from 8, moved down the screen by raster interrupts |
 | music | A tune on both SIDs, all six voices, each voice's note and level |
-| blitter | The DMA controller : fills, chained jobs, copies forwards and backwards, and how much faster a fill is than the CPU |
+| blitter | The DMA controller : fills, chained jobs, copies forwards and backwards, a window drawn by modulo (rectangle) jobs, and how much faster a fill is than the CPU |
 | hello | A BASIC program |
 | helloworld | Prints HELLO WORLD with the Kernal's CHROUT : a skeleton to start from |
 

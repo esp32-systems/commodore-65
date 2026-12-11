@@ -17,6 +17,15 @@
 #include "common_module.h"
 
 //
+//      Modulo (rectangular) addressing, as the C65 specification describes it. 0 ignores it,
+//      as the MEGA65 does (its DMAgic reads the modulo bits but doesn't use them) : jobs are
+//      then linear, with a 16 bit count.
+//
+#ifndef DMA_MODULO
+#define DMA_MODULO      (1)
+#endif
+
+//
 //      The machine's memory, as the DMA controller sees it : 20 bit addresses (it has no
 //      MAP), and the 4K of I/O ($000-$FFF for $D000-$DFFF).
 //

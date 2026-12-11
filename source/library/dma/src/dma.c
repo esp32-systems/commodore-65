@@ -8,9 +8,22 @@
 //
 //      Adapted from xemu's (targets/c65/dma65.c), by LGB (Gabor Lenart),
 //      https://github.com/lgblgblgb/xemu, GPL v2 or later. As xemu's : COPY and FILL as
-//      specified, MIX and SWAP as best guessed, no modulo, no interrupt, and the timing is
+//      specified, MIX and SWAP as best guessed, no interrupt, and the timing is
 //      approximate. The CPU is stopped while a job runs, which is done a byte at a time, so
 //      the rest of the machine (the display) carries on.
+//
+//      Modulo (rectangular) addressing is as the C65 specification (4.3, 4.5.2) describes it,
+//      which xemu (where it is an option) and the MEGA65 (which ignores it) don't follow :
+//
+//      -   A channel is in modulo mode if its MOD bit is set (F018B : sub command bit 0 for
+//          the source, bit 2 the destination ; F018A : bit 5 of its bank byte), and HOLD
+//          isn't (both are XY_MOD mode, which isn't done : it holds).
+//      -   If either is, the count is columns (low byte) by rows (high byte), 0 being 256.
+//      -   A modulo channel steps by 1 (or -1) inside a row ; from a row's last byte to the
+//          next row's first, it steps by the modulo (or -modulo) instead. So a rectangle
+//          C wide on a screen W wide has a modulo of W - C + 1, as the specification's
+//          example has. A linear channel steps by 1 throughout, a held one stays.
+//      -   FILL uses it for the destination, as the specification's example does.
 //
 // *******************************************************************************************
 // *******************************************************************************************
@@ -24,6 +37,7 @@ typedef struct {
     uint32_t addr,base,mask;                                                        // Address is (addr & mask) | base
     int step;                                                                       // 1, -1 or 0 (hold)
     bool isIO;                                                                      // The I/O space, not memory
+    bool isModulo;                                                                  // Modulo addressing
 } CHANNEL;
 
 static DMAACCESS mem;
@@ -36,6 +50,9 @@ static bool chained,inUpdate;
 static uint32_t listAddress,listBase;
 static uint8_t filler,minterms[4];
 static CHANNEL source,target;
+static bool moduloJob;                                                              // A rectangle :
+static int columns,column;                                                          // its width, where in the row,
+static uint16_t modulo;                                                             // and the step between rows.
 
 #define ADDRESS(c)      (((c).addr & (c).mask) | (c).base)
 
@@ -130,6 +147,18 @@ static void _SetChannel(CHANNEL *c) {
 }
 
 /**
+ * @brief      Move a channel on, after a byte : by the modulo, from the end of a row in
+ *             modulo mode ; else by its step (1, -1, or 0 if held).
+ */
+static inline void _Step(CHANNEL *c,bool rowEnd) {
+    if (rowEnd && c->isModulo) {
+        c->addr += (c->step > 0) ? modulo : -modulo;
+    } else {
+        c->addr += c->step;
+    }
+}
+
+/**
  * @brief      Read a job, or do one byte of it.
  *
  * @return     Cycles taken (approximate).
@@ -144,21 +173,33 @@ static int _DMAStep(void) {
         source.addr = filler | (_ListByte() << 8);source.addr |= _ListByte() << 16;
         target.addr = _ListByte();target.addr |= _ListByte() << 8;target.addr |= _ListByte() << 16;
         uint8_t sub = revision ? _ListByte() : 0;                                   // F018B : the sub command.
-        _ListByte();_ListByte();                                                    // Modulo (not done).
+        modulo = _ListByte();modulo |= _ListByte() << 8;                            // Modulo
         if (revision) {
             cycles = 12;
             source.step = (sub & 2) ? 0 : ((command & 16) ? -1 : 1);
             target.step = (sub & 8) ? 0 : ((command & 32) ? -1 : 1);
             for (int i = 0;i < 4;i++) minterms[i] = (sub & (16 << i)) ? 0xFF : 0x00;
+            source.isModulo = (sub & 1) != 0;target.isModulo = (sub & 4) != 0;
         } else {
             cycles = 11;
             source.step = (source.addr & 0x100000) ? 0 : ((source.addr & 0x400000) ? -1 : 1);
             target.step = (target.addr & 0x100000) ? 0 : ((target.addr & 0x400000) ? -1 : 1);
             for (int i = 0;i < 4;i++) minterms[i] = (command & (16 << i)) ? 0xFF : 0x00;
+            source.isModulo = (source.addr & 0x200000) != 0;target.isModulo = (target.addr & 0x200000) != 0;
         }
+        if (source.step == 0) source.isModulo = false;                              // (Hold and modulo : XY_MOD.)
+        if (target.step == 0) target.isModulo = false;
         _SetChannel(&source);_SetChannel(&target);
         chained = (command & 4) != 0;
-        if (length == 0) length = 0x10000;
+        moduloJob = DMA_MODULO && (source.isModulo || target.isModulo);
+        if (moduloJob) {                                                            // Columns by rows : length counts rows.
+            columns = (length & 0xFF) ? (length & 0xFF) : 256;
+            length = (length >> 8) ? (length >> 8) : 256;
+            column = 0;
+        } else {
+            source.isModulo = target.isModulo = false;
+            if (length == 0) length = 0x10000;
+        }
         return cycles;
     }
     inUpdate = true;
@@ -166,24 +207,27 @@ static int _DMAStep(void) {
     switch (operation) {
         case OP_COPY:
             _Write(&target,_Read(&source));
-            source.addr += source.step;target.addr += target.step;
             cycles = 2;break;
         case OP_MIX:
             s = _Read(&source);t = _Read(&target);
             t = (s & t & minterms[3]) | (s & ~t & minterms[2]) | (~s & t & minterms[1]) | (~s & ~t & minterms[0]);
             _Write(&target,t);
-            source.addr += source.step;target.addr += target.step;
             cycles = 3;break;
         case OP_SWAP:
             s = _Read(&source);t = _Read(&target);
             _Write(&source,t);_Write(&target,s);
-            source.addr += source.step;target.addr += target.step;
             cycles = 4;break;
         default:
             _Write(&target,filler);
-            target.addr += target.step;
             cycles = 1;break;
     }
+    bool rowEnd = moduloJob && ++column == columns;                                 // The last byte of a row ?
+    _Step(&source,rowEnd);_Step(&target,rowEnd);
+    if (moduloJob && !rowEnd) {                                                     // In a row : the count is rows.
+        inUpdate = false;
+        return cycles;
+    }
+    column = 0;
     if (--length <= 0) {                                                            // The job is done : the next, if chained.
         status = chained ? 0x81 : 0;
         command = -1;

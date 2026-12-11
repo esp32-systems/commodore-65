@@ -19,10 +19,13 @@
 ;           Rows 16-20  rain : the rows copied one row down (a copy backward, as they
 ;                       overlap), and a new row of drops put at the top. The colours stay,
 ;                       so the drops fade as they fall.
+;           A window    16 x 5, moving over the colour bars : rectangles, by modulo
+;                       addressing (below). A fill puts back the bars where it was, a copy
+;                       puts its characters where it is now, and another its colours.
 ;
 ;       and at the start, it times a fill of 1000 bytes, by the DMA controller and by the
-;       CPU, in raster lines (each 64 microseconds). (The emulator's DMA timing is approximate, about a
-;       byte a cycle : documents/limits.md.)
+;       CPU, in raster lines (each 64 microseconds). (The emulator's DMA timing is
+;       approximate, about a byte a cycle : documents/limits.md.)
 ;
 ;       Starting a job
 ;       --------------
@@ -44,9 +47,11 @@
 ;           +3      source      address (3 bytes : bits 0-15, then 16-22). For a fill, its
 ;                               low byte is the byte to fill with.
 ;           +6      destination address (3 bytes)
-;           +9      sub command bit 1 : the source stays at one address ("hold")
+;           +9      sub command bit 0 : the source is in modulo mode (rectangles)
+;                               bit 1 : the source stays at one address ("hold")
+;                               bit 2 : the destination is in modulo mode
 ;                               bit 3 : the destination stays at one address
-;           +10     modulo      (2 bytes : not used)
+;           +10     modulo      (2 bytes : the step between rows, in modulo mode)
 ;
 ;       The addresses are physical : the 1MB (or 8MB) of memory, not what the CPU sees.
 ;       The screen at $0400 is $00400 ; the colour RAM, which the CPU sees at $D800, is
@@ -58,6 +63,21 @@
 ;       A copy goes a byte at a time. Copying up in memory (to a higher address) over the
 ;       source would copy bytes it has already written : again and again. So a copy up
 ;       starts at the end, and goes backwards (bits 4 and 5). A copy down goes forwards.
+;
+;       Rectangles : modulo addressing
+;       ------------------------------
+;
+;       A rectangle on the screen is rows of bytes with gaps between them : a job in modulo
+;       mode does it in one go. The count is then two bytes : columns (the low byte, the
+;       width) and rows (the high byte, the height), 0 being 256. A side in modulo mode
+;       (sub command bit 0 for the source, bit 2 the destination) steps by 1 along a row ;
+;       from the last byte of a row to the first of the next, it steps by the modulo
+;       instead. So a rectangle C wide on a screen W wide has a modulo of W - C + 1 (as the
+;       C65 specification's example has) : here 40 - 16 + 1 = 25. The other side can be
+;       linear, a byte after a byte : the window's picture is 80 bytes, one after another.
+;
+;       (The MEGA65 ignores modulo mode : on one, this window would be drawn as 80 bytes in
+;       a line.)
 ;
 ; *******************************************************************************************
 ; *******************************************************************************************
@@ -75,16 +95,26 @@ message     = $11                                   ; The next character of the 
 seed        = $13                                   ; Random numbers (2 bytes)
 start       = $15                                   ; Timing : the line it started on
 fineScroll  = $16                                   ; Frames to the next scroll
+windowX     = $17                                   ; The window : where it is,
+windowY     = $18
+windowDX    = $19                                   ; and which way it is going (1 or -1).
+windowDY    = $1A
+
+WINDOWW     = 16                                    ; Its size,
+WINDOWH     = 5
+WINDOWSIZE  = WINDOWW + WINDOWH * 256               ; as a modulo job's count,
+WINDOWMOD   = 40 - WINDOWW + 1                      ; and the step from row to row.
+MODULO      = 4                                     ; Sub command : destination modulo
 
 COLOURRAM_PHYSICAL = $1F800                         ; The colour RAM, as the DMA sees it.
 
         .enc    "screen"
 
 ;
-;       A DMA job : #job command, count, source, destination [,sub command]. The addresses
-;       are physical (20 bits or more) ; for a fill, the source is the byte.
+;       A DMA job : #job command, count, source, destination, sub command [,modulo]. The
+;       addresses are physical (20 bits or more) ; for a fill, the source is the byte.
 ;
-job     .macro
+job     .macro command,count,source,target,subcommand,modulo=0
         .byte   \1                                  ; Command
         .word   \2                                  ; Count
         .word   (\3) & $FFFF                        ; Source,
@@ -92,7 +122,7 @@ job     .macro
         .word   (\4) & $FFFF                        ; Destination,
         .byte   (\4) >> 16                          ; its bank
         .byte   \5                                  ; Sub command
-        .word   0                                   ; Modulo
+        .word   \6                                  ; Modulo
         .endm
 
 FILL        = 3
@@ -133,12 +163,21 @@ Main:
         lda     #0
         sta     phase
         sta     fineScroll
+        lda     #3                                  ; The window : at 3,BARTOP+2, going
+        sta     windowX                             ; right and down.
+        lda     #BARTOP+2
+        sta     windowY
+        lda     #1
+        sta     windowDX
+        sta     windowDY
+        jsr     WindowAddress                       ; (Where it starts : the first erase.)
 
         jsr     Timing
 
 Loop:
         jsr     WaitFrame
-        jsr     Bars
+        jsr     Bars                                ; (Before the window : they set the
+        jsr     Window                              ; bars' colours, the window its own.)
         jsr     Scroll
         jsr     Rain
         jmp     Loop
@@ -176,6 +215,81 @@ Bars:
         lda     #<BarJobs
         ldx     #>BarJobs
         jmp     RunDMA
+
+; *******************************************************************************************
+;
+;           The window : every 2 frames, move it a character, bouncing off the edges of the
+;           bars. Each frame, one list of jobs : the bars put back where it was (a fill),
+;           its characters and its colours where it is (copies). The fill and copies are
+;           rectangles : the screen side is in modulo mode.
+;
+; *******************************************************************************************
+
+Window:
+        lda     WindowDraw+6                        ; Where it was : the bars go back there.
+        sta     WindowErase+6
+        lda     WindowDraw+7
+        sta     WindowErase+7
+        lda     fineScroll                          ; Move it every other frame.
+        and     #1
+        bne     _Draw
+        clc                                         ; Across : back at either edge.
+        lda     windowX
+        adc     windowDX
+        sta     windowX
+        beq     _TurnX
+        cmp     #40 - WINDOWW
+        bne     +
+_TurnX: lda     #0
+        sec
+        sbc     windowDX
+        sta     windowDX
++       clc                                         ; Down, the same : inside the bars.
+        lda     windowY
+        adc     windowDY
+        sta     windowY
+        cmp     #BARTOP
+        beq     _TurnY
+        cmp     #BARTOP + BARS - WINDOWH
+        bne     _Draw
+_TurnY: lda     #0
+        sec
+        sbc     windowDY
+        sta     windowDY
+_Draw:
+        jsr     WindowAddress
+        lda     #<WindowJobs
+        ldx     #>WindowJobs
+        jmp     RunDMA
+
+;
+;       Put where the window is into its jobs : the screen address, SCREEN + Y * 40 + X,
+;       and the colour RAM's, $1F800 + the same.
+;
+WindowAddress:
+        ldy     windowY
+        clc
+        lda     RowLo,y
+        adc     windowX
+        sta     temp
+        lda     RowHi,y
+        adc     #0
+        sta     temp+1
+        clc
+        lda     temp
+        adc     #<SCREEN
+        sta     WindowDraw+6
+        lda     temp+1
+        adc     #>SCREEN
+        sta     WindowDraw+7
+        clc
+        lda     temp
+        adc     #<COLOURRAM_PHYSICAL
+        sta     WindowPaint+6
+        lda     temp+1
+        adc     #>COLOURRAM_PHYSICAL
+        sta     WindowPaint+7
+        rts
 
 ; *******************************************************************************************
 ;
@@ -352,14 +466,46 @@ RainJobs:                                           ; Down a row : backwards, fr
         #job    COPY | BACKWARDS | CHAIN,(RAINROWS-1)*40,SCREEN+(RAINTOP+RAINROWS-1)*40-1,SCREEN+(RAINTOP+RAINROWS)*40-1,0
         #job    FILL,40,' ',SCREEN+RAINTOP*40,0     ; last byte. Then the top row cleared.
 
+WindowJobs:                                         ; (The addresses are set by Window.)
+WindowErase:                                        ; The bars back : a rectangle of solid
+        #job    FILL | CHAIN,WINDOWSIZE,$A0,SCREEN,MODULO,WINDOWMOD
+WindowDraw:                                         ; The picture, 80 bytes in a line, to a
+        #job    COPY | CHAIN,WINDOWSIZE,WindowText,SCREEN,MODULO,WINDOWMOD
+WindowPaint:                                        ; rectangle ; and its colours.
+        #job    COPY,WINDOWSIZE,WindowColours,COLOURRAM_PHYSICAL,MODULO,WINDOWMOD
+
 TimedJob:
         #job    FILL,1000,$AA,$4000,0
+
+RowLo:  .byte   <(range(25) * 40)                   ; Each row's offset on the screen.
+RowHi:  .byte   >(range(25) * 40)
+
+WindowText:                                         ; The window : 16 x 5, a row after a row,
+        .byte   $70                                 ; framed by the character set's line
+        .fill   14,$40
+        .byte   $6E
+        .byte   $5D                                 ; graphics ($40 across, $5D down, the
+        .text   " DMA modulo : "                    ; corners $70 $6E $6D $7D).
+        .byte   $5D,$5D
+        .text   " a rectangle  "
+        .byte   $5D,$5D
+        .text   " in one job   "
+        .byte   $5D
+        .byte   $6D
+        .fill   14,$40
+        .byte   $7D
+WindowColours:                                      ; Its colours : the border cyan, the
+        .for    _y := 0, _y < WINDOWH, _y += 1      ; inside white.
+        .for    _x := 0, _x < WINDOWW, _x += 1
+        .byte   (_y == 0 || _y == WINDOWH-1 || _x == 0 || _x == WINDOWW-1) ? CYAN : WHITE
+        .endfor
+        .endfor
 
 Rainbow:.byte   RED,ORANGE,YELLOW,LIGHTGREEN,GREEN,CYAN,LIGHTBLUE,BLUE
         .byte   PURPLE,PINK,RED,ORANGE,YELLOW,LIGHTGREEN,CYAN,LIGHTBLUE
 
 Title:  .null   "Blitter : the DMA controller"
-Help:   .null   "Fills, chained jobs, copies both ways"
+Help:   .null   "Fills, chains, modulo, copies both ways"
 DMAText:.null   "DMA fill, 1000 bytes : "
 CPUText:.null   "CPU fill, 1000 bytes : "
 LinesText:

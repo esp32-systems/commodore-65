@@ -45,7 +45,7 @@ This is the emulator as it is now. Each part's own notes (`documents/library`) h
 ## DMA controller
 
 - COPY and FILL work. MIX and SWAP are best guesses, as nothing is known to use them.
-- Modulo isn't done, nor the DMA interrupt.
+- Modulo (rectangles) is done as the C65 specification describes it; neither xemu nor the MEGA65 does it (see `library/dma.md`). XY_MOD mode (bitplane rectangles, and the barrel shifter) isn't done, nor the DMA interrupt.
 - The timing is approximate.
 
 ## CIAs
