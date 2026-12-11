@@ -358,6 +358,7 @@ bool C65Initialise(const uint8_t *rom) {
     if (c65Expansion != NULL) memset(c65Expansion,0xFF,C65_EXPANSION_SIZE);
     memset(c65Memory,0xFF,C65_RAM_SIZE);
     memcpy(c65Memory + C65_RAM_SIZE,rom,C65_ROM_SIZE);
+    C65PatchROM(c65Memory + C65_RAM_SIZE);
 
     static const VICACCESS vic = { _VICInterrupt,C65ApplyMemoryConfig,_SpeedChanged };
     VICInitialise(&vic,c65Memory);

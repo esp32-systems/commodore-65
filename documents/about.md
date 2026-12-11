@@ -15,6 +15,7 @@ Around it are things a real C65 never had, to make it easier to use, and to writ
 | **A PC keyboard** | Mapped to the C65's by position, so it types as the C65's keyboard would; the C65's extra keys are on the PC's (ESC, TAB, ALT, HELP, RUN/STOP and RESTORE on Escape, Tab, Right Alt, Page Up, End and Page Down). |
 | **USB gamepads and a mouse** | Gamepads are the joysticks (the numeric keypad is one too, without a gamepad); a USB mouse is a Commodore 1351 in port 1. |
 | **The UART on a connector** | The C65's RS-232 port is the board's UEXT connector (3.3V), for a USB serial adapter; on the PC, a TCP port (`-uart`). |
+| **ROM fixes** | Bugs in the C65's ROM fixed as it starts : IF ... ELSE BEGIN ... BEND skipping what follows BEND, `RUN "NAME"` in a program giving ?BREAK ERROR, and APPEND losing all but the start of a file. Only on the 911210 ROM, and they can be turned off (`rompatch.md`). |
 | **Another ROM** | `c65.rom` on the SD card (or `-rom` on the PC) replaces the built in one, for the other C65 ROM versions. |
 | **The DMA controller's modulo mode** | Rectangular fills and copies, done as the C65 specification describes them : neither xemu nor the MEGA65 does it (`library/dma.md`). |
 

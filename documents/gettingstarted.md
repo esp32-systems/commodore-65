@@ -160,7 +160,7 @@ The C65 has 1MB of expansion RAM, as the C65's RAM expansion card would give it 
 
 `source/scripts/basic.py` turns a BASIC program written in a text file, in any editor, into a PRG file the C65 can load and run : `basic.py game.txt` makes `game.prg`. [scripts/basic.md](scripts/basic.md) has how to write the text.
 
-**A ROM bug** : in a program, `RUN "NAME"` gives ?BREAK ERROR, with the 911210 ROM (typed, it works). Use `DLOAD "NAME"` in a program instead : it loads the program and runs it from the start. The demo menu does this.
+**ROM bugs** : some of the 911210 ROM's are fixed as it starts, such as `RUN "NAME"` in a program giving ?BREAK ERROR, and APPEND losing most of a file (`rompatch.md`). On a real C65, or with another ROM, use `DLOAD "NAME"` in a program instead of RUN : it loads the program and runs it from the start. The demo menu does this.
 
 ### Changing disks
 

@@ -21,6 +21,10 @@
 #define C65_EXPANSION_START (0x80000)                                               // 1MB of expansion RAM : the CPU sees
 #define C65_EXPANSION_SIZE  (0x100000)                                              // half, at $80000-$FFFFF.
 
+#ifndef C65_ROM_PATCHES                                                             // Fix the 911210 ROM's bugs
+#define C65_ROM_PATCHES (1)                                                         // (c65_patches.c) : 0, as it is.
+#endif
+
 bool C65Initialise(const uint8_t *rom);                                             // The machine, reset.
 void C65Reset(void);
 bool C65RunScanline(void);                                                          // true at the end of a frame

@@ -8,7 +8,7 @@ This is the emulator as it is now. Each part's own notes (`documents/library`) h
 
 - **The ROM** : the 911210 ROM (BASIC 10.0 V0.9B) is built in, and is the one tested. Another can be used (`c65.rom` on the SD card, or `-rom`), but only 128K ROMs, and others may need things this one doesn't. The DMA controller's revision is chosen from the ROM's date, as xemu does.
 - **128K of RAM**, and 1MB of expansion RAM (the RAM Expansion Controller's). The CPU sees 512K of it at $80000-$FFFFF, chosen by bit 3 of $D0A0 ; the DMA controller sees all of it at $400000 (where the ROM finds it). The controller's VIC-III bits aren't done : the VIC-III only sees the 128K. Anything else in the address space reads $FF.
-- **The ROM's bugs** are kept : in a program, `RUN "NAME"` always gives ?BREAK ERROR (use DLOAD).
+- **The ROM's bugs** are kept, except those fixed as it starts (`rompatch.md` : ELSE BEGIN, `RUN "NAME"` in a program, and APPEND), and only with the 911210 ROM. CONCAT doesn't work (?DOS: MISSING FILENAME).
 - **PAL only**, 50 frames a second.
 - **No expansion port**, so no cartridges, and no user port or IEC serial bus : there is no 1541 or printer. The CIAs' serial ports do nothing.
 - **The UART** ($D600, RS-232) is asynchronous only, with no handshaking lines; framing and parity errors are never reported. On the board it is the UEXT connector, on the PC a TCP port (`-uart`). Its speed is the C65's (in flat out, faster), but on the board the real UART sends at the baud rate set, so a fast program fills its 4K buffer and then waits.

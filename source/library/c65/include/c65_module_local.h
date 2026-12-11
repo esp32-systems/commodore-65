@@ -38,6 +38,7 @@ extern SIDSTATE c65SID[2];                                                      
 extern uint8_t c65PortD607;
 
 void C65ApplyMemoryConfig(void);
+void C65PatchROM(uint8_t *rom);                                                    // Fix the ROM's bugs, in memory
 void C65WritePhysical(uint32_t address,uint8_t data);
 uint8_t C65IORead(uint32_t address);
 void C65IOWrite(uint32_t address,uint8_t data);
