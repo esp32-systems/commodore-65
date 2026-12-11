@@ -51,7 +51,7 @@ add_compile_options(-Wall -Wno-unused-variable -Wno-unused-function -Werror -Wno
 include_directories(include)
 set(LIBDIR ${ROOTDIR}/library)
 include_directories(${LIBDIR}/include)
-foreach(part common display usb keyboard hid sound storage cpu4510)
+foreach(part common display usb keyboard hid sound storage cpu4510 cia dma vic3 c65)
     include_directories(${LIBDIR}/${part}/include)
 endforeach()
 
@@ -68,7 +68,11 @@ include_directories(${LIBDIR}/cpu4510/debugger)
 file(GLOB_RECURSE SHARED_LIB
     "${LIBDIR}/keyboard/src/*.c"
     "${LIBDIR}/hid/src/*.c"
-    "${LIBDIR}/cpu4510/src/*.c")
+    "${LIBDIR}/cpu4510/src/*.c"
+    "${LIBDIR}/cia/src/*.c"
+    "${LIBDIR}/dma/src/*.c"
+    "${LIBDIR}/vic3/src/*.c"
+    "${LIBDIR}/c65/src/*.c")
 if (CPU_DEBUGGER)
     file(GLOB debugger_sources "${LIBDIR}/cpu4510/debugger/*.c")
     list(APPEND SHARED_LIB ${debugger_sources})
@@ -79,5 +83,11 @@ list(APPEND SHARED_LIB
     ${LIBDIR}/sound/src/sample.c
     ${LIBDIR}/storage/src/fileio/changedir.c)
 
-add_executable(runtime ${APP_TOP_SOURCES} ${APP_SOURCES} ${RUNTIME_SOURCES} ${SHARED_LIB})
-target_link_libraries(runtime PRIVATE SDL3::SDL3 m)
+#
+#       The library parts are a static library, as they are on the board : an application
+#       gets only the parts it uses (testcpu has its own CPU, so not the C65's).
+#
+add_library(shared STATIC ${SHARED_LIB})
+target_link_libraries(shared PRIVATE SDL3::SDL3)
+add_executable(runtime ${APP_TOP_SOURCES} ${APP_SOURCES} ${RUNTIME_SOURCES})
+target_link_libraries(runtime PRIVATE shared SDL3::SDL3 m)

@@ -1,0 +1,35 @@
+// *******************************************************************************************
+// *******************************************************************************************
+//
+//      Name :      dma_module.h
+//      Purpose :   C65 DMA controller ("DMAgic", F018A or F018B) emulation, interface.
+//      Date :      11th December 2026
+//      Author :    Paul Robson (paul@robsons.org.uk)
+//
+//      Adapted from xemu's (targets/c65/dma65.c), by LGB (Gabor Lenart),
+//      https://github.com/lgblgblgb/xemu, GPL v2 or later.
+//
+// *******************************************************************************************
+// *******************************************************************************************
+
+#pragma once
+
+#include "common_module.h"
+
+//
+//      The machine's memory, as the DMA controller sees it : 20 bit addresses (it has no
+//      MAP), and the 4K of I/O ($000-$FFF for $D000-$DFFF).
+//
+typedef struct _DMAAccess {
+    uint8_t (*readMemory)(uint32_t address);
+    void (*writeMemory)(uint32_t address,uint8_t data);
+    uint8_t (*readIO)(uint32_t address);
+    void (*writeIO)(uint32_t address,uint8_t data);
+} DMAACCESS;
+
+void DMAInitialise(const DMAACCESS *access,const uint8_t *rom);                     // The ROM picks the revision.
+void DMAReset(void);
+void DMAWrite(int reg,uint8_t data);                                                // Writing register 0 starts it.
+uint8_t DMARead(int reg);                                                           // The status
+bool DMAIsBusy(void);                                                               // A job is running : the CPU waits.
+int DMARun(int cycles);                                                             // Run it for about that many cycles.

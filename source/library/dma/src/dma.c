@@ -1,0 +1,204 @@
+// *******************************************************************************************
+// *******************************************************************************************
+//
+//      Name :      dma.c
+//      Purpose :   C65 DMA controller ("DMAgic", F018A or F018B) emulation.
+//      Date :      11th December 2026
+//      Author :    Paul Robson (paul@robsons.org.uk)
+//
+//      Adapted from xemu's (targets/c65/dma65.c), by LGB (Gabor Lenart),
+//      https://github.com/lgblgblgb/xemu, GPL v2 or later. As xemu's : COPY and FILL as
+//      specified, MIX and SWAP as best guessed, no modulo, no interrupt, and the timing is
+//      approximate. The CPU is stopped while a job runs, which is done a byte at a time, so
+//      the rest of the machine (the display) carries on.
+//
+// *******************************************************************************************
+// *******************************************************************************************
+
+#include <string.h>
+#include "dma_module.h"
+
+enum { OP_COPY,OP_MIX,OP_SWAP,OP_FILL };
+
+typedef struct {
+    uint32_t addr,base,mask;                                                        // Address is (addr & mask) | base
+    int step;                                                                       // 1, -1 or 0 (hold)
+    bool isIO;                                                                      // The I/O space, not memory
+} CHANNEL;
+
+static DMAACCESS mem;
+static uint8_t registers[16];
+static uint8_t status;                                                              // $80 busy, $81 busy and chained
+static int revision;                                                                // 0 F018A, 1 F018B
+static int command;                                                                 // The job's command, -1 : read the next.
+static int operation,length;
+static bool chained,inUpdate;
+static uint32_t listAddress,listBase;
+static uint8_t filler,minterms[4];
+static CHANNEL source,target;
+
+#define ADDRESS(c)      (((c).addr & (c).mask) | (c).base)
+
+static inline uint8_t _Read(CHANNEL *c) {
+    return c->isIO ? mem.readIO(ADDRESS(*c)) : mem.readMemory(ADDRESS(*c));
+}
+
+static inline void _Write(CHANNEL *c,uint8_t data) {
+    if (c->isIO) mem.writeIO(ADDRESS(*c),data); else mem.writeMemory(ADDRESS(*c),data);
+}
+
+static uint8_t _ListByte(void) {
+    return mem.readMemory(((listAddress++) & 0xFFFF) | listBase);
+}
+
+/**
+ * @brief      Set up the controller.
+ *
+ * @param[in]  access  Memory and I/O access
+ * @param[in]  rom     The ROM : its version (at $16, "Vyymmdd") picks the revision as xemu
+ *                     does : F018A for ROMs from 900000 to 910522, F018B otherwise.
+ */
+void DMAInitialise(const DMAACCESS *access,const uint8_t *rom) {
+    mem = *access;
+    int date = 0;
+    if (rom != NULL && rom[0x16] == 'V') {
+        for (int i = 1;i <= 6;i++) {
+            if (rom[0x16+i] < '0' || rom[0x16+i] > '9') { date = -1;break; }
+            date = date * 10 + rom[0x16+i] - '0';
+        }
+    } else {
+        date = -1;
+    }
+    revision = (date == -1 || date < 900000 || date > 910522) ? 1 : 0;
+    LOG("ROM version %d : DMA F018%c",date,'A' + revision);
+    DMAReset();
+}
+
+/**
+ * @brief      Reset : nothing running.
+ */
+void DMAReset(void) {
+    command = -1;
+    status = 0;
+    memset(registers,0,sizeof(registers));
+    source.base = target.base = listBase = 0;
+    inUpdate = false;
+}
+
+/**
+ * @brief      Write a register : 0-2 are the job's address (low, high, bank), and writing 0
+ *             starts it. The job's own writes to the registers are ignored.
+ */
+void DMAWrite(int reg,uint8_t data) {
+    reg &= 15;
+    if (inUpdate || reg > 3) return;
+    registers[reg] = data;
+    if (reg != 0 || status != 0) return;
+    listAddress = registers[0] | (registers[1] << 8);
+    listBase = (registers[2] & 0x0F) << 16;
+    status = 0x80;
+    command = -1;
+}
+
+/**
+ * @return     The status : bit 7 busy, bit 0 chained.
+ */
+uint8_t DMARead(int reg) {
+    return status;
+}
+
+/**
+ * @return     true if a job is running.
+ */
+bool DMAIsBusy(void) {
+    return status != 0;
+}
+
+/**
+ * @brief      Set up a channel from its 24 bit address in the job : bit 23 is I/O, the rest
+ *             the address (16 bits, which wrap, and a bank).
+ */
+static void _SetChannel(CHANNEL *c) {
+    c->isIO = (c->addr & 0x800000) != 0;
+    if (c->isIO) {
+        c->mask = 0xFFF;c->base = 0;c->addr &= 0xFFF;
+    } else {
+        c->mask = 0xFFFF;
+        c->base = c->addr & (revision ? 0x7F0000 : 0x0F0000);
+        c->addr &= 0xFFFF;
+    }
+}
+
+/**
+ * @brief      Read a job, or do one byte of it.
+ *
+ * @return     Cycles taken (approximate).
+ */
+static int _DMAStep(void) {
+    int cycles = 0;
+    if (command < 0) {                                                              // Read the job.
+        command = _ListByte();
+        operation = command & 3;
+        length = _ListByte();length |= _ListByte() << 8;
+        filler = _ListByte();                                                       // (Also the low byte of the source.)
+        source.addr = filler | (_ListByte() << 8);source.addr |= _ListByte() << 16;
+        target.addr = _ListByte();target.addr |= _ListByte() << 8;target.addr |= _ListByte() << 16;
+        uint8_t sub = revision ? _ListByte() : 0;                                   // F018B : the sub command.
+        _ListByte();_ListByte();                                                    // Modulo (not done).
+        if (revision) {
+            cycles = 12;
+            source.step = (sub & 2) ? 0 : ((command & 16) ? -1 : 1);
+            target.step = (sub & 8) ? 0 : ((command & 32) ? -1 : 1);
+            for (int i = 0;i < 4;i++) minterms[i] = (sub & (16 << i)) ? 0xFF : 0x00;
+        } else {
+            cycles = 11;
+            source.step = (source.addr & 0x100000) ? 0 : ((source.addr & 0x400000) ? -1 : 1);
+            target.step = (target.addr & 0x100000) ? 0 : ((target.addr & 0x400000) ? -1 : 1);
+            for (int i = 0;i < 4;i++) minterms[i] = (command & (16 << i)) ? 0xFF : 0x00;
+        }
+        _SetChannel(&source);_SetChannel(&target);
+        chained = (command & 4) != 0;
+        if (length == 0) length = 0x10000;
+        return cycles;
+    }
+    inUpdate = true;
+    uint8_t s,t;
+    switch (operation) {
+        case OP_COPY:
+            _Write(&target,_Read(&source));
+            source.addr += source.step;target.addr += target.step;
+            cycles = 2;break;
+        case OP_MIX:
+            s = _Read(&source);t = _Read(&target);
+            t = (s & t & minterms[3]) | (s & ~t & minterms[2]) | (~s & t & minterms[1]) | (~s & ~t & minterms[0]);
+            _Write(&target,t);
+            source.addr += source.step;target.addr += target.step;
+            cycles = 3;break;
+        case OP_SWAP:
+            s = _Read(&source);t = _Read(&target);
+            _Write(&source,t);_Write(&target,s);
+            source.addr += source.step;target.addr += target.step;
+            cycles = 4;break;
+        default:
+            _Write(&target,filler);
+            target.addr += target.step;
+            cycles = 1;break;
+    }
+    if (--length <= 0) {                                                            // The job is done : the next, if chained.
+        status = chained ? 0x81 : 0;
+        command = -1;
+    }
+    inUpdate = false;
+    return cycles;
+}
+
+/**
+ * @brief      Run the controller, while it is busy, for about that many cycles.
+ *
+ * @return     Cycles run.
+ */
+int DMARun(int cycles) {
+    int done = 0;
+    while (status != 0 && done <= cycles) done += _DMAStep();
+    return done;
+}

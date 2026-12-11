@@ -1,0 +1,295 @@
+// *******************************************************************************************
+// *******************************************************************************************
+//
+//      Name :      c65_machine.c
+//      Purpose :   The Commodore 65 : memory, the CPU, and running a scanline at a time.
+//      Date :      11th December 2026
+//      Author :    Paul Robson (paul@robsons.org.uk)
+//
+//      Adapted from xemu's C65 emulator (targets/c65/commodore_65.c), by LGB (Gabor
+//      Lenart), https://github.com/lgblgblgb/xemu, GPL v2 or later.
+//
+// *******************************************************************************************
+// *******************************************************************************************
+
+#include <stdlib.h>
+#include <string.h>
+#include "c65_module_local.h"
+#ifndef RUNTIME
+#include "esp_heap_caps.h"
+#endif
+
+uint8_t *c65Memory;
+CIASTATE c65CIA1,c65CIA2;
+
+static uint32_t readMap[16],writeMap[16];                                           // Added to an address, for each 4K
+static uint32_t mapMask,mapLow,mapHigh;                                             // MAP's mask and offsets
+static uint8_t notMemory;                                                           // CPU_POINTER for I/O and nothing
+static int cyclesPerLine = VIC_FAST_CYCLES,cyclesOver;
+static bool irqCIA,irqVIC;
+static int nmiLevel;                                                                // 1 CIA2, 2 RESTORE
+
+// *******************************************************************************************
+//
+//                                  The memory, as the CPU sees it
+//
+// *******************************************************************************************
+
+static uint8_t _ReadOther(uint32_t p) {
+    if (p >= IO_START) return C65IORead(p);
+    p &= 0xFFFFF;
+    return (p < MEMORY_SIZE) ? c65Memory[p] : 0xFF;
+}
+
+static inline __attribute__((always_inline)) uint8_t _Read(uint16_t a) {
+    uint32_t p = readMap[a >> 12] + a;
+    if (__builtin_expect(p < MEMORY_SIZE,1)) return c65Memory[p];
+    return _ReadOther(p);
+}
+
+static void _WriteOther(uint32_t p,uint8_t d) {
+    if (p >= IO_START) C65IOWrite(p,d); else C65WritePhysical(p & 0xFFFFF,d);
+}
+
+static inline __attribute__((always_inline)) void _Write(uint16_t a,uint8_t d) {
+    uint32_t p = writeMap[a >> 12] + a;
+    if (__builtin_expect(p >= 2 && p < C65_RAM_SIZE,1)) c65Memory[p] = d; else _WriteOther(p,d);
+}
+
+//
+//      A read-modify-write writes I/O twice, the old value then the new (as xemu, and the
+//      6502 : some programs rely on it).
+//
+static void _WriteRMW(uint16_t a,uint8_t old,uint8_t d) {
+    uint32_t p = writeMap[a >> 12] + a;
+    if (p >= IO_START) C65IOWrite(p,old);
+    _Write(a,d);
+}
+
+//
+//      Where the CPU reads an address, for the debugger (and its instructions : I/O is
+//      never run, so the debugger reads it without the side effects of reading I/O).
+//
+static inline __attribute__((always_inline)) uint8_t *_Pointer(uint16_t a) {
+    uint32_t p = readMap[a >> 12] + a;
+    if (__builtin_expect(p < MEMORY_SIZE,1)) return c65Memory + p;
+    notMemory = 0xFF;
+    return &notMemory;
+}
+
+static void _Map(uint8_t a,uint8_t x,uint8_t y,uint8_t z) {
+    mapLow = (a << 8) | ((x & 15) << 16);
+    mapHigh = (y << 8) | ((z & 15) << 16);
+    mapMask = (z & 0xF0) | (x >> 4);
+    C65ApplyMemoryConfig();
+}
+
+#define CPU_READ(a)             _Read(a)
+#define CPU_WRITE(a,d)          _Write(a,d)
+#define CPU_WRITE_RMW(a,o,d)    _WriteRMW(a,o,d)
+#define CPU_FETCH(a)            (*_Pointer(a))
+#define CPU_POINTER(a)          _Pointer(a)
+#define CPU_MAP(a,x,y,z)        _Map(a,x,y,z)
+#include "cpu_execute.h"
+
+/**
+ * @brief      Write a physical address : the CPU port at 0 and 1, RAM, and not the ROM.
+ */
+void C65WritePhysical(uint32_t address,uint8_t data) {
+    if (address < 2) {
+        bool change = (c65Memory[address] & 7) != (data & 7);
+        c65Memory[address] = data;
+        if (change) C65ApplyMemoryConfig();
+    } else if (address < C65_RAM_SIZE) {
+        c65Memory[address] = data;
+    }
+}
+
+/**
+ * @brief      Read a physical address (as the DMA controller does).
+ */
+uint8_t C65ReadPhysical(uint32_t address) {
+    return (address < MEMORY_SIZE) ? c65Memory[address] : 0xFF;
+}
+
+/**
+ * @brief      Work out what each 4K of the CPU's 64K is, from MAP, the CPU port ($00,$01,
+ *             the C64's ROM and I/O switching) and the VIC-III's ROM bits (register $30).
+ *             Called whenever one of them changes.
+ */
+void C65ApplyMemoryConfig(void) {
+    #define SET(n,v)    readMap[n] = writeMap[n] = (v)
+    uint8_t cp = c65Memory[1] | ~c65Memory[0];                                      // The port's outputs
+    uint8_t rom = VICRegister(0x30);
+    uint32_t low = mapLow,high = mapHigh;
+    for (int i = 0;i < 8;i++) SET(i,(mapMask & (1 << (i >> 1))) ? low : 0);        // $0000-$7FFF
+    if (rom & 8) { SET(8,0x30000);SET(9,0x30000); }                                 // $8000-$9FFF
+    else { uint32_t v = (mapMask & 16) ? high : 0;SET(8,v);SET(9,v); }
+    if (rom & 16) { SET(10,0x30000);SET(11,0x30000); }                              // $A000-$BFFF : BASIC
+    else if (mapMask & 32) { SET(10,high);SET(11,high); }
+    else {
+        SET(10,0);SET(11,0);
+        if ((cp & 3) == 3) readMap[10] = readMap[11] = 0x20000;
+    }
+    if (rom & 32) SET(12,0x20000);                                                  // $C000-$CFFF
+    else SET(12,(mapMask & 64) ? high : 0);
+    if (mapMask & 64) SET(13,high);                                                 // $D000-$DFFF : I/O
+    else if ((cp & 7) > 4) SET(13,IO_VIRTUAL);
+    else { SET(13,0);if (cp & 3) readMap[13] = 0x20000; }
+    if (rom & 128) { SET(14,0x30000);SET(15,0x30000); }                             // $E000-$FFFF : KERNAL
+    else if (mapMask & 128) { SET(14,high);SET(15,high); }
+    else {
+        SET(14,0);SET(15,0);
+        if ((cp & 3) > 1) readMap[14] = readMap[15] = 0x20000;
+    }
+    #undef SET
+}
+
+// *******************************************************************************************
+//
+//                                      Interrupts
+//
+// *******************************************************************************************
+
+static void _SetIRQ(void) {
+    CPUSetIRQ(irqCIA || irqVIC);
+}
+
+static void _CIA1Interrupt(bool on) { irqCIA = on;_SetIRQ(); }
+static void _VICInterrupt(bool on) { irqVIC = on;_SetIRQ(); }
+
+//
+//      NMI is an edge : CIA2 or RESTORE going active, when neither was.
+//
+static void _SetNMI(int mask,bool on) {
+    int level = on ? (nmiLevel | mask) : (nmiLevel & ~mask);
+    if (nmiLevel == 0 && level != 0) CPUNMI();
+    nmiLevel = level;
+}
+
+static void _CIA2Interrupt(bool on) { _SetNMI(1,on); }
+
+// *******************************************************************************************
+//
+//                                  The chips' connections
+//
+// *******************************************************************************************
+
+static uint8_t _CIA1InA(void) {
+    return C65KeyboardReadA(c65CIA1.prb | ~c65CIA1.ddrb,c65CIA1.pra | ~c65CIA1.ddra);
+}
+
+static uint8_t _CIA1InB(void) {
+    return C65KeyboardReadB(c65CIA1.pra | ~c65CIA1.ddra,c65CIA1.prb | ~c65CIA1.ddrb);
+}
+
+static void _CIA2OutA(uint8_t data) {                                               // The VIC bank
+    VICSelectBank(~(data | ~c65CIA2.ddra) & 3);
+}
+
+static uint8_t _CIA2InA(void) {                                                     // (The serial bus, as xemu.)
+    return (c65CIA2.pra & 0x3F) | ((~c65CIA2.pra << 2) & 0xC0);
+}
+
+static uint8_t _CIA2InB(void) {                                                     // Inputs pulled up
+    return c65CIA2.prb | ~c65CIA2.ddrb;
+}
+
+static void _SpeedChanged(bool fast) {
+    cyclesPerLine = fast ? VIC_FAST_CYCLES : VIC_SLOW_CYCLES;
+    CPUSetSlow(!fast);
+}
+
+static uint8_t _DMAReadIO(uint32_t a) { return C65IORead(a); }
+static void _DMAWriteIO(uint32_t a,uint8_t d) { C65IOWrite(a,d); }
+static void _DMAWriteMemory(uint32_t a,uint8_t d) { C65WritePhysical(a & 0xFFFFF,d); }
+
+// *******************************************************************************************
+//
+//                                      Set up and run
+//
+// *******************************************************************************************
+
+/**
+ * @brief      Set up the machine, and reset it.
+ *
+ * @param[in]  rom   The 128K ROM
+ *
+ * @return     false if there is not the memory for it.
+ */
+bool C65Initialise(const uint8_t *rom) {
+    #ifndef RUNTIME
+    c65Memory = heap_caps_malloc(MEMORY_SIZE,MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);    // Internal RAM : PSRAM is slower.
+    if (c65Memory == NULL) c65Memory = heap_caps_malloc(MEMORY_SIZE,MALLOC_CAP_SPIRAM);
+    #else
+    c65Memory = malloc(MEMORY_SIZE);
+    #endif
+    if (c65Memory == NULL) return false;
+    memset(c65Memory,0xFF,C65_RAM_SIZE);
+    memcpy(c65Memory + C65_RAM_SIZE,rom,C65_ROM_SIZE);
+
+    static const VICACCESS vic = { _VICInterrupt,C65ApplyMemoryConfig,_SpeedChanged };
+    VICInitialise(&vic,c65Memory);
+    CIAInitialise(&c65CIA1,NULL,NULL,_CIA1InA,_CIA1InB,_CIA1Interrupt);
+    CIAInitialise(&c65CIA2,_CIA2OutA,NULL,_CIA2InA,_CIA2InB,_CIA2Interrupt);
+    static const DMAACCESS dma = { C65ReadPhysical,_DMAWriteMemory,_DMAReadIO,_DMAWriteIO };
+    DMAInitialise(&dma,rom);
+    C65Reset();
+    return true;
+}
+
+/**
+ * @brief      Reset the machine.
+ */
+void C65Reset(void) {
+    c65Memory[0] = c65Memory[1] = 0xFF;
+    mapMask = mapLow = mapHigh = 0;
+    VICReset();
+    CIAReset(&c65CIA1);CIAReset(&c65CIA2);
+    DMAReset();
+    C65FDCReset();
+    c65PortD607 = 0xFF;
+    irqCIA = irqVIC = false;nmiLevel = 0;
+    cpu4510.lines = 0;
+    _SpeedChanged(true);
+    cyclesOver = 0;
+    C65KeyboardUpdate();
+    C65ApplyMemoryConfig();
+    CPUReset();
+}
+
+/**
+ * @brief      Run a scanline : the CPU (or the DMA controller, which stops it) for a line's
+ *             cycles, the CIAs' timers, and the VIC-III.
+ *
+ * @return     true at the end of a frame.
+ */
+bool C65RunScanline(void) {
+    while (cyclesOver < cyclesPerLine) {
+        if (DMAIsBusy()) {
+            cyclesOver += DMARun(cyclesPerLine - cyclesOver);
+        } else {
+            cyclesOver += CPUExecute(cyclesPerLine - cyclesOver);
+        }
+    }
+    cyclesOver -= cyclesPerLine;
+    CIATick(&c65CIA1,VIC_SLOW_CYCLES);                                              // The CIAs run at 1MHz.
+    CIATick(&c65CIA2,VIC_SLOW_CYCLES);
+    bool endFrame = VICRenderScanline();
+    VICCheckRasterInterrupt();
+    return endFrame;
+}
+
+/**
+ * @brief      Run a frame (a 50th of a second), then read the keyboard.
+ */
+void C65RunFrame(void) {
+    #ifdef CPU_DEBUGGER
+    VICSetFrameSkip(DBGIsShowing());                                                // Not over the debugger.
+    #endif
+    while (!C65RunScanline()) {}
+    C65KeyboardUpdate();
+    _SetNMI(2,C65KeyboardRestore());
+    uint32_t ms = COMClock();
+    CIASetTimeOfDay(&c65CIA1,ms);CIASetTimeOfDay(&c65CIA2,ms);
+}

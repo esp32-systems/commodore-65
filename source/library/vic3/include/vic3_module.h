@@ -1,0 +1,42 @@
+// *******************************************************************************************
+// *******************************************************************************************
+//
+//      Name :      vic3_module.h
+//      Purpose :   C65 VIC-III video chip emulation, interface.
+//      Date :      11th December 2026
+//      Author :    Paul Robson (paul@robsons.org.uk)
+//
+//      Adapted from xemu's (targets/c65/vic3.c), by LGB (Gabor Lenart),
+//      https://github.com/lgblgblgb/xemu, GPL v2 or later.
+//
+// *******************************************************************************************
+// *******************************************************************************************
+
+#pragma once
+
+#include "common_module.h"
+
+#define VIC_LINES_PER_FRAME     (312)                                               // PAL
+#define VIC_FAST_CYCLES         (227)                                               // CPU cycles a line, 3.5MHz
+#define VIC_SLOW_CYCLES         (64)                                                // and 1MHz
+
+//
+//      What the VIC-III needs from the machine.
+//
+typedef struct _VICAccess {
+    void (*setInterrupt)(bool asserted);                                            // Its IRQ line changed.
+    void (*romMappingChanged)(void);                                                // Register $30's ROM bits changed.
+    void (*speedChanged)(bool fast);                                                // Register $31's FAST bit was written.
+} VICACCESS;
+
+void VICInitialise(const VICACCESS *access,uint8_t *memory);                        // RAM ($00000-$1FFFF), ROM ($20000-$3FFFF)
+void VICReset(void);
+void VICWrite(int reg,uint8_t data);                                                // reg $00-$7F
+uint8_t VICRead(int reg);
+void VICWritePalette(int index,uint8_t data);                                       // $000-$2FF : red, green, blue nibbles
+void VICSelectBank(int bank);                                                       // VIC-II 16K bank 0-3, from CIA2
+bool VICIsNewMode(void);                                                            // The VIC-III's registers are unlocked.
+uint8_t VICRegister(int reg);                                                       // A register as written.
+bool VICRenderScanline(void);                                                       // true at the end of a frame
+void VICCheckRasterInterrupt(void);
+void VICSetFrameSkip(bool skip);                                                    // Don't draw (but keep counting).

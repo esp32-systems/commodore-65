@@ -1,0 +1,46 @@
+// *******************************************************************************************
+// *******************************************************************************************
+//
+//      Name :      c65_module_local.h
+//      Purpose :   The Commodore 65, shared between its files.
+//      Date :      11th December 2026
+//      Author :    Paul Robson (paul@robsons.org.uk)
+//
+//      Adapted from xemu's C65 emulator (targets/c65/commodore_65.c), by LGB (Gabor
+//      Lenart), https://github.com/lgblgblgb/xemu, GPL v2 or later.
+//
+// *******************************************************************************************
+// *******************************************************************************************
+
+#pragma once
+
+#include "c65_module.h"
+#include "cpu_module.h"
+#include "cia_module.h"
+#include "dma_module.h"
+#include "vic3_module.h"
+
+//
+//      The memory : RAM $00000-$1FFFF (the colour RAM is its last 2K, $1F800), the ROM
+//      $20000-$3FFFF. Anything else in the 1M reads $FF.
+//
+#define MEMORY_SIZE     (C65_RAM_SIZE + C65_ROM_SIZE)
+#define COLOUR_RAM_IO   (0x1F000)                                                   // + I/O address $800-$FFF
+#define IO_VIRTUAL      (0x110000)                                                  // $D000-$DFFF is mapped here,
+#define IO_START        (0x10FF00)                                                  // and anything from here is I/O.
+
+extern uint8_t *c65Memory;
+extern CIASTATE c65CIA1,c65CIA2;
+extern uint8_t c65PortD607;
+
+void C65ApplyMemoryConfig(void);
+void C65WritePhysical(uint32_t address,uint8_t data);
+uint8_t C65IORead(uint32_t address);
+void C65IOWrite(uint32_t address,uint8_t data);
+void C65FDCReset(void);
+uint8_t C65FDCRead(int reg);
+void C65FDCWrite(int reg,uint8_t data);
+void C65KeyboardUpdate(void);
+bool C65KeyboardRestore(void);
+uint8_t C65KeyboardReadB(uint8_t select,uint8_t effect);
+uint8_t C65KeyboardReadA(uint8_t select,uint8_t effect);

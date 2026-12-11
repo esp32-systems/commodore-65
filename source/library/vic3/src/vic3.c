@@ -1,0 +1,610 @@
+// *******************************************************************************************
+// *******************************************************************************************
+//
+//      Name :      vic3.c
+//      Purpose :   C65 VIC-III video chip emulation.
+//      Date :      11th December 2026
+//      Author :    Paul Robson (paul@robsons.org.uk)
+//
+//      Adapted from xemu's (targets/c65/vic3.c), by LGB (Gabor Lenart),
+//      https://github.com/lgblgblgb/xemu, GPL v2 or later. As xemu's, it draws a scanline
+//      at a time, not a cycle at a time. Sprites are drawn on each line (xemu draws them
+//      over the finished frame); like xemu's, they are always in front, and don't collide.
+//
+//      The screen (640x200 and a border, 704x232) is scaled by 1.5 across and 3 down to
+//      1056x696, in the middle of the display. A line is copied to the display only if it
+//      has changed since the last frame.
+//
+// *******************************************************************************************
+// *******************************************************************************************
+
+#include <string.h>
+#include "vic3_module.h"
+#include "display_module.h"
+
+#define LEFT_BORDER     (32)                                                        // Screen, in 640 pixel units
+#define RIGHT_BORDER    (32)
+#define TOP_BORDER      (16)
+#define BOTTOM_BORDER   (16)
+#define SCREEN_WIDTH    (640 + LEFT_BORDER + RIGHT_BORDER)
+#define SCREEN_HEIGHT   (200 + TOP_BORDER + BOTTOM_BORDER)
+
+#define OUT_WIDTH       (SCREEN_WIDTH * 3 / 2)                                      // On the display
+#define OUT_HEIGHT      (SCREEN_HEIGHT * 3)
+#define OUT_X           ((DSP_WIDTH - OUT_WIDTH) / 2)
+#define OUT_Y           ((DSP_HEIGHT - OUT_HEIGHT) / 2)
+
+#define BLINK_FRAMES    (25)
+
+static VICACCESS access;
+static uint8_t *memory;
+static uint8_t registers[0x80];
+static bool newMode;                                                                // VIC-III registers unlocked
+static int scanline,compareRaster,interruptStatus;
+static int blinkPhase,blinkCounter;
+static uint8_t attributes;                                                          // $F0 attributes on, $00 off
+static int videoCounter,videoCounterStep,rowCounter;
+static int bankNumber;
+static bool frameSkip;
+
+static uint32_t rgbPalette[4096];                                                   // All the colours, $RRGGBB
+static uint32_t vicPalette[256];                                                    // The palette registers
+static uint32_t romPalette[256];                                                    // The C64 colours (and above 15, the registers)
+static uint32_t *palette;                                                           // Which is in use
+static uint8_t paletteNibbles[0x300];
+
+static uint8_t *videoMatrix40,*videoMatrix80,*charGen,*bank16K,*bank32K,*bitmap320,*bitmap640;
+static int bitplane320[8],bitplane640[8];
+
+static uint32_t line[SCREEN_WIDTH];                                                 // The line being drawn
+static uint32_t *pixel;
+static uint32_t lineHash[SCREEN_HEIGHT];                                            // What is on the display
+static bool lineValid[SCREEN_HEIGHT];
+
+static void (*renderer)(void);
+
+#define COLOUR_RAM      (memory + 0x1F800)
+#define IS_H640         (registers[0x31] & 0x80)
+#define IS_BPM          (registers[0x31] & 0x10)
+#define REG_COLOUR(n)   palette[registers[n]]
+#define RGB(r,g,b)      rgbPalette[((r) << 8) | ((g) << 4) | (b)]
+
+// *******************************************************************************************
+//
+//                                      Interrupts
+//
+// *******************************************************************************************
+
+static bool interruptLine;                                                          // The IRQ line, asserted
+
+static void _VICCheckInterrupt(void) {
+    if (interruptStatus & registers[0x1A]) interruptStatus |= 0x80; else interruptStatus &= 0x7F;
+    bool now = (interruptStatus & 0x80) != 0;
+    if (now != interruptLine) {
+        interruptLine = now;
+        access.setInterrupt(now);
+    }
+}
+
+/**
+ * @brief      Check the raster compare, after a line.
+ */
+void VICCheckRasterInterrupt(void) {
+    if (scanline == compareRaster) interruptStatus |= 1; else interruptStatus &= 0xFE;
+    _VICCheckInterrupt();
+}
+
+// *******************************************************************************************
+//
+//                                      The renderers
+//
+// *******************************************************************************************
+
+static inline void _Fill(uint32_t colour,int count) {
+    while (count--) *pixel++ = colour;
+}
+
+static void _RenderBorder(void) {
+    _Fill(REG_COLOUR(0x20),SCREEN_WIDTH);
+}
+
+static void _RenderInvalid(void) {
+    _Fill(rgbPalette[0],SCREEN_WIDTH);
+}
+
+//
+//      Apply the hardware attributes (blink, underline, reverse, highlight) to a character's
+//      colour and its pixels.
+//
+static inline void _Attributes(uint8_t *colour,uint8_t *pixels) {
+    uint8_t c = *colour;
+    if ((c & attributes) == 0) { *colour = c & 15;return; }
+    if ((c & 0xF0) == 0x10) {                                                       // Only blink
+        if (blinkPhase) *pixels = 0;
+        c &= 15;
+    } else if (!(c & 0x10) || blinkPhase) {
+        if ((c & 0x80) && rowCounter == 7) *pixels = 0xFF;                          // Underline
+        if (c & 0x20) *pixels ^= 0xFF;                                              // Reverse
+        c = (c & 0x40) ? (0x10 | (c & 15)) : (c & 15);                              // Highlight
+    } else {
+        c &= 15;
+    }
+    *colour = c;
+}
+
+//
+//      8 pixels of a byte, each W wide.
+//
+#define PLOT8(W,data,fg,bg) \
+    for (int _m = 0x80;_m != 0;_m >>= 1) { uint32_t _c = ((data) & _m) ? (fg) : (bg); for (int _w = 0;_w < (W);_w++) *pixel++ = _c; }
+
+//
+//      4 pixels of a byte, 2 bits each, each 2*W wide.
+//
+#define PLOT4(W,data,colours) \
+    for (int _s = 6;_s >= 0;_s -= 2) { uint32_t _c = (colours)[((data) >> _s) & 3]; for (int _w = 0;_w < 2*(W);_w++) *pixel++ = _c; }
+
+#define TEXT_RENDERER(name,COLS,W,MATRIX) \
+static void name(void) { \
+    uint8_t *vp = MATRIX + videoCounter,*cp = COLOUR_RAM + videoCounter,*cg = charGen + rowCounter; \
+    uint32_t bg = REG_COLOUR(0x21); \
+    _Fill(REG_COLOUR(0x20),LEFT_BORDER); \
+    for (int i = 0;i < COLS;i++) { \
+        uint8_t data = cg[(*vp++) << 3],colour = *cp++; \
+        _Attributes(&colour,&data); \
+        uint32_t fg = palette[colour]; \
+        PLOT8(W,data,fg,bg); \
+    } \
+    _Fill(REG_COLOUR(0x20),RIGHT_BORDER); \
+}
+
+#define ECM_RENDERER(name,COLS,W,MATRIX) \
+static void name(void) { \
+    uint8_t *vp = MATRIX + videoCounter,*cp = COLOUR_RAM + videoCounter,*cg = charGen + rowCounter; \
+    uint32_t bg[4] = { REG_COLOUR(0x21),REG_COLOUR(0x22),REG_COLOUR(0x23),REG_COLOUR(0x24) }; \
+    _Fill(REG_COLOUR(0x20),LEFT_BORDER); \
+    for (int i = 0;i < COLS;i++) { \
+        uint8_t ch = *vp++,data = cg[(ch & 63) << 3]; \
+        uint32_t fg = palette[*cp++ & 15]; \
+        PLOT8(W,data,fg,bg[ch >> 6]); \
+    } \
+    _Fill(REG_COLOUR(0x20),RIGHT_BORDER); \
+}
+
+#define MCM_RENDERER(name,COLS,W,MATRIX) \
+static void name(void) { \
+    uint8_t *vp = MATRIX + videoCounter,*cp = COLOUR_RAM + videoCounter,*cg = charGen + rowCounter; \
+    uint32_t colours[4] = { REG_COLOUR(0x21),REG_COLOUR(0x22),REG_COLOUR(0x23),0 }; \
+    _Fill(REG_COLOUR(0x20),LEFT_BORDER); \
+    for (int i = 0;i < COLS;i++) { \
+        uint8_t data = cg[(*vp++) << 3],colour = *cp++; \
+        colours[3] = palette[colour & 7]; \
+        if (colour & 8) { PLOT4(W,data,colours); } else { PLOT8(W,data,colours[3],colours[0]); } \
+    } \
+    _Fill(REG_COLOUR(0x20),RIGHT_BORDER); \
+}
+
+#define BITMAP_RENDERER(name,COLS,W,MATRIX,BITMAP) \
+static void name(void) { \
+    uint8_t *vp = MATRIX + videoCounter,*bp = BITMAP + (videoCounter << 3) + rowCounter; \
+    _Fill(REG_COLOUR(0x20),LEFT_BORDER); \
+    for (int i = 0;i < COLS;i++) { \
+        uint8_t c = *vp++; \
+        PLOT8(W,*bp,palette[c >> 4],palette[c & 15]); \
+        bp += 8; \
+    } \
+    _Fill(REG_COLOUR(0x20),RIGHT_BORDER); \
+}
+
+#define MCMBITMAP_RENDERER(name,COLS,W,MATRIX,BITMAP) \
+static void name(void) { \
+    uint8_t *vp = MATRIX + videoCounter,*bp = BITMAP + (videoCounter << 3) + rowCounter,*cp = COLOUR_RAM + videoCounter; \
+    uint32_t colours[4]; \
+    colours[0] = REG_COLOUR(0x21); \
+    _Fill(REG_COLOUR(0x20),LEFT_BORDER); \
+    for (int i = 0;i < COLS;i++) { \
+        uint8_t c = *vp++; \
+        colours[1] = palette[c >> 4];colours[2] = palette[c & 15];colours[3] = palette[*cp++ & 15]; \
+        PLOT4(W,*bp,colours); \
+        bp += 8; \
+    } \
+    _Fill(REG_COLOUR(0x20),RIGHT_BORDER); \
+}
+
+#define BITPLANE_RENDERER(name,COLS,W,ADDRESSES,ENABLE) \
+static void name(void) { \
+    uint8_t *bp = memory + (videoCounter << 3) + rowCounter; \
+    uint8_t enable = ENABLE,complement = registers[0x3B]; \
+    _Fill(REG_COLOUR(0x20),LEFT_BORDER); \
+    for (int i = 0;i < COLS;i++) { \
+        uint8_t fetch[8]; \
+        for (int p = 0;p < 8;p++) fetch[p] = bp[ADDRESSES[p]]; \
+        for (int bit = 0x80;bit != 0;bit >>= 1) { \
+            int index = 0; \
+            for (int p = 0;p < 8;p++) if (fetch[p] & bit) index |= (1 << p); \
+            uint32_t c = palette[(index & enable) ^ complement]; \
+            for (int w = 0;w < W;w++) *pixel++ = c; \
+        } \
+        bp += 8; \
+    } \
+    _Fill(REG_COLOUR(0x20),RIGHT_BORDER); \
+}
+
+TEXT_RENDERER(_RenderText40,40,2,videoMatrix40)
+TEXT_RENDERER(_RenderText80,80,1,videoMatrix80)
+ECM_RENDERER(_RenderECMText40,40,2,videoMatrix40)
+ECM_RENDERER(_RenderECMText80,80,1,videoMatrix80)
+MCM_RENDERER(_RenderMCMText40,40,2,videoMatrix40)
+MCM_RENDERER(_RenderMCMText80,80,1,videoMatrix80)
+BITMAP_RENDERER(_RenderBitmap320,40,2,videoMatrix40,bitmap320)
+BITMAP_RENDERER(_RenderBitmap640,80,1,videoMatrix80,bitmap640)
+MCMBITMAP_RENDERER(_RenderMCMBitmap320,40,2,videoMatrix40,bitmap320)
+MCMBITMAP_RENDERER(_RenderMCMBitmap640,80,1,videoMatrix80,bitmap640)
+BITPLANE_RENDERER(_RenderBitplane320,40,2,bitplane320,registers[0x32])
+BITPLANE_RENDERER(_RenderBitplane640,80,1,bitplane640,registers[0x32] & 15)          // (Only 4 planes, as xemu.)
+
+// *******************************************************************************************
+//
+//                                          Sprites
+//
+// *******************************************************************************************
+
+#define SPRITE_X_START  (24)
+#define SPRITE_Y_START  (50)
+
+static inline void _SpritePixels(uint32_t *p,int x,int count,uint32_t colour) {
+    for (int i = 0;i < count;i++,x++) if (x >= 0 && x < 640) p[x] = colour;
+}
+
+/**
+ * @brief      Draw the sprites on a line of the 200 line display.
+ *
+ * @param[in]  y     The line, 0-199
+ */
+static void _RenderSprites(int y) {
+    uint8_t enabled = registers[0x15];
+    if (enabled == 0) return;
+    uint8_t *pointers,*bank;
+    if (IS_BPM) {                                                                   // (As xemu : a guess.)
+        pointers = memory + 0x07F8;bank = memory;
+    } else {
+        pointers = IS_H640 ? videoMatrix80 + 0x7F8 : videoMatrix40 + 0x3F8;
+        bank = bank16K;
+    }
+    uint32_t *p = line + LEFT_BORDER;
+    for (int n = 7;n >= 0;n--) {                                                    // Sprite 0 in front
+        int mask = 1 << n;
+        if (!(enabled & mask)) continue;
+        bool expandX = (registers[0x1D] & mask) != 0,expandY = (registers[0x17] & mask) != 0;
+        int row = y - (registers[n * 2 + 1] - SPRITE_Y_START);
+        if (expandY) row >>= (row >= 0) ? 1 : 0;
+        if (row < 0 || row >= 21) continue;
+        uint8_t *data = bank + (pointers[n] << 6) + row * 3;
+        int x = ((registers[n * 2] | ((registers[0x10] & mask) ? 0x100 : 0)) - SPRITE_X_START) * 2;
+        uint32_t colours[4] = { 0,REG_COLOUR(0x25),REG_COLOUR(0x27 + n),REG_COLOUR(0x26) };
+        if (registers[0x1C] & mask) {                                               // Multicolour : 2 bit pixels
+            int w = expandX ? 8 : 4;
+            for (int b = 0;b < 3;b++) {
+                for (int s = 6;s >= 0;s -= 2) {
+                    int c = (data[b] >> s) & 3;
+                    if (c != 0) _SpritePixels(p,x,w,colours[c]);
+                    x += w;
+                }
+            }
+        } else {
+            int w = expandX ? 4 : 2;
+            for (int b = 0;b < 3;b++) {
+                for (int m = 0x80;m != 0;m >>= 1) {
+                    if (data[b] & m) _SpritePixels(p,x,w,colours[2]);
+                    x += w;
+                }
+            }
+        }
+    }
+}
+
+// *******************************************************************************************
+//
+//                                  Output to the display
+//
+// *******************************************************************************************
+
+/**
+ * @brief      Copy the line to the display, if it has changed.
+ *
+ * @param[in]  y     The screen line, 0 to SCREEN_HEIGHT-1
+ */
+static void _OutputLine(int y) {
+    uint32_t hash = 2166136261u;                                                    // FNV-1a
+    for (int i = 0;i < SCREEN_WIDTH;i++) hash = (hash ^ line[i]) * 16777619u;
+    if (lineValid[y] && lineHash[y] == hash) return;
+    lineValid[y] = true;lineHash[y] = hash;
+    uint8_t *row = DSPGetFrameBuffer() + (OUT_Y + y * 3) * DSP_STRIDE + OUT_X * DSP_BYTES_PER_PIXEL;
+    uint8_t *p = row;
+    for (int i = 0;i < SCREEN_WIDTH;i += 2) {                                       // 2 pixels to 3
+        uint32_t a = line[i],b = line[i+1];
+        p[0] = a;p[1] = a >> 8;p[2] = a >> 16;
+        p[3] = a;p[4] = a >> 8;p[5] = a >> 16;
+        p[6] = b;p[7] = b >> 8;p[8] = b >> 16;
+        p += 9;
+    }
+    memcpy(row + DSP_STRIDE,row,OUT_WIDTH * DSP_BYTES_PER_PIXEL);                   // 3 lines down
+    memcpy(row + 2 * DSP_STRIDE,row,OUT_WIDTH * DSP_BYTES_PER_PIXEL);
+    DSPFlush(OUT_Y + y * 3,3);
+}
+
+/**
+ * @brief      Draw (or skip) the current line, and move on.
+ *
+ * @return     true at the end of a frame.
+ */
+bool VICRenderScanline(void) {
+    if (scanline == VIC_LINES_PER_FRAME - 1) {                                      // End of the frame
+        scanline = 0;videoCounter = 0;rowCounter = 0;
+        if (blinkCounter) {
+            blinkCounter--;
+        } else {
+            blinkCounter = BLINK_FRAMES;blinkPhase = !blinkPhase;
+        }
+        return true;
+    }
+    if (scanline >= 50 - TOP_BORDER && scanline < 250 + BOTTOM_BORDER) {
+        int y = scanline - (50 - TOP_BORDER);
+        bool display = scanline >= 50 && scanline < 250;
+        if (!frameSkip) {
+            pixel = line;
+            if (display) {
+                renderer();
+                _RenderSprites(scanline - 50);
+            } else {
+                _RenderBorder();
+            }
+            _OutputLine(y);
+        }
+        if (display) {
+            if (rowCounter == 7) {
+                rowCounter = 0;videoCounter += videoCounterStep;
+            } else {
+                rowCounter++;
+            }
+        }
+    }
+    scanline++;
+    return false;
+}
+
+/**
+ * @brief      Don't draw (the debugger is showing, or to save time). Turning it off
+ *             redraws everything.
+ */
+void VICSetFrameSkip(bool skip) {
+    if (frameSkip && !skip) memset(lineValid,0,sizeof(lineValid));
+    frameSkip = skip;
+}
+
+// *******************************************************************************************
+//
+//                                  Mode and memory selection
+//
+// *******************************************************************************************
+
+static void _SelectRenderer(void) {
+    if (!IS_H640) {
+        videoCounter &= 1023;videoCounterStep = 40;
+    } else {
+        videoCounterStep = 80;
+    }
+    if (!(registers[0x11] & 0x10)) { renderer = _RenderBorder;return; }             // Display off
+    if (IS_BPM) { renderer = IS_H640 ? _RenderBitplane640 : _RenderBitplane320;return; }
+    switch (((registers[0x11] & 0x60) | (registers[0x16] & 0x10)) >> 4) {          // ECM BMM MCM
+        case 0:     renderer = IS_H640 ? _RenderText80 : _RenderText40;break;
+        case 1:     renderer = IS_H640 ? _RenderMCMText80 : _RenderMCMText40;break;
+        case 2:     renderer = IS_H640 ? _RenderBitmap640 : _RenderBitmap320;break;
+        case 3:     renderer = IS_H640 ? _RenderMCMBitmap640 : _RenderMCMBitmap320;break;
+        case 4:     renderer = IS_H640 ? _RenderECMText80 : _RenderECMText40;break;
+        default:    renderer = _RenderInvalid;break;
+    }
+}
+
+static void _SelectCharGen(void) {
+    if (!(bankNumber & 1) && (registers[0x18] & 0x0C) == 4) {                       // The character ROM,
+        if (registers[0x30] & 64)                                                   // the C65's,
+            charGen = memory + 0x29000 + ((registers[0x18] & 0x0E) << 10) - 0x1000;
+        else                                                                        // or the C64's.
+            charGen = memory + 0x2D000 + ((registers[0x18] & 0x0E) << 10) - 0x1000;
+    } else {
+        charGen = bank16K + ((registers[0x18] & 0x0E) << 10);
+    }
+}
+
+static void _SelectMemory(void) {
+    videoMatrix40 = bank16K + ((registers[0x18] & 0xF0) << 6);
+    videoMatrix80 = bank16K + ((registers[0x18] & 0xE0) << 6);
+    _SelectCharGen();
+    bitmap320 = bank16K + ((registers[0x18] & 8) << 10);
+    bitmap640 = bank32K + ((registers[0x18] & 8) << 11);
+}
+
+/**
+ * @brief      Select the VIC-II 16K bank, as CIA2 does.
+ *
+ * @param[in]  bank  0-3, 0 the lowest.
+ */
+void VICSelectBank(int bank) {
+    bank &= 3;
+    if (bank == bankNumber) return;
+    bankNumber = bank;
+    bank16K = memory + (bank << 14);
+    bank32K = memory + ((bank << 14) & 0x8000);
+    _SelectMemory();
+}
+
+//
+//      Address of the bitplane data the "DAT" registers ($40-$47) reach.
+//
+static int _DATAddress(int plane) {
+    int x = registers[0x3C];
+    int y = registers[0x3D] + ((x << 1) & 0x100);
+    x &= 0x7F;
+    return (x << 3) + (y & 7) + (IS_H640 ? bitplane640[plane] + (y >> 3) * 640 : bitplane320[plane] + (y >> 3) * 320);
+}
+
+// *******************************************************************************************
+//
+//                                      Registers
+//
+// *******************************************************************************************
+
+/**
+ * @brief      Write a register.
+ *
+ * @param[in]  reg   $00-$7F
+ * @param[in]  data  The value
+ */
+void VICWrite(int reg,uint8_t data) {
+    reg &= 0x7F;
+    if (reg == 0x2F) {                                                              // Writing $A5,$96 unlocks the VIC-III.
+        if (!newMode && data == 0x96 && registers[0x2F] == 0xA5) newMode = true;
+        else if (newMode) newMode = false;
+    }
+    if (!newMode && reg > 0x2F) return;
+    switch (reg) {
+        case 0x11:
+            registers[0x11] = data;
+            _SelectRenderer();
+            compareRaster = (compareRaster & 0xFF) | ((data & 0x80) << 1);
+            break;
+        case 0x12:
+            compareRaster = (compareRaster & 0xFF00) | data;
+            break;
+        case 0x16:
+            registers[0x16] = data;_SelectRenderer();
+            break;
+        case 0x18:
+            registers[0x18] = data;_SelectMemory();
+            break;
+        case 0x19:                                                                  // Acknowledge
+            interruptStatus = interruptStatus & ~data & 15;
+            _VICCheckInterrupt();
+            break;
+        case 0x1A:
+            data &= 15;
+            break;
+        case 0x30: {
+            bool remap = (data & 0xB8) != (registers[0x30] & 0xB8);
+            registers[0x30] = data;
+            if (remap) access.romMappingChanged();
+            _SelectCharGen();
+            palette = (data & 4) ? vicPalette : romPalette;
+            break;
+        }
+        case 0x31:
+            registers[0x31] = data;
+            attributes = (data & 32) ? 0xF0 : 0x00;
+            _SelectRenderer();
+            access.speedChanged((data & 64) != 0);
+            break;
+        case 0x33:case 0x34:case 0x35:case 0x36:case 0x37:case 0x38:case 0x39:case 0x3A:
+            bitplane320[reg - 0x33] = ((data & 14) << 12) + ((reg & 1) ? 0 : 0x10000);
+            bitplane640[reg - 0x33] = ((data & 12) << 12) + ((reg & 1) ? 0 : 0x10000);
+            break;
+        case 0x40:case 0x41:case 0x42:case 0x43:case 0x44:case 0x45:case 0x46:case 0x47: {
+            int a = _DATAddress(reg - 0x40);
+            if (a < 0x20000) memory[a] = data;                                      // (Not the ROM.)
+            break;
+        }
+        default:
+            if (reg >= 0x20 && reg < 0x2F) data &= 15;
+            break;
+    }
+    registers[reg] = data;
+}
+
+/**
+ * @brief      Read a register.
+ *
+ * @param[in]  reg   $00-$7F
+ */
+uint8_t VICRead(int reg) {
+    reg &= 0x7F;
+    if (!newMode && reg > 0x2F) return 0xFF;
+    switch (reg) {
+        case 0x11:  return (registers[0x11] & 0x7F) | ((scanline >> 1) & 0x80);
+        case 0x12:  return scanline & 0xFF;
+        case 0x16:  return registers[0x16] | 0xC0;
+        case 0x18:  return registers[0x18] | 1;
+        case 0x19:  return interruptStatus | 0x70;
+        case 0x1A:  return registers[0x1A] | 0xF0;
+        case 0x40:case 0x41:case 0x42:case 0x43:case 0x44:case 0x45:case 0x46:case 0x47:
+            return memory[_DATAddress(reg - 0x40)];
+        default:
+            return registers[reg] | ((reg >= 0x20 && reg < 0x2F) ? 0xF0 : 0);
+    }
+}
+
+/**
+ * @brief      Write a palette register ($D100-$D3FF).
+ *
+ * @param[in]  index  $000-$0FF red, $100-$1FF green, $200-$2FF blue
+ * @param[in]  data   The nibble
+ */
+void VICWritePalette(int index,uint8_t data) {
+    paletteNibbles[index] = data & 15;
+    int n = index & 0xFF;
+    vicPalette[n] = RGB(paletteNibbles[n],paletteNibbles[n | 0x100],paletteNibbles[n | 0x200]);
+    if (n & 0xF0) romPalette[n] = vicPalette[n];                                    // The ROM palette has only 16.
+}
+
+bool VICIsNewMode(void) {
+    return newMode;
+}
+
+uint8_t VICRegister(int reg) {
+    return registers[reg & 0x7F];
+}
+
+// *******************************************************************************************
+//
+//                                      Set up
+//
+// *******************************************************************************************
+
+/**
+ * @brief      Set up the VIC-III.
+ *
+ * @param[in]  acc   What it needs from the machine
+ * @param      mem   The memory : RAM $00000-$1FFFF (colour RAM at $1F800), ROM $20000-$3FFFF
+ */
+void VICInitialise(const VICACCESS *acc,uint8_t *mem) {
+    access = *acc;
+    memory = mem;
+    for (int i = 0;i < 4096;i++) {
+        rgbPalette[i] = (((i >> 8) & 15) * 17 << 16) | (((i >> 4) & 15) * 17 << 8) | ((i & 15) * 17);
+    }
+    VICReset();
+}
+
+/**
+ * @brief      Reset : registers and palette cleared, the C64 colours.
+ */
+void VICReset(void) {
+    static const uint16_t c64Colours[16] = {
+        0x000,0xFFF,0xF00,0x0FF,0xF0F,0x0F0,0x00F,0xFF0,
+        0xF60,0xA40,0xF77,0x555,0x888,0x9F9,0x99F,0xBBB
+    };
+    newMode = false;
+    blinkCounter = 0;blinkPhase = 0;
+    attributes = 0;interruptStatus = 0;interruptLine = false;
+    scanline = 0;compareRaster = 0;
+    videoCounter = 0;rowCounter = 0;
+    memset(registers,0,sizeof(registers));
+    memset(paletteNibbles,0,sizeof(paletteNibbles));
+    for (int i = 0;i < 256;i++) romPalette[i] = vicPalette[i] = rgbPalette[0];
+    for (int i = 0;i < 16;i++) romPalette[i] = rgbPalette[c64Colours[i]];
+    palette = romPalette;
+    for (int i = 0;i < 8;i++) bitplane320[i] = bitplane640[i] = (i & 1) ? 0x10000 : 0;
+    bankNumber = -1;
+    VICSelectBank(0);
+    _SelectRenderer();
+    memset(lineValid,0,sizeof(lineValid));
+}
