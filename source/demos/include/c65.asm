@@ -381,7 +381,7 @@ ClearScreen:
         jmp     RunDMA
 
 ;
-;       A DMA job (F018, 11 bytes) :
+;       A DMA job (the F018B's, 12 bytes : blitter.asm has more) :
 ;
 ;           command     bits 0-1 : 0 copy, 3 fill. Bit 2 : another job follows.
 ;           count       bytes (2 bytes)
