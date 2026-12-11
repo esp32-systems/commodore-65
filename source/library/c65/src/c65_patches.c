@@ -198,6 +198,34 @@ static const uint8_t concatCodeNew[] = {
 
 // *******************************************************************************************
 //
+//      Temporary strings (found by Bit Shifter). LASTPT ($19, $1A) points to the last
+//      temporary string descriptor pushed (on the stack at $1B-$23; TEMPPT, $18, is the
+//      next free one). Freeing a temporary checks it against LASTPT : if it is the last one,
+//      it is popped and its string handed straight back to free string memory, rather than
+//      marked as garbage. But the three places that empty the stack (start up, errors and
+//      the stack's reset, $20B4 $2ED1 $354F) set TEMPPT and not LASTPT's low byte, which
+//      keeps a value from before (from loading a program, say). Then a temporary can match
+//      it wrongly, and its string be handed back while it is still in use : if garbage
+//      collection runs before the statement ends, it doesn't move that string, the
+//      descriptor is left pointing at nothing, and strings are corrupted from then on.
+//
+//      The fix : each LDX #$1B : STX $18 becomes JSR $AC28 : NOP, to code in the unused
+//      bytes after the graphics code (BASIC's $8000-$BFFF, which is mapped with it) that
+//      sets LASTPT as a pop leaves it when the stack empties ($18, which no temporary can
+//      match), then does what was replaced, so X and the flags are as they were.
+//
+// *******************************************************************************************
+
+static const uint8_t lastptOld[] = { 0xA2,0x1B,0x86,0x18 };                         // LDX #$1B : STX $18
+static const uint8_t lastptNew[] = { 0x20,0x28,0xAC,0xEA };                         // JSR $AC28 : NOP
+static const uint8_t lastptCode[] = {                                               // $AC28 :
+    0xA2,0x18, 0x86,0x19,                                                           //   LDX #$18 : STX $19
+    0xA2,0x1B, 0x86,0x18,                                                           //   LDX #$1B : STX $18
+    0x60                                                                            //   RTS
+};
+
+// *******************************************************************************************
+//
 //      The version on the start up screen, so a ROM with these fixes can be told from
 //      Commodore's : V0.9B.911210 becomes V0.9C.261211 (the date of the fixes, as yymmdd).
 //
@@ -206,7 +234,7 @@ static const uint8_t concatCodeNew[] = {
 static const uint8_t versionOld[] = { 'V','0','.','9','B','.','9','1','1','2','1','0' };
 static const uint8_t versionNew[] = { 'V','0','.','9','C','.','2','6','1','2','1','1' };
 
-#define BASIC(a)    (0x12000 + (a) - 0x2000)                                        // BASIC, at $2000-$7FFF
+#define BASIC(a)    (0x12000 + (a) - 0x2000)                                        // BASIC, at $2000-$BFFF
 #define DOS(a)      ((a) - 0x8000)                                                  // DOS, at $8000-$BFFF
 #define INTERFACE(a) (0x0C000 + (a) - 0xC000)                                       // ROM $2C000, at $C000
 
@@ -222,6 +250,10 @@ static const PATCH patches[] = {
     { "CONCAT",DOS(0xA545),3,concatOld1,concatNew1 },
     { "CONCAT ",DOS(0xA579),3,concatOld2,concatNew2 },
     { "CONCAT  ",DOS(0xA681),3,concatOld3,concatNew3 },
+    { "Temporary strings (code)",BASIC(0xAC28),sizeof(lastptCode),unused,lastptCode },
+    { "Temporary strings",BASIC(0x20B4),4,lastptOld,lastptNew },
+    { "Temporary strings ",BASIC(0x2ED1),4,lastptOld,lastptNew },
+    { "Temporary strings  ",BASIC(0x354F),4,lastptOld,lastptNew },
     { "Version",0x12282,sizeof(versionNew),versionOld,versionNew },          // "BASIC 10.0   V0.9B.911210"
 };
 

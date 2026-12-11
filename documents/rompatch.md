@@ -10,6 +10,7 @@ The C65's ROM was never finished : Commodore stopped work on the machine with bu
 | `RUN "NAME"` in a program gives ?BREAK ERROR | BASIC 10 | yes |
 | APPEND loses all but the start of a file | DOS | yes |
 | CONCAT gives ?DOS: MISSING FILENAME, then makes a second file | DOS | yes |
+| A temporary string's memory can be handed back while it is in use, corrupting strings after garbage collection | BASIC 10 | yes |
 
 The fixes are only made to the 911210 ROM, the one built in. Each patch lists the bytes it changes as they are in that ROM, and they are made only if every one is as expected. So another ROM (one given with `-rom`, or `c65.rom` on the SD card), or one already fixed, is left as it is : it is all of the patches, or none. To turn them off, and run the ROM as Commodore left it, build with `C65_ROM_PATCHES` set to 0 (in `c65_module.h`).
 
@@ -67,6 +68,18 @@ BASIC sends `C0:ONE=0:ONE,0:TWO` : the copy command, with the new file also the 
 
 Tested : CONCAT of one sector files, of a file of 5 sectors to one of 1, and of 5 to 9 ; `C:THREE=ONE,TWO` ; COPY ; CONCAT from a file that isn't there (62,FILE NOT FOUND) ; and a comma before the colon, which is still an error. Bytes, blocks and BLOCKS FREE are right, and COLLECT changes nothing.
 
+### Temporary strings
+
+Found by Bit Shifter, and described in [Fixing the Oldest and Nastiest Bug in Commodore BASIC](https://c65gs.blogspot.com/2021/03/guest-post-from-bitshifter-fixing.html) (a guest post on Paul Gardner-Stephen's blog). It goes back to BASIC 2.0, and is in every Commodore BASIC after it, BASIC 10 included.
+
+While an expression is worked out, the strings it makes on the way (`STR$(V1)`, then `MID$` of that, and so on) are temporary : their descriptors (length and address) are on a stack of three, at $1B-$23, with TEMPPT ($18) pointing to the next free one. LASTPT ($19, $1A) points to the last one pushed. When a temporary is finished with, it is checked against LASTPT : if it is the last one, it is popped, and its string handed straight back to free string memory, rather than marked as garbage for the next garbage collection.
+
+The three places that empty the stack (at start up, after an error, and when the stack is reset) set TEMPPT, and LASTPT's high byte at start up, but never its low byte. That keeps the value it had before (from loading the program, say). So a temporary can match it wrongly, and its string be handed back while it is still in use. That usually does no harm, as the statement ends and everything temporary goes with it. But if garbage collection runs before it ends, which with a lot of string work it does, it doesn't move that string, and the descriptor is left pointing at nothing. From then on, each garbage collection makes it worse : strings change or disappear, or the machine stops.
+
+It is rare : Bit Shifter found it with a large program, through UBIK's "11 BASIC" preprocessor. The fix makes LASTPT right wherever the stack is emptied, as a pop leaves it when the stack empties.
+
+Tested : BASIC's start up, error recovery in the middle of a string expression, and 24,000 random nested string expressions (`LEFT$`, `RIGHT$`, `MID$`, `STR$`, `CHR$`, `+`) with string memory nearly full, so garbage collection runs throughout, all right. With the emulator watching : after each of the three places, TEMPPT and LASTPT agree.
+
 ## Bugs looked at, and not fixed
 
 ### Fixed by the MEGA65 team, and not in 911210
@@ -87,7 +100,6 @@ Many others there are for the MEGA65's own hardware (the 45GS02, its keyboard an
 
 ### Possibly in 911210, not looked at
 
-- **Strings.** A pointer to the last temporary string is only half set up, so string memory can be reclaimed wrongly if garbage collection happens in the middle of an expression. It goes back to Commodore BASIC 2.0, and only shows with heavy use of strings. Found by Bit Shifter : [Fixing the Oldest and Nastiest Bug in Commodore BASIC](https://c65gs.blogspot.com/2021/03/guest-post-from-bitshifter-fixing.html).
 - **The DOS.** Fixes in the MEGA65 changelog to U1/U2, disk full, LOCK/UNLOCK and DS/DS$.
 
 ### Looked at, and left
@@ -109,12 +121,14 @@ Addresses are as the CPU sees them when the code runs :
 | CPU | ROM offset | What |
 | --- | --- | --- |
 | $2000-$7FFF | $12000-$17FFF | BASIC 10 (while BASIC runs) |
+| $8000-$BFFF | $18000-$1BFFF | BASIC 10's graphics and maths (while BASIC runs) |
 | $8000-$BFFF | $00000-$03FFF | The DOS (while the DOS runs) |
 | $C000-$CFFF | $0C000-$0CFFF | Routines the DOS calls (mapped while it runs) |
 
 A fix longer than the code it replaces needs room. The ROM has no spare bytes inside BASIC or the DOS, but there are some unused ($FF) close by, in reach while the code runs :
 
 - **$7FFA-$7FFF** (ROM $17FFA), six bytes at the very end of BASIC.
+- **$AC26-$AEFF** (ROM $1AC26), 730 bytes after BASIC's graphics code, which BASIC calls directly (`JSR $BE46` at $210D), so it is mapped with BASIC : the fixes use $AC28-$AC30.
 - **$C376-$C3FF** (ROM $0C376), 138 bytes before the routine at $C400 : the fixes use $C376-$C3FB. The DOS runs with ROM $2C000 at $C000, as it calls routines there ($C0CB, $C1A7 and others). Nothing in the ROM refers to these bytes.
 
 `c65_patches.c` has a table of patches : where (as a ROM offset), the bytes that should be there, and what they become. `C65PatchROM()`, called by `C65Initialise()` after it copies the ROM into memory, checks every patch's bytes first, and then makes them all, or none. Below, each fix's bytes, and the 4510 code they are.
@@ -294,6 +308,29 @@ DA 5A 20 E3 A3 4C 49 A5 7A FA 20 72 A3 4C 7D A5
 AE 51 01 AC 52 01 BD 00 02 C9 3D F0 09 D9 00 02
 D0 0E E8 C8 80 F0 B9 00 02 C9 2C D0 03 4C 91 A6
 4C DE A6
+```
+
+### Temporary strings
+
+Each of the three `LDX #$1B : STX $18` (TEMPPT to the bottom of the stack) becomes a call to code that sets LASTPT too. LASTPT's low byte becomes $18, which is where a pop leaves it when the stack empties, and which no temporary can be at. The code then does what it replaced, so X and the flags come back as they were, and the NOP fills the fourth byte.
+
+| Address | ROM | Was | Now |
+| --- | --- | --- | --- |
+| $20B4 | $120B4 | `A2 1B 86 18` | `20 28 AC EA` (start up) |
+| $2ED1 | $12ED1 | `A2 1B 86 18` | `20 28 AC EA` (after an error) |
+| $354F | $1354F | `A2 1B 86 18` | `20 28 AC EA` (the stack reset) |
+| $AC28 | $1AC28 | 9 bytes of `FF` | `A2 18 86 19 A2 1B 86 18 60` |
+
+```
+; at each of the three
+        JSR  $AC28          ; was LDX #$1B : STX $18
+        NOP
+
+$AC28   LDX  #$18           ; LASTPT : as a pop leaves it
+        STX  $19            ; ($1A, the high byte, is always 0)
+        LDX  #$1B           ; TEMPPT : the stack is empty
+        STX  $18
+        RTS
 ```
 
 ### The version
