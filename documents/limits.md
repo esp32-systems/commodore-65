@@ -30,7 +30,7 @@ This is the emulator as it is now. Each part's own notes (`documents/library`) h
 ## Sound (SID)
 
 - Two SIDs, in stereo : $D400 on the right, $D440 on the left. They are a model of what the 6581 does, sample by sample, not of its circuits.
-- **Not done** : the ADSR "bug", the 6581's combined waveforms (they are ANDed), "digis" by changing the volume register, and the paddles ($D419, $D41A read $FF). Voice 3's oscillator and envelope ($D41B, $D41C) can be read, roughly.
+- **Not done** : the ADSR "bug", the 6581's combined waveforms (they are ANDed), and "digis" by changing the volume register. The paddle registers ($D419, $D41A) are the 1351 mouse, not paddles. Voice 3's oscillator and envelope ($D41B, $D41C) can be read, roughly.
 - **The filter** is a clean digital one, about like a 6581's, but not its distortion.
 - **Timing** : sound is made in blocks, so a change to a SID register can be heard up to a block (about 20ms) late.
 

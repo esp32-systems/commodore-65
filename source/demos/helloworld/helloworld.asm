@@ -15,7 +15,7 @@
 ;       editor and the Kernal all keep working, so it can use them, and return.
 ;
 ;       To build it :       64tass -C -a --cbm-prg -o helloworld.prg helloworld.asm
-;       (the demos' Makefile does this)
+;       (or make, with the Makefile here : make runtime loads and runs it too)
 ;
 ;       To run it :         DLOAD "HELLOWORLD" then RUN       (or RUN "HELLOWORLD")
 ;       or from the PC :    control.py load helloworld.prg ; control.py run
