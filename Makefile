@@ -1,0 +1,29 @@
+# *******************************************************************************************
+# *******************************************************************************************
+#
+#       Name :      Makefile
+#       Purpose :   Top level makefile : builds or cleans every application
+#       Date :      11th December 2026
+#       Author :    Paul Robson (paul@robsons.org.uk)
+#
+# *******************************************************************************************
+# *******************************************************************************************
+#
+#		make / make build 	compile every app for the board
+#		make clean 			remove every app's build directory
+#		make list 			show the apps that will be processed
+#
+# *******************************************************************************************
+
+APPS := $(patsubst %/Makefile,%,$(wildcard source/apps/*/Makefile))
+
+.PHONY: build compile clean list
+
+build compile clean:
+	@for app in $(APPS); do \
+		echo "==== $$app : $@ ====" ; \
+		$(MAKE) -C $$app $(if $(filter build,$@),compile,$@) || exit 1; \
+	done
+
+list:
+	@for app in $(APPS); do echo $$app; done

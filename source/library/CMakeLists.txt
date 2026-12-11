@@ -1,0 +1,56 @@
+# *******************************************************************************************
+# *******************************************************************************************
+#
+#       Name :      CMakeLists.txt
+#       Purpose :   The library, as one ESP-IDF component ("library")
+#       Date :      11th December 2026
+#       Author :    Paul Robson (paul@robsons.org.uk)
+#
+# *******************************************************************************************
+# *******************************************************************************************
+#
+#       Every part in LIBRARY_PARTS has an include directory (its interface) and a src
+#       directory, every .c, .s or .S file of which (at any depth) is built. An application
+#       requires the component ("REQUIRES library") and includes c65pc.h.
+#
+# *******************************************************************************************
+
+set(LIBRARY_PARTS common display usb keyboard hid sound storage)
+
+set(LIBRARY_SOURCES "")
+set(LIBRARY_INCLUDES include)
+foreach(part ${LIBRARY_PARTS})
+    file(GLOB_RECURSE part_sources ${CMAKE_CURRENT_LIST_DIR}/${part}/src/*.c ${CMAKE_CURRENT_LIST_DIR}/${part}/src/*.[sS])
+    list(APPEND LIBRARY_SOURCES ${part_sources})
+    list(APPEND LIBRARY_INCLUDES ${part}/include)
+endforeach()
+
+#
+#       TinyUSB (the USB host : ESP-IDF's own cannot reach low speed devices through the
+#       board's hub) is downloaded once, into <repository>/build/tinyusb-<version>, and its
+#       host sources are built as part of the library. usb/include/tusb_config.h sets it up.
+#
+set(TINYUSB_VERSION 32aa284d645c0ec6645e3f3f4d79d47fbe5e1e45)
+include(${CMAKE_CURRENT_LIST_DIR}/../environment/download.cmake)
+c65pc_download(TINYUSB_DIR tinyusb https://github.com/hathach/tinyusb.git ${TINYUSB_VERSION})
+set(TINYUSB_SRC ${TINYUSB_DIR}/src)
+list(APPEND LIBRARY_SOURCES
+    ${TINYUSB_SRC}/tusb.c
+    ${TINYUSB_SRC}/common/tusb_fifo.c
+    ${TINYUSB_SRC}/host/usbh.c
+    ${TINYUSB_SRC}/host/hub.c
+    ${TINYUSB_SRC}/class/hid/hid_host.c
+    ${TINYUSB_SRC}/class/msc/msc_host.c
+    ${TINYUSB_SRC}/portable/synopsys/dwc2/hcd_dwc2.c
+    ${TINYUSB_SRC}/portable/synopsys/dwc2/dwc2_common.c
+)
+list(APPEND LIBRARY_INCLUDES ${TINYUSB_SRC})
+
+idf_component_register(
+    SRCS ${LIBRARY_SOURCES}
+    INCLUDE_DIRS ${LIBRARY_INCLUDES}
+    REQUIRES esp_timer esp_driver_usb_serial_jtag esp_driver_i2c esp_driver_gpio esp_lcd esp_hw_support esp_mm heap usb esp_driver_i2s esp_codec_dev fatfs sdmmc esp_driver_sdmmc
+)
+
+target_compile_definitions(${COMPONENT_LIB} PUBLIC DEBUG)
+target_compile_options(${COMPONENT_LIB} PRIVATE -Wall -Wno-unused-variable -Wno-unused-function -Wno-char-subscripts)
