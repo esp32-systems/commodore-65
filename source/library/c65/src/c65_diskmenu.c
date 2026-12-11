@@ -202,7 +202,7 @@ static void _Draw(void) {
         }
     }
     _Print(ROWS - 2,"RETURN choose  TAB drive  F speed");
-    _Print(ROWS - 1,"R run START  PRTSC close");
+    _Print(ROWS - 1,"BKSP run START  PRTSC close");
     uint8_t *fb = DSPGetFrameBuffer();
     if (fb == NULL) return;
     DSPFillRect(BOX_X,BOX_Y,BOX_WIDTH,BOX_HEIGHT,COLOUR_BORDER);
@@ -264,8 +264,7 @@ static void _Choose(void) {
 bool C65DiskMenuUpdate(void) {
     if (releasing) {                                                                // So the C65 doesn't get them.
         releasing = KBDIsUSBKeyDown(KEY_ENTER) || KBDIsUSBKeyDown(KEY_KPENTER) ||
-                    KBDIsUSBKeyDown(KEY_BACKSPACE) || KBDIsUSBKeyDown(KEY_SYSRQ) ||
-                    KBDIsUSBKeyDown(KEY_R);
+                    KBDIsUSBKeyDown(KEY_BACKSPACE) || KBDIsUSBKeyDown(KEY_SYSRQ);
         if (releasing) return true;
     }
     if (!open) {
@@ -289,9 +288,9 @@ bool C65DiskMenuUpdate(void) {
     if (_Pressed(KEY_PAGEDOWN)) selected = (selected + LIST_ROWS < entryCount) ? selected + LIST_ROWS : entryCount - 1;
     if (_Pressed(KEY_TAB)) { drive ^= 1;_StartAt();redraw = true; }
     if (_Pressed(KEY_F)) { C65SetFast(!C65IsFast());redraw = true; }
-    if (_Pressed(KEY_R)) { C65ResetAndType("run \"start\"\r");_Close(); }
+    if (_Pressed(KEY_BACKSPACE)) { C65ResetAndType("run \"start\"\r");_Close(); }
     if (_Pressed(KEY_ENTER) || _Pressed(KEY_KPENTER)) { _Choose();redraw = true; }
-    if (open && (_Pressed(KEY_SYSRQ) || _Pressed(KEY_BACKSPACE))) _Close();
+    if (open && _Pressed(KEY_SYSRQ)) _Close();
     if (open && (redraw || selected != was)) _Draw();
     return true;
 }

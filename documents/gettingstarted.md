@@ -134,7 +134,7 @@ The C65's drive takes 3.5" double sided disks, 800K, formatted as the Commodore 
 - **Programs** : files are PRGs, as on the C64 : two bytes, the address they load at, then the program. BASIC 10's programs load at $2001.
 - **Only D81** : D64 (1541) and D71 (1571) images aren't supported.
 
-`default.d81` is the demo disk : `RUN "START"` shows the demos, and runs the one picked (R on the disk menu, below, resets and does this). The demos are in `source/demos`, each in its own directory; `make` there builds the disk, `make runtime` puts it in the PC's storage, and `make board` copies it to the board's SD card. `helloworld` is a small program to start your own from.
+`default.d81` is the demo disk : `RUN "START"` shows the demos, and a letter key runs one (Q goes back to BASIC). Backspace on the disk menu, below, resets the C65 and runs it. The demos are in `source/demos`, each in its own directory; `make` there builds the disk, `make runtime` puts it in the PC's storage, and `make board` copies it to the board's SD card. `helloworld` is a small program to start your own from.
 
 | Demo | Shows |
 | --- | --- |
@@ -144,7 +144,7 @@ The C65's drive takes 3.5" double sided disks, 800K, formatted as the Commodore 
 | mouse | A 1351 mouse in port 1 : a pointer, and painting |
 | modes | The display modes, one by one : the C64's text and bitmaps, 80 columns, bitplanes (256 colours), 400 lines and 1280 across |
 | sprites | Multicolour and expanded sprites, sprites behind the text, and the collision registers |
-| multiplex | 32 sprites from 8, moved down the screen by raster interrupts |
+| multiplex | 24 balls bouncing round three bands, from 8 sprites moved down the screen by raster interrupts |
 | music | A tune on both SIDs, all six voices, each voice's note and level |
 | blitter | The DMA controller : fills, chained jobs, copies forwards and backwards, a window drawn by modulo (rectangle) jobs, and how much faster a fill is than the CPU |
 | hello | A BASIC program |
@@ -172,8 +172,8 @@ The C65 has 1MB of expansion RAM, as the C65's RAM expansion card would give it 
 | Return | Put the disk in the drive, or go into a directory |
 | Tab | The other drive (0 and 1) |
 | F | Flat out, or the C65's speed |
-| R | Reset, and run START (the demo disk's menu) |
-| Print Screen, or Backspace | Close it |
+| Backspace | Reset, and run START (the demo disk's menu) |
+| Print Screen | Close it |
 
 It lists the `.d81` disk images, and the directories, on the storage. "(no disk)" takes the disk out.
 

@@ -1,11 +1,15 @@
-10 rem c65 demos : the menu (start). dload, not run "name" : in a program, the rom
-15 rem gives ?break in run "name" (the 911210 rom's bug), and dload runs it.
-20 print chr$(147);"c65 demos":print
-30 for i=1 to 11:read n$,d$:print i;tab(5);n$;tab(16);d$:next
-40 print:print "a number, then return (0 for basic)"
-50 print "reset to leave a demo":print
-60 input k:if k<1 or k>11 then end
-70 on k goto 110,120,130,140,150,160,170,180,185,190,195
+10 rem c65 demos : the menu (start). a letter runs a demo, with dload : in a program,
+15 rem the 911210 rom gives ?break in run "name", and dload runs it.
+20 background 0:border 11:print "{clr}";
+30 w=rwindow(2):b$="":for i=1 to w:b$=b$+" ":next
+40 print "{lblu}{rvs on}";b$;"{up}";tab((w-24)/2);"c65 demos : press a key"
+50 print:print "{gry2}  a letter runs a demo ; reset (or print screen, then backspace) leaves it.":print
+60 for i=1 to 11:read n$,d$:print "  {yel}{rvs on} ";chr$(64+i);" {rvs off}  {wht}";n$;tab(20);"{lgrn}";d$:next
+70 print:print "  {yel}{rvs on} q {rvs off}  {wht}basic";tab(20);"{lgrn}leave the menu"
+80 getkey k$:if k$="q" then background 6:border 6:print "{clr}{wht}";:end
+90 k=asc(k$)-64:if k<1 or k>11 then 80
+100 restore:for i=1 to k:read n$,d$:next:print:print "  {wht}loading ";n$;" ..."
+105 on k goto 110,120,130,140,150,160,170,180,185,190,195
 110 dload "keyboard"
 120 dload "sound"
 130 dload "joystick"
@@ -23,7 +27,7 @@
 230 data mouse,"a 1351 mouse in port 1"
 240 data modes,"the display modes"
 250 data sprites,"sprites, priority, collisions"
-260 data multiplex,"32 sprites, by raster"
+260 data multiplex,"24 bouncing balls, by raster"
 270 data music,"both sids, all six voices"
 275 data blitter,"the dma controller"
 280 data hello,"a basic program"
