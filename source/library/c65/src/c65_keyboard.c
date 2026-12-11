@@ -12,6 +12,9 @@
 // *******************************************************************************************
 // *******************************************************************************************
 //
+//      The joysticks are read by CIA1 as well : port 2 (port A) is the first gamepad and the
+//      numeric keypad (8 2 4 6 and the diagonals, 0 or 5 fire), port 1 (port B) the second.
+//
 //      The keyboard is the C64's 8x8 matrix, scanned by CIA1 (port A selects rows, port B
 //      reads them), with a ninth row for the C65's extra keys (selected by $D607 bit 1).
 //      A position is $RC : row R, column C. With bit 3 set, the key is pressed with SHIFT
@@ -34,6 +37,7 @@
 #include "c65_module_local.h"
 #include "keyboard_module.h"
 #include "usb_keycodes.h"
+#include "hid_module.h"
 
 #define SHIFTED         (8)
 #define RIGHT_SHIFT     (0x64)
@@ -70,6 +74,33 @@ static const uint8_t keyMap[][2] = {
 
 static uint8_t matrix[10];                                                          // Bit clear : pressed
 static bool restore;
+static uint8_t joystick[2] = { 0xFF,0xFF };                                         // Ports 1 and 2 : bit clear, pressed
+
+//
+//      The numeric keypad as a joystick in port 2 : directions (up, down, left, right) and fire.
+//
+static const uint8_t keypadJoystick[][2] = {
+    { KEY_KP8,0x01 },{ KEY_KP2,0x02 },{ KEY_KP4,0x04 },{ KEY_KP6,0x08 },
+    { KEY_KP7,0x05 },{ KEY_KP9,0x09 },{ KEY_KP1,0x06 },{ KEY_KP3,0x0A },
+    { KEY_KP0,0x10 },{ KEY_KP5,0x10 }
+};
+
+/**
+ * @brief      A gamepad's joystick bits (up, down, left, right, fire : clear if pressed).
+ *
+ * @param[in]  player  The gamepad : only a real one (not the keyboard's stand in)
+ */
+static uint8_t _ReadPad(int player) {
+    HIDGAMEPAD *pad = HIDReadGamepad(player);
+    if (pad == NULL || !pad->connected) return 0xFF;
+    uint8_t bits = 0;
+    if (pad->dy < 0) bits |= 0x01;
+    if (pad->dy > 0) bits |= 0x02;
+    if (pad->dx < 0) bits |= 0x04;
+    if (pad->dx > 0) bits |= 0x08;
+    if (pad->a || pad->b || pad->x || pad->y) bits |= 0x10;
+    return ~bits;
+}
 
 //
 //      Typing : characters, and their keys (SHIFTED for the shifted ones).
@@ -123,6 +154,11 @@ void C65KeyboardUpdate(void) {
         }
     }
     _PressTyped();
+    joystick[0] = _ReadPad(1);                                                      // Port 1 : the second pad.
+    joystick[1] = _ReadPad(0);                                                      // Port 2 : the first, and the keypad.
+    for (unsigned i = 0;i < sizeof(keypadJoystick) / sizeof(keypadJoystick[0]);i++) {
+        if (KBDIsUSBKeyDown(keypadJoystick[i][0])) joystick[1] &= ~keypadJoystick[i][1];
+    }
 }
 
 static void _PressTyped(void) {
@@ -154,7 +190,7 @@ bool C65KeyboardRestore(void) {
  * @param[in]  effect  Port B's own outputs (0 pulls a line low)
  */
 uint8_t C65KeyboardReadB(uint8_t select,uint8_t effect) {
-    uint8_t result = effect;
+    uint8_t result = effect & joystick[0];                                         // (Port B : joystick 1 too.)
     for (int r = 0;r < 8;r++) if (!(select & (1 << r))) result &= matrix[r];
     if (!(c65PortD607 & 2)) result &= matrix[EXTRA_ROW];
     return result;
@@ -169,5 +205,5 @@ uint8_t C65KeyboardReadB(uint8_t select,uint8_t effect) {
 uint8_t C65KeyboardReadA(uint8_t select,uint8_t effect) {
     uint8_t columns = ~select,result = 0;
     for (int r = 0;r < 8;r++) if ((matrix[r] & columns) == columns) result |= (1 << r);
-    return result & effect;
+    return result & effect & joystick[1];                                           // (Port A : joystick 2 too.)
 }

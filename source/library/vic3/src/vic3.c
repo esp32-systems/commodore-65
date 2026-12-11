@@ -9,7 +9,8 @@
 //      Adapted from xemu's (targets/c65/vic3.c), by LGB (Gabor Lenart),
 //      https://github.com/lgblgblgb/xemu, GPL v2 or later. As xemu's, it draws a scanline
 //      at a time, not a cycle at a time. Sprites are drawn on each line (xemu draws them
-//      over the finished frame); like xemu's, they are always in front, and don't collide.
+//      over the finished frame, always in front), in front of or behind the foreground, and
+//      collide with each other and the foreground.
 //
 //      The screen (640x200 and a border, 704x232) is scaled by 1.5 across and 3 down to
 //      1056x696, in the middle of the display. A line is copied to the display only if it
@@ -57,7 +58,10 @@ static uint8_t *videoMatrix40,*videoMatrix80,*charGen,*bank16K,*bank32K,*bitmap3
 static int bitplane320[8],bitplane640[8];
 
 static uint32_t line[SCREEN_WIDTH];                                                 // The line being drawn
+static uint8_t foreground[SCREEN_WIDTH];                                            // Its foreground pixels (not background)
 static uint32_t *pixel;
+static uint8_t *fgPixel;                                                            // Moves with pixel
+static uint8_t spriteSprite,spriteBackground;                                       // Collisions ($D01E, $D01F)
 static uint32_t lineHash[SCREEN_HEIGHT];                                            // What is on the display
 static bool lineValid[SCREEN_HEIGHT];
 
@@ -101,6 +105,7 @@ void VICCheckRasterInterrupt(void) {
 // *******************************************************************************************
 
 static inline void _Fill(uint32_t colour,int count) {
+    memset(fgPixel,0,count);fgPixel += count;
     while (count--) *pixel++ = colour;
 }
 
@@ -136,13 +141,19 @@ static inline void _Attributes(uint8_t *colour,uint8_t *pixels) {
 //      8 pixels of a byte, each W wide.
 //
 #define PLOT8(W,data,fg,bg) \
-    for (int _m = 0x80;_m != 0;_m >>= 1) { uint32_t _c = ((data) & _m) ? (fg) : (bg); for (int _w = 0;_w < (W);_w++) *pixel++ = _c; }
+    for (int _m = 0x80;_m != 0;_m >>= 1) { \
+        bool _f = ((data) & _m) != 0;uint32_t _c = _f ? (fg) : (bg); \
+        for (int _w = 0;_w < (W);_w++) { *pixel++ = _c;*fgPixel++ = _f; } \
+    }
 
 //
-//      4 pixels of a byte, 2 bits each, each 2*W wide.
+//      4 pixels of a byte, 2 bits each, each 2*W wide. 00 and 01 are background.
 //
 #define PLOT4(W,data,colours) \
-    for (int _s = 6;_s >= 0;_s -= 2) { uint32_t _c = (colours)[((data) >> _s) & 3]; for (int _w = 0;_w < 2*(W);_w++) *pixel++ = _c; }
+    for (int _s = 6;_s >= 0;_s -= 2) { \
+        int _v = ((data) >> _s) & 3;uint32_t _c = (colours)[_v]; \
+        for (int _w = 0;_w < 2*(W);_w++) { *pixel++ = _c;*fgPixel++ = _v >> 1; } \
+    }
 
 #define TEXT_RENDERER(name,COLS,W,MATRIX) \
 static void name(void) { \
@@ -222,8 +233,9 @@ static void name(void) { \
         for (int bit = 0x80;bit != 0;bit >>= 1) { \
             int index = 0; \
             for (int p = 0;p < 8;p++) if (fetch[p] & bit) index |= (1 << p); \
-            uint32_t c = palette[(index & enable) ^ complement]; \
-            for (int w = 0;w < W;w++) *pixel++ = c; \
+            index = (index & enable) ^ complement; \
+            uint32_t c = palette[index]; \
+            for (int w = 0;w < W;w++) { *pixel++ = c;*fgPixel++ = (index != 0); } \
         } \
         bp += 8; \
     } \
@@ -252,12 +264,21 @@ BITPLANE_RENDERER(_RenderBitplane640,80,1,bitplane640,registers[0x32] & 15)     
 #define SPRITE_X_START  (24)
 #define SPRITE_Y_START  (50)
 
-static inline void _SpritePixels(uint32_t *p,int x,int count,uint32_t colour) {
-    for (int i = 0;i < count;i++,x++) if (x >= 0 && x < 640) p[x] = colour;
+static uint32_t spriteColour[640];                                                  // The front sprite's colour,
+static uint8_t spriteFront[640];                                                    // its number,
+static uint8_t spriteMask[640];                                                     // and all the sprites, at each pixel
+
+static inline void _SpritePixels(int n,int x,int count,uint32_t colour) {
+    for (int i = 0;i < count;i++,x++) {
+        if (x < 0 || x >= 640) continue;
+        if (spriteMask[x] == 0) { spriteFront[x] = n;spriteColour[x] = colour; }    // (Lower numbers are drawn first.)
+        spriteMask[x] |= (1 << n);
+    }
 }
 
 /**
- * @brief      Draw the sprites on a line of the 200 line display.
+ * @brief      Draw the sprites on a line of the 200 line display : in front of or behind
+ *             the foreground (register $1B), and the collisions.
  *
  * @param[in]  y     The line, 0-199
  */
@@ -271,23 +292,27 @@ static void _RenderSprites(int y) {
         pointers = IS_H640 ? videoMatrix80 + 0x7F8 : videoMatrix40 + 0x3F8;
         bank = bank16K;
     }
-    uint32_t *p = line + LEFT_BORDER;
-    for (int n = 7;n >= 0;n--) {                                                    // Sprite 0 in front
+    bool any = false;
+    int left = 640,right = 0;
+    for (int n = 0;n < 8;n++) {                                                     // Sprite 0 first : it is in front.
         int mask = 1 << n;
         if (!(enabled & mask)) continue;
         bool expandX = (registers[0x1D] & mask) != 0,expandY = (registers[0x17] & mask) != 0;
         int row = y - (registers[n * 2 + 1] - SPRITE_Y_START);
-        if (expandY) row >>= (row >= 0) ? 1 : 0;
-        if (row < 0 || row >= 21) continue;
+        if (row < 0) continue;
+        if (expandY) row >>= 1;
+        if (row >= 21) continue;
+        if (!any) { memset(spriteMask,0,sizeof(spriteMask));any = true; }
         uint8_t *data = bank + (pointers[n] << 6) + row * 3;
         int x = ((registers[n * 2] | ((registers[0x10] & mask) ? 0x100 : 0)) - SPRITE_X_START) * 2;
+        if (x < left) left = x;
         uint32_t colours[4] = { 0,REG_COLOUR(0x25),REG_COLOUR(0x27 + n),REG_COLOUR(0x26) };
         if (registers[0x1C] & mask) {                                               // Multicolour : 2 bit pixels
             int w = expandX ? 8 : 4;
             for (int b = 0;b < 3;b++) {
                 for (int s = 6;s >= 0;s -= 2) {
                     int c = (data[b] >> s) & 3;
-                    if (c != 0) _SpritePixels(p,x,w,colours[c]);
+                    if (c != 0) _SpritePixels(n,x,w,colours[c]);
                     x += w;
                 }
             }
@@ -295,12 +320,35 @@ static void _RenderSprites(int y) {
             int w = expandX ? 4 : 2;
             for (int b = 0;b < 3;b++) {
                 for (int m = 0x80;m != 0;m >>= 1) {
-                    if (data[b] & m) _SpritePixels(p,x,w,colours[2]);
+                    if (data[b] & m) _SpritePixels(n,x,w,colours[2]);
                     x += w;
                 }
             }
         }
+        if (x > right) right = x;
     }
+    if (!any) return;
+    if (left < 0) left = 0;
+    if (right > 640) right = 640;
+    uint8_t ss = 0,sb = 0;
+    uint32_t *p = line + LEFT_BORDER;
+    uint8_t *fg = foreground + LEFT_BORDER;
+    for (int x = left;x < right;x++) {                                              // Put them on the line.
+        uint8_t m = spriteMask[x];
+        if (m == 0) continue;
+        if (m & (m - 1)) ss |= m;                                                   // More than one : collide.
+        if (fg[x]) sb |= m;                                                         // On the foreground : collide.
+        if (!fg[x] || !(registers[0x1B] & (1 << spriteFront[x]))) p[x] = spriteColour[x];
+    }
+    if (ss != 0) {                                                                  // The first collision interrupts.
+        if (spriteSprite == 0) interruptStatus |= 4;
+        spriteSprite |= ss;
+    }
+    if (sb != 0) {
+        if (spriteBackground == 0) interruptStatus |= 2;
+        spriteBackground |= sb;
+    }
+    if ((ss | sb) != 0) _VICCheckInterrupt();
 }
 
 // *******************************************************************************************
@@ -352,7 +400,7 @@ bool VICRenderScanline(void) {
         int y = scanline - (50 - TOP_BORDER);
         bool display = scanline >= 50 && scanline < 250;
         if (!frameSkip) {
-            pixel = line;
+            pixel = line;fgPixel = foreground;
             if (display) {
                 renderer();
                 _RenderSprites(scanline - 50);
@@ -535,6 +583,8 @@ uint8_t VICRead(int reg) {
         case 0x18:  return registers[0x18] | 1;
         case 0x19:  return interruptStatus | 0x70;
         case 0x1A:  return registers[0x1A] | 0xF0;
+        case 0x1E:  { uint8_t c = spriteSprite;spriteSprite = 0;return c; }         // Collisions : cleared by reading
+        case 0x1F:  { uint8_t c = spriteBackground;spriteBackground = 0;return c; }
         case 0x40:case 0x41:case 0x42:case 0x43:case 0x44:case 0x45:case 0x46:case 0x47:
             return memory[_DATAddress(reg - 0x40)];
         default:
@@ -595,6 +645,7 @@ void VICReset(void) {
     newMode = false;
     blinkCounter = 0;blinkPhase = 0;
     attributes = 0;interruptStatus = 0;interruptLine = false;
+    spriteSprite = spriteBackground = 0;
     scanline = 0;compareRaster = 0;
     videoCounter = 0;rowCounter = 0;
     memset(registers,0,sizeof(registers));
