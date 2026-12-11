@@ -15,7 +15,7 @@
 #
 # *******************************************************************************************
 
-set(LIBRARY_PARTS common display usb keyboard hid sound storage)
+set(LIBRARY_PARTS common display usb keyboard hid sound storage cpu4510)
 
 set(LIBRARY_SOURCES "")
 set(LIBRARY_INCLUDES include)
@@ -30,6 +30,17 @@ endforeach()
 #       board's hub) is downloaded once, into <repository>/build/tinyusb-<version>, and its
 #       host sources are built as part of the library. usb/include/tusb_config.h sets it up.
 #
+#
+#       The 4510 debugger (F6), only in applications that ask for it : CPU_DEBUGGER = 1 in the
+#       application's Makefile, which board.make passes in the environment.
+#
+set(CPU_DEBUGGER "$ENV{CPU_DEBUGGER}")
+if (CPU_DEBUGGER STREQUAL "ON")
+    file(GLOB debugger_sources ${CMAKE_CURRENT_LIST_DIR}/cpu4510/debugger/*.c)
+    list(APPEND LIBRARY_SOURCES ${debugger_sources})
+endif()
+list(APPEND LIBRARY_INCLUDES cpu4510/debugger)
+
 set(TINYUSB_VERSION 32aa284d645c0ec6645e3f3f4d79d47fbe5e1e45)
 include(${CMAKE_CURRENT_LIST_DIR}/../environment/download.cmake)
 c65pc_download(TINYUSB_DIR tinyusb https://github.com/hathach/tinyusb.git ${TINYUSB_VERSION})
@@ -53,4 +64,7 @@ idf_component_register(
 )
 
 target_compile_definitions(${COMPONENT_LIB} PUBLIC DEBUG)
+if (CPU_DEBUGGER STREQUAL "ON")
+    target_compile_definitions(${COMPONENT_LIB} PUBLIC CPU_DEBUGGER)
+endif()
 target_compile_options(${COMPONENT_LIB} PRIVATE -Wall -Wno-unused-variable -Wno-unused-function -Wno-char-subscripts)

@@ -44,6 +44,7 @@ void COMPrint(char *format,...);
 void COMError(char *msg,int line,char *fileName);
 
 APIX uint32_t COMClock(void);
+APIX uint64_t COMClockMicroseconds(void);
 APIX uint32_t COMGetFreeSystemMemory(void);
 APIX void COMWait(uint32_t ms);
 

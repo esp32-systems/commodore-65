@@ -118,6 +118,15 @@ uint32_t COMClock(void) {
 }
 
 /**
+ * @brief      Get elapsed time since start, in microseconds
+ *
+ * @return     time in 1MHz ticks
+ */
+uint64_t COMClockMicroseconds(void) {
+    return (uint64_t)esp_timer_get_time();
+}
+
+/**
  * @brief      Delay for a given time period, updating in the background.
  *
  * @param[in]  ms    The milliseconds

@@ -25,14 +25,19 @@
 #       PlatformIO only reconfigures (reruns CMake) when the project's or the application's
 #       CMakeLists.txt changes. "prepare" makes it reconfigure as well when the library's
 #       files (its parts, sources, CMakeLists.txt or idf_component.yml) are not as they
-#       were, by removing the CMake cache ; and it makes ESP-IDF read sdkconfig.defaults
+#       were, or the application's CPU_DEBUGGER setting has changed, by removing the CMake
+#       cache ; and it makes ESP-IDF read sdkconfig.defaults
 #       again, when that has changed, by removing the sdkconfig made from it (sdkconfig.p4).
 #
 BOARDBUILD = $(CURDIR)/build/board
 SDKCONFIG = $(BUILDENVDIR)board/sdkconfig.p4
-LIBRARYSTATE = $(shell cd $(ROOTDIR)library ; find . -name '*.[csS]' -o -name CMakeLists.txt -o -name idf_component.yml | sort | xargs ls -l --time-style=+%s | md5sum)
+#       An application with CPU_DEBUGGER = 1 in its Makefile has the 4510 debugger : the
+#       library's CMakeLists.txt reads it from the environment.
+#
+DEBUGGERSETTING = $(if $(filter 1,$(CPU_DEBUGGER)),ON,OFF)
+LIBRARYSTATE = $(DEBUGGERSETTING) $(shell cd $(ROOTDIR)library ; find . -name '*.[csS]' -o -name CMakeLists.txt -o -name idf_component.yml | sort | xargs ls -l --time-style=+%s | md5sum)
 
-PIOENV = APPNAME=$(APPNAME) PLATFORMIO_SRC_DIR=$(CURDIR) PLATFORMIO_BUILD_DIR=$(BOARDBUILD)
+PIOENV = APPNAME=$(APPNAME) CPU_DEBUGGER=$(DEBUGGERSETTING) PLATFORMIO_SRC_DIR=$(CURDIR) PLATFORMIO_BUILD_DIR=$(BOARDBUILD)
 PIOPROJECT = -d $(BUILDENVDIR)board
 
 prepare:
