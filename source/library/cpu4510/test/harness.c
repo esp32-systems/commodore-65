@@ -12,6 +12,8 @@
 //      Both cores run from the same random memory and registers, one instruction at a
 //      time, with IRQ and NMI asserted at random. After each instruction the registers,
 //      the cycles, the writes (address, data and order) and any MAP must be the same.
+//      Except : eight of our 3.5MHz cycle counts are corrected from xemu's (see
+//      cpu_tables.c), so for those the difference must be the correction.
 //
 //          harness [tests] [seed]
 //
@@ -85,6 +87,10 @@ static void _Show(const char *what) {
     printf("%-8s PC:%04X A:%02X X:%02X Y:%02X Z:%02X B:%02X SP:%04X P:%02X MI:%d\n","xemu",
            cpu65.pc,cpu65.a,cpu65.x,cpu65.y,cpu65.z,cpu65.bphi >> 8,cpu65.sphi | cpu65.s,cpu65_get_pf(),cpu65.cpu_inhibit_interrupts);
 }
+
+static const int8_t correction[256] = {                                              // Ours - xemu's, at 3.5MHz
+    [0x20] = 3,[0x24] = -1,[0x2C] = -1,[0x2E] = 1,[0x34] = -1,[0x3C] = -1,[0x58] = 1,[0x5B] = -2
+};
 
 /**
  * @brief      Compare the cores after an instruction.
@@ -183,6 +189,9 @@ int main(int argc,char *argv[]) {
             ours.map = theirs.map = 0;
             int c1 = CPUExecute(1);
             int c2 = cpu65_step(1);
+            if (!cpu4510.slow && correction[op] != 0 && c1 - c2 == correction[op]) {      // A corrected count :
+                c2 = c1;cpu65.op_cycles = c1;                                       // xemu's next interrupt
+            }                                                                       // check uses ours.
             opcodeCount[op]++;instructions++;
             if (!_Compare(c1,c2)) {
                 printf("Test %d, instruction %d : opcode $%02X at $%04X (%02X %02X %02X)\n",t,n,op,pc,

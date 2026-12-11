@@ -202,7 +202,7 @@ static void _Draw(void) {
         }
     }
     _Print(ROWS - 2,"RETURN choose  TAB drive  F speed");
-    _Print(ROWS - 1,"BKSP run START  PRTSC close");
+    _Print(ROWS - 1,"R reset  BKSP START  PRTSC close");
     uint8_t *fb = DSPGetFrameBuffer();
     if (fb == NULL) return;
     DSPFillRect(BOX_X,BOX_Y,BOX_WIDTH,BOX_HEIGHT,COLOUR_BORDER);
@@ -264,7 +264,8 @@ static void _Choose(void) {
 bool C65DiskMenuUpdate(void) {
     if (releasing) {                                                                // So the C65 doesn't get them.
         releasing = KBDIsUSBKeyDown(KEY_ENTER) || KBDIsUSBKeyDown(KEY_KPENTER) ||
-                    KBDIsUSBKeyDown(KEY_BACKSPACE) || KBDIsUSBKeyDown(KEY_SYSRQ);
+                    KBDIsUSBKeyDown(KEY_BACKSPACE) || KBDIsUSBKeyDown(KEY_SYSRQ) ||
+                    KBDIsUSBKeyDown(KEY_R);
         if (releasing) return true;
     }
     if (!open) {
@@ -289,6 +290,7 @@ bool C65DiskMenuUpdate(void) {
     if (_Pressed(KEY_TAB)) { drive ^= 1;_StartAt();redraw = true; }
     if (_Pressed(KEY_F)) { C65SetFast(!C65IsFast());redraw = true; }
     if (_Pressed(KEY_BACKSPACE)) { C65ResetAndType("run \"start\"\r");_Close(); }
+    if (_Pressed(KEY_R)) { C65Reset();_Close(); }                                  // The C65's reset, not the board's
     if (_Pressed(KEY_ENTER) || _Pressed(KEY_KPENTER)) { _Choose();redraw = true; }
     if (open && _Pressed(KEY_SYSRQ)) _Close();
     if (open && (redraw || selected != was)) _Draw();

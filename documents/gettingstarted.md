@@ -172,6 +172,7 @@ The C65 has 1MB of expansion RAM, as the C65's RAM expansion card would give it 
 | Return | Put the disk in the drive, or go into a directory |
 | Tab | The other drive (0 and 1) |
 | F | Flat out, or the C65's speed |
+| R | Reset the C65 (as its reset button does : the board isn't restarted, and the disks stay in) |
 | Backspace | Reset, and run START (the demo disk's menu) |
 | Print Screen | Close it |
 

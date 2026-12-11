@@ -8,7 +8,11 @@
 //
 //      Both tables are xemu's (cpu65.c), by LGB (Gabor Lenart), GPL v2 or later : the
 //      65CE02's cycles (xemu's from gs4510.vhdl), and the 65CE02 with "dead cycles" as a
-//      6502, which xemu uses at 1MHz. A taken branch costs one more, and an 8 bit one that
+//      6502, which xemu uses at 1MHz. Eight of the 65CE02's are corrected, from the C65
+//      specification (documents/c65.txt, 2.3.7) : JSR abs 5 (not 2), ROL abs 5 (not 4),
+//      CLI 2 (not 1 : so a waiting interrupt can be taken after it) and TAB 1 (not 3) ;
+//      and BIT, which it doesn't list, 3 4 3 4 (not 4 5 4 5), from the MEGA65 book and
+//      xemu's other table (its own findings). A taken branch costs one more, and an 8 bit one that
 //      crosses a page one more again (see cpu_execute.h).
 //
 // *******************************************************************************************
@@ -23,10 +27,10 @@
 const uint8_t cpuCyclesFast[256] = {
     7,5,2,2,4,3,4,4,3,2,1,1,5,4,5,4,
     2,5,5,3,4,3,4,4,1,4,1,1,5,4,5,4,
-    2,5,7,7,4,3,4,4,3,2,1,1,5,4,4,4,
-    2,5,5,3,4,3,4,4,1,4,1,1,5,4,5,4,
+    5,5,7,7,3,3,4,4,3,2,1,1,4,4,5,4,
+    2,5,5,3,3,3,4,4,1,4,1,1,4,4,5,4,
     5,5,2,2,4,3,4,4,3,2,1,1,3,4,5,4,
-    2,5,5,3,4,3,4,4,1,4,3,3,4,4,5,4,
+    2,5,5,3,4,3,4,4,2,4,3,1,4,4,5,4,
     4,5,7,5,3,3,4,4,3,2,1,1,5,4,5,4,
     2,5,5,3,3,3,4,4,2,4,3,1,5,4,5,4,
     2,5,6,3,3,3,3,4,1,2,1,4,4,4,4,4,
