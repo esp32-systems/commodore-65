@@ -73,10 +73,7 @@ static void _StartRowCopier(void) {
  */
 uint8_t *DSPRowBuffer(void) {
     uint8_t *row;
-    uint64_t t0 = COMClockMicroseconds();
     xQueueReceive(freeRows,&row,portMAX_DELAY);
-    static uint64_t tw;static int n;tw += COMClockMicroseconds() - t0;
-    if (++n == 20000) { LOG("TIMING wait %u us per 20000 rows",(unsigned)tw);n = 0;tw = 0; }
     __atomic_add_fetch(&rowsWaiting,1,__ATOMIC_SEQ_CST);
     return row;
 }
@@ -96,19 +93,12 @@ uint8_t *DSPRowBuffer(void) {
 void DSPRowOutput(uint8_t *row,int x,int width,int y,int rows) {
     if (x > 0) memset(row,0,x);
     if (x + width < DSP_STRIDE) memset(row + x + width,0,DSP_STRIDE - x - width);
-    uint64_t t0 = COMClockMicroseconds();
     for (int r = 1;r < rows;r++) memcpy(row + r * DSP_STRIDE,row,DSP_STRIDE);
     cacheStale = true;
-    uint64_t tq = COMClockMicroseconds();
     esp_cache_msync(row,rows * DSP_STRIDE,ESP_CACHE_MSYNC_FLAG_DIR_C2M | ESP_CACHE_MSYNC_FLAG_UNALIGNED);
-    static uint64_t tsync;tsync += COMClockMicroseconds() - tq;
-    uint64_t t1 = COMClockMicroseconds();
-    static uint64_t tm,td;static int n;
     while (esp_async_memcpy(rowCopier,frameBuffer + y * DSP_STRIDE,row,rows * DSP_STRIDE,_RowCopied,row) != ESP_OK) {
         vTaskDelay(1);                                                              // (Busy : shouldn't be.)
     }
-    tm += t1 - t0;td += COMClockMicroseconds() - t1;
-    if (++n == 20000) { LOG("TIMING 20000 rows : copy down %u, msync %u, DMA start %u us",(unsigned)tm,(unsigned)tsync,(unsigned)td);n = 0;tm = td = tsync = 0; }
 }
 
 /**

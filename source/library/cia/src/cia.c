@@ -156,34 +156,47 @@ void CIAWrite(CIASTATE *cia,int reg,uint8_t data) {
 }
 
 /**
+ * @brief      Count a timer down, as the 6526 does : from its latch to 0, then it underflows
+ *             and reloads the latch, so it underflows every latch + 1 cycles. (A timer set
+ *             to one frame's cycles less one, as games and demos do, then stays in step
+ *             with the screen.)
+ *
+ * @param      timer    The counter
+ * @param[in]  latch    Its latch
+ * @param[in]  count    Cycles (or timer A underflows) passed
+ * @param[in]  oneShot  Stops after its underflow
+ *
+ * @return     The underflows (0 if none)
+ */
+static int _CountDown(int32_t *timer,int latch,int count,bool oneShot) {
+    *timer -= count;
+    if (*timer >= 0) return 0;
+    if (oneShot) { *timer = latch;return 1; }
+    int period = latch + 1;
+    int underflows = (-*timer + period - 1) / period;
+    *timer += underflows * period;
+    return underflows;
+}
+
+/**
  * @brief      Run the timers.
  *
  * @param      cia     The CIA
  * @param[in]  cycles  Cycles (of the 1MHz clock) passed
  */
 void CIATick(CIASTATE *cia,int cycles) {
-    bool underflowA = false;
+    int underflowsA = 0;
     if (cia->cra & 1) {                                                             // Timer A
-        cia->timerA -= cycles;
-        if (cia->timerA <= 0) {
-            underflowA = true;
+        underflowsA = _CountDown(&cia->timerA,cia->latchAL | (cia->latchAH << 8),cycles,(cia->cra & 8) != 0);
+        if (underflowsA > 0) {
             _CIASetFlags(cia,1);
-            cia->timerA += cia->latchAL | (cia->latchAH << 8);
-            if (cia->timerA < 0) cia->timerA = 0;
             if (cia->cra & 8) cia->cra &= ~1;                                       // One shot : stops.
         }
     }
-    if (cia->crb & 1) {                                                             // Timer B
-        if (cia->crb & 0x40) {                                                      // Counting timer A's underflows,
-            if (!underflowA) return;
-            cia->timerB--;
-        } else {                                                                    // or the clock.
-            cia->timerB -= cycles;
-        }
-        if (cia->timerB <= 0) {
+    if (cia->crb & 1) {                                                             // Timer B : counting timer A's
+        int count = (cia->crb & 0x40) ? underflowsA : cycles;                       // underflows, or the clock.
+        if (count > 0 && _CountDown(&cia->timerB,cia->latchBL | (cia->latchBH << 8),count,(cia->crb & 8) != 0) > 0) {
             _CIASetFlags(cia,2);
-            cia->timerB += cia->latchBL | (cia->latchBH << 8);
-            if (cia->timerB < 0) cia->timerB = 0;
             if (cia->crb & 8) cia->crb &= ~1;
         }
     }

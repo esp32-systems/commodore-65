@@ -42,10 +42,10 @@ Options go after `ARGS=`, in quotes if there is more than one : `make run ARGS="
 | `-uart` | Connect the C65's UART (RS-232) to TCP port 6511 (this computer only) |
 | `-headless` | No window or sound (for testing) |
 
-Loading and typing wait until the C65 first says READY (with `-go64`, the C64). Disk images are in the storage directory; the `-load` file is on the PC, and a name without a path is in `source/runtime`, where `make run` starts the emulator. For instance, to load and run a program you have just assembled :
+Loading and typing wait until the C65 first says READY (with `-go64`, the C64). Disk images are in the storage directory; the `-load` file is on the PC. `make run` runs the emulator in `source/runtime/storage`, so a name without a path is in there. For instance, to load and run a program you have just assembled :
 
 ```
-make run ARGS="-load ../demos/keyboard/build/keyboard.prg -run"
+make run ARGS="-load ../../demos/keyboard/build/keyboard.prg -run"
 ```
 
 `-debug` and `-headless` can't go together, as the debugger couldn't be seen.
@@ -53,6 +53,18 @@ make run ARGS="-load ../demos/keyboard/build/keyboard.prg -run"
 The **Escape** key closes the window. **Ctrl+Escape** is the C65's ESC key.
 
 The PC's "storage" is the directory `source/runtime/storage` : what is on the SD card on the board. `default.d81` there is the disk in drive 0 at the start.
+
+### Running it without make
+
+`make emulator` in `source/apps/c65` builds it as `build/c65` (at the top level) without running it ; `make emulators` at the top builds every application. It can be run from anywhere : its storage (the SD card) is the current directory, or the directory `-storage <dir>` gives. File names can have directories in them (`games/name`), and a full path on the PC is used as it is. `--help` lists the options.
+
+The scripts in `run/` show how. `run/c65.sh` runs it in `source/runtime/storage`, passing its options on ; `run/disk.sh <image>` puts a disk image from the storage in drive 0 and types DIR (`run/disk.sh default.d81`).
+
+```
+build/c65 --help
+cd source/runtime/storage ; ../../../build/c65 -fast
+build/c65 -storage source/runtime/storage
+```
 
 ## Running it on the board
 

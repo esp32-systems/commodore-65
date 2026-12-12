@@ -37,7 +37,7 @@ void VICWritePalette(int index,uint8_t data);                                   
 void VICSelectBank(int bank);                                                       // VIC-II 16K bank 0-3, from CIA2
 bool VICIsNewMode(void);                                                            // The VIC-III's registers are unlocked.
 uint8_t VICRegister(int reg);                                                       // A register as written.
-bool VICRenderScanline(void);                                                       // true at the end of a frame
+bool VICRenderScanline(void);                                                       // The next line : true at a frame's start
 extern uint64_t vicTimeOutput;                                                      // Microseconds copying lines out (the log)
 void VICCheckRasterInterrupt(void);
 void VICSetFrameSkip(bool skip);

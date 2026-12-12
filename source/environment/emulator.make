@@ -9,11 +9,14 @@
 # *******************************************************************************************
 # *******************************************************************************************
 #
-#       "make run" in an application directory compiles the application with the
-#       runtime and runs it. The build goes in build/emulator. It is run from the runtime
-#       directory, so files are read from and written to $(ROOTDIR)runtime/storage. The
-#       executable is also copied to the top level build directory, as build/$(APPNAME), so it
-#       can be run without make.
+#       "make emulator" in an application directory compiles the application with the
+#       runtime (in build/emulator), and copies the executable to the top level build
+#       directory, as build/$(APPNAME), so it can be run without make. It uses the current
+#       directory as its storage (the SD card), or the one -storage gives ; --help lists the
+#       options.
+#
+#       "make run" does that, then runs it in $(ROOTDIR)runtime/storage, so files are read
+#       from and written to there.
 #
 #       An application can set RUNDEPS (made first) and RUNARGS (the runtime's options, such
 #       as -load <file> -run <address>) before including this ; ARGS adds more on the make
@@ -33,11 +36,14 @@ CMAKEGENERATOR =
 EXESUFFIX =
 endif
 
-run: $(RUNDEPS)
+emulator:
 	cmake $(CMAKEGENERATOR) -S $(call CMAKEPATH,$(ROOTDIR)runtime) -B $(call CMAKEPATH,$(EMULATOR_BUILD)) -DROOTDIR=$(call CMAKEPATH,$(ROOTDIR)) -DAPPDIR=$(call CMAKEPATH,$(CURDIR)) -DBACKSLASH=$(BACKSLASH) -DCPU_DEBUGGER=$(if $(filter 1,$(CPU_DEBUGGER)),ON,OFF)
 	$(MAKE) -C $(EMULATOR_BUILD) -j10
 	mkdir -p $(ROOTDIR)../build
 	cp $(EMULATOR_BUILD)/runtime$(EXESUFFIX) $(ROOTDIR)../build/$(APPNAME)$(EXESUFFIX)
-	cd $(ROOTDIR)runtime ; $(EMULATOR_BUILD)/runtime $(RUNARGS) $(ARGS)
 
-.PHONY: run
+run: $(RUNDEPS) emulator
+	mkdir -p $(ROOTDIR)runtime/storage
+	cd $(ROOTDIR)runtime/storage ; $(EMULATOR_BUILD)/runtime $(RUNARGS) $(ARGS)
+
+.PHONY: emulator run

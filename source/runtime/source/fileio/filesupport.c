@@ -74,7 +74,37 @@ int32_t FSMapErrorCode(void) {
 }
 
 /**
- * @brief      Preprocess a file or directory name
+ * @brief      The storage (the board's SD card) is a directory on the PC : the current
+ *             directory, unless -storage gives another.
+ */
+const char *storageDirectory = ".";
+
+/**
+ * @brief      Is a name a full path on the PC (/..., or C:... on Windows) ?
+ */
+static bool _IsPCPath(const char *name) {
+    if (name[0] == '/' || name[0] == '\\') return true;
+    return ((name[0] >= 'A' && name[0] <= 'Z') || (name[0] >= 'a' && name[0] <= 'z')) && name[1] == ':';
+}
+
+/**
+ * @brief      Tidy a name : no double slashes, and \ on Windows.
+ */
+static void _TidyName(char *buffer) {
+    char *p;
+    while (p = strstr(buffer,"//"),p != NULL) {                                     // Remove any double slashes. Don't think Linux minds
+        memmove(p,p+1,strlen(p+1)+1);                                               // but Windows uses it as a server marker ?
+                                                                                    // (memmove : strcpy must not overlap.)
+    }
+    #if BACKSLASH==1                                                                // Make windows slashes correct.
+    for (p = buffer;*p != '\0';p++) if (*p == '/') *p = '\\';
+    #endif
+}
+
+/**
+ * @brief      Preprocess a file or directory name. Names are in the storage directory, and
+ *             can have directories in them (games/disk.d81) ; a full path on the PC that
+ *             isn't in the storage directory (/home/me/disk.d81) is used as it is.
  *
  * @param      pFileName  pointer to the file name string.
  *
@@ -83,22 +113,25 @@ int32_t FSMapErrorCode(void) {
 
 bool FSProcessFileName(char **pFileName) {
     static char buffer[512];
-    char *p;
-    char *name = FSCDMapCurrentName(*pFileName);                                    // Make it absolute.
+    struct stat info;
+    char *original = *pFileName;
+    if (_IsPCPath(original) && strlen(original) < sizeof(buffer)) {                // A full path : on the PC, not the storage ?
+        strcpy(buffer,original);_TidyName(buffer);
+        char *name = FSCDMapCurrentName(original);
+        static char inStorage[512];
+        bool inStore = name != NULL &&
+            snprintf(inStorage,sizeof(inStorage),"%s/%s",storageDirectory,name) < (int)sizeof(inStorage);
+        if (inStore) _TidyName(inStorage);
+        if (stat(buffer,&info) == 0 && !(inStore && stat(inStorage,&info) == 0)) {
+            *pFileName = buffer;
+            return true;
+        }
+    }
+    char *name = FSCDMapCurrentName(original);                                      // Make it absolute.
     if (name == NULL) return false;                                                 // Too long.
-    if (snprintf(buffer,sizeof(buffer),"storage/%s",name) >= (int)sizeof(buffer))   // Prefix with storage directory
+    if (snprintf(buffer,sizeof(buffer),"%s/%s",storageDirectory,name) >= (int)sizeof(buffer))
         return false;                                                               // Too long.
-    while (p = strstr(buffer,"//"),p != NULL) {                                     // Remove any double slashes. Don't think Linux minds
-        memmove(p,p+1,strlen(p+1)+1);                                               // but Windows uses it as a server marker ?
-                                                                                    // (memmove : strcpy must not overlap.)
-    }
-    #if BACKSLASH==1                                                                // Make windows slashes correct. 
-    p = buffer;
-    while (*p != '\0') {
-        if (*p == '/') *p = '\\';
-        p++;
-    }
-    #endif
+    _TidyName(buffer);
     *pFileName = buffer;
     return true;
 }
