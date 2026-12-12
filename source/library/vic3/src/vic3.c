@@ -10,7 +10,13 @@
 //      https://github.com/lgblgblgb/xemu, GPL v2 or later. As xemu's, it draws a scanline
 //      at a time, not a cycle at a time. Sprites are drawn on each line (xemu draws them
 //      over the finished frame, always in front), in front of or behind the foreground, and
-//      collide with each other and the foreground.
+//      collide with each other and the foreground. A sprite starts on the line of its Y,
+//      then shows all its rows whatever its Y and enable bit do (so multiplexers work), as
+//      the real chip.
+//
+//      A line is drawn whole, with the registers as they are at its start, and its raster
+//      interrupt is raised before the CPU runs its cycles : register changes show from the
+//      next line, so raster splits are clean.
 //
 //      The screen (640x200 and a border, 704x232) is scaled by 1.5 across and 3 down to
 //      1056x696, in the middle of the display. A line is copied to the display only if it
@@ -309,6 +315,37 @@ static uint32_t spriteColour[640];                                              
 static uint8_t spriteFront[640];                                                    // its number,
 static uint8_t spriteMask[640];                                                     // and all the sprites, at each pixel
 
+static bool spriteOn[8];                                                            // Being shown (its DMA),
+static int spriteRow[8];                                                            // the row (0-20),
+static bool spriteSecond[8];                                                        // Y expanded : the row's second line
+
+/**
+ * @brief      Start the sprites whose Y is this line. Once started, a sprite shows all its
+ *             21 rows (each twice, Y expanded) whatever its Y and enable bit then do : so a
+ *             multiplexer can move it while it is still showing.
+ */
+static void _StartSprites(void) {
+    int y = (scanline - 50 + SPRITE_Y_START) & 0xFF;                                // (The chip compares 8 bits.)
+    for (int n = 0;n < 8;n++) {
+        if (!spriteOn[n] && (registers[0x15] & (1 << n)) && registers[n * 2 + 1] == y) {
+            spriteOn[n] = true;spriteRow[n] = 0;spriteSecond[n] = false;
+        }
+    }
+}
+
+/**
+ * @brief      After a line : each sprite showing moves on a row (Y expanded, every other
+ *             line), and stops after its last.
+ */
+static void _AdvanceSprites(void) {
+    for (int n = 0;n < 8;n++) {
+        if (!spriteOn[n]) continue;
+        if ((registers[0x17] & (1 << n)) && !spriteSecond[n]) { spriteSecond[n] = true;continue; }
+        spriteSecond[n] = false;
+        if (++spriteRow[n] == 21) spriteOn[n] = false;
+    }
+}
+
 static inline void _SpritePixels(int n,int x,int count,uint32_t colour) {
     for (int i = 0;i < count;i++,x++) {
         if (x < 0 || x >= 640) continue;
@@ -324,8 +361,9 @@ static inline void _SpritePixels(int n,int x,int count,uint32_t colour) {
  * @param[in]  y     The line, 0-199
  */
 static void _RenderSprites(int y,bool wide) {
-    uint8_t enabled = registers[0x15];
-    if (enabled == 0) return;
+    bool showing = false;
+    for (int n = 0;n < 8;n++) showing |= spriteOn[n];
+    if (!showing) return;
     uint8_t *pointers,*bank;
     if (IS_BPM) {                                                                   // (As xemu : a guess.)
         pointers = memory + 0x07F8;bank = memory;
@@ -337,12 +375,9 @@ static void _RenderSprites(int y,bool wide) {
     int left = 640,right = 0;
     for (int n = 0;n < 8;n++) {                                                     // Sprite 0 first : it is in front.
         int mask = 1 << n;
-        if (!(enabled & mask)) continue;
-        bool expandX = (registers[0x1D] & mask) != 0,expandY = (registers[0x17] & mask) != 0;
-        int row = y - (registers[n * 2 + 1] - SPRITE_Y_START);
-        if (row < 0) continue;
-        if (expandY) row >>= 1;
-        if (row >= 21) continue;
+        if (!spriteOn[n]) continue;
+        bool expandX = (registers[0x1D] & mask) != 0;
+        int row = spriteRow[n];
         if (!any) { memset(spriteMask,0,sizeof(spriteMask));any = true; }
         uint8_t *data = bank + (pointers[n] << 6) + row * 3;
         int x = ((registers[n * 2] | ((registers[0x10] & mask) ? 0x100 : 0)) - SPRITE_X_START) * 2;
@@ -433,12 +468,9 @@ static void _OutputLineTimed(uint32_t *source,bool wide,int slot,int row,int row
             source[i] = g * 0x010101;
         }
     }
-    static uint64_t tHash,tBuild,tOut;static int nOut;uint64_t tA = COMClockMicroseconds();
     uint32_t hash = 2166136261u ^ (wide ? 1 : 0) ^ (rows << 1);                     // FNV-1a, and how it is drawn
     for (int i = 0;i < count;i++) hash = (hash ^ source[i]) * 16777619u;
-    tHash += COMClockMicroseconds() - tA;
     if (lineValid[slot] && lineHash[slot] == hash) return;
-    uint64_t tB = COMClockMicroseconds();
     lineValid[slot] = true;lineHash[slot] = hash;
     uint8_t *out = DSPRowBuffer();                                                  // Built here (internal RAM), then copied
     uint8_t *start = out;                                                           // to its rows (on the board, by core 1).
@@ -476,10 +508,7 @@ static void _OutputLineTimed(uint32_t *source,bool wide,int slot,int row,int row
     }
     int width = wholeWidth ? DSP_STRIDE : OUT_WIDTH * DSP_BYTES_PER_PIXEL;
     int from = wholeWidth ? 0 : OUT_X * DSP_BYTES_PER_PIXEL;
-    uint64_t tC = COMClockMicroseconds();tBuild += tC - tB;
     DSPRowOutput(out,from,width,OUT_Y + row,rows);
-    tOut += COMClockMicroseconds() - tC;
-    if (++nOut == 20000) { LOG("TIMING 20000 rows : hash %u build %u output %u us",(unsigned)tHash,(unsigned)tBuild,(unsigned)tOut);nOut = 0;tHash = tBuild = tOut = 0; }
 }
 
 //
@@ -494,20 +523,28 @@ static void _DrawLine(int y,int slot,int row,int rows) {
 }
 
 /**
- * @brief      Draw (or skip) the current line, and move on.
+ * @brief      Move on to the next line, raise its raster interrupt, and draw it (or skip
+ *             it), before the CPU runs its cycles : so it is drawn with the registers as they
+ *             are at its start, and the CPU sees it in $D012 while it runs.
  *
- * @return     true at the end of a frame.
+ * @return     true at the start of a frame.
  */
+static bool firstLine = true;                                                       // (After a reset : line 0.)
+
 bool VICRenderScanline(void) {
-    if (scanline == VIC_LINES_PER_FRAME - 1) {                                      // End of the frame
+    bool endFrame = false;
+    if (!firstLine && ++scanline == VIC_LINES_PER_FRAME) {                          // End of the frame
         scanline = 0;videoCounter = 0;rowCounter = 0;
         if (blinkCounter) {
             blinkCounter--;
         } else {
             blinkCounter = BLINK_FRAMES;blinkPhase = !blinkPhase;
         }
-        return true;
+        endFrame = true;
     }
+    firstLine = false;
+    VICCheckRasterInterrupt();                                                      // Its interrupt, before its cycles.
+    _StartSprites();
     if (scanline >= 50 - TOP_BORDER && scanline < 250 + BOTTOM_BORDER) {
         int y = scanline - (50 - TOP_BORDER);
         bool display = scanline >= 50 && scanline < 250;
@@ -538,8 +575,8 @@ bool VICRenderScanline(void) {
             }
         }
     }
-    scanline++;
-    return false;
+    _AdvanceSprites();
+    return endFrame;
 }
 
 /**
@@ -796,7 +833,8 @@ void VICReset(void) {
     blinkCounter = 0;blinkPhase = 0;
     attributes = 0;interruptStatus = 0;interruptLine = false;
     spriteSprite = spriteBackground = 0;
-    scanline = 0;compareRaster = 0;
+    memset(spriteOn,0,sizeof(spriteOn));
+    scanline = 0;compareRaster = 0;firstLine = true;
     videoCounter = 0;rowCounter = 0;
     memset(registers,0,sizeof(registers));
     memset(paletteNibbles,0,sizeof(paletteNibbles));

@@ -398,8 +398,9 @@ void C65Reset(void) {
 }
 
 /**
- * @brief      Run a scanline : the CPU (or the DMA controller, which stops it) for a line's
- *             cycles, the CIAs' timers, and the VIC-III.
+ * @brief      Run a scanline : the VIC-III draws it (with the registers as they are at its
+ *             start, and raises its raster interrupt), then the CPU (or the DMA controller,
+ *             which stops it) runs a line's cycles, then the CIAs' timers.
  *
  * @return     true at the end of a frame.
  */
@@ -407,6 +408,8 @@ uint64_t c65TimeCPU,c65TimeVIC,c65TimeOther;                                    
 
 bool C65RunScanline(void) {
     uint64_t t0 = COMClockMicroseconds();
+    bool endFrame = VICRenderScanline();
+    uint64_t t1 = COMClockMicroseconds();
     while (cyclesOver < cyclesPerLine) {
         if (DMAIsBusy()) {
             cyclesOver += DMARun(cyclesPerLine - cyclesOver);
@@ -415,15 +418,12 @@ bool C65RunScanline(void) {
         }
     }
     cyclesOver -= cyclesPerLine;
-    uint64_t t1 = COMClockMicroseconds();
+    uint64_t t2 = COMClockMicroseconds();
     CIATick(&c65CIA1,VIC_SLOW_CYCLES);                                              // The CIAs run at 1MHz.
     CIATick(&c65CIA2,VIC_SLOW_CYCLES);
     C65UartUpdate();
-    uint64_t t2 = COMClockMicroseconds();
-    bool endFrame = VICRenderScanline();
     uint64_t t3 = COMClockMicroseconds();
-    VICCheckRasterInterrupt();
-    c65TimeCPU += t1 - t0;c65TimeOther += t2 - t1;c65TimeVIC += t3 - t2;
+    c65TimeVIC += t1 - t0;c65TimeCPU += t2 - t1;c65TimeOther += t3 - t2;
     return endFrame;
 }
 
