@@ -49,6 +49,7 @@ int32_t FSGetValidateHandle(int32_t handle, bool isDirectory,void **fsObjectPtr)
 void FSInitialise(void);
 void FSCDInitialise(void);
 char *FSCDMapCurrentName(char *name);
+extern const char *storageDirectory;                                                // The storage (SD card) : -storage, or the current directory.
 bool FSProcessFileName(char **pFileName);
 int32_t FSAllocateRecord(bool isDirectory);
 void FSFreeRecord(int32_t handle);

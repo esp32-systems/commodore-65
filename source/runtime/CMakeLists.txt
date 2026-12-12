@@ -63,6 +63,22 @@ file(GLOB_RECURSE RUNTIME_SOURCES "source/*.c")
 file(GLOB APP_TOP_SOURCES "${APPDIR}/*.[csS]")
 file(GLOB_RECURSE APP_SOURCES "${APPDIR}/app/*.[csS]")
 include_directories(${APPDIR}/include)
+#
+#       --help : the runtime's options, then the application's, from help.txt in its directory
+#       (if it has one), made into apphelp.h. Changing help.txt runs CMake again.
+#
+get_filename_component(APP_NAME ${APPDIR} NAME)
+set(APP_HELP "")
+if (EXISTS ${APPDIR}/help.txt)
+    file(READ ${APPDIR}/help.txt APP_HELP)
+    string(REPLACE "\\" "\\\\" APP_HELP "${APP_HELP}")
+    string(REPLACE "\"" "\\\"" APP_HELP "${APP_HELP}")
+    string(REPLACE "\n" "\\n\"\n    \"" APP_HELP "${APP_HELP}")
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${APPDIR}/help.txt)
+endif()
+file(WRITE ${CMAKE_BINARY_DIR}/apphelp.h.new "static const char APP_NAME[] = \"${APP_NAME}\";\nstatic const char APP_HELP[] =\n    \"${APP_HELP}\";\n")
+configure_file(${CMAKE_BINARY_DIR}/apphelp.h.new ${CMAKE_BINARY_DIR}/generated/apphelp.h COPYONLY)
+include_directories(${CMAKE_BINARY_DIR}/generated)
 include_directories(${LIBDIR}/cpu4510/debugger)
 
 file(GLOB_RECURSE SHARED_LIB

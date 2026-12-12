@@ -1,0 +1,13 @@
+  -disk <image>    the disk (.d81) in drive 0, rather than default.d81
+  -disk1 <image>   a disk in drive 1
+  -load <file>     put a program (.prg) straight into memory, as DLOAD would
+  -type <text>     type something : \n or {return} is RETURN ; {stop}, {f1} etc. are keys
+  -run             type RUN
+  -go64            start in C64 mode (a C64 program loads at $0801)
+  -fast            run flat out
+  -rom <file>      use another ROM (128K), rather than the built in one or c65.rom
+
+Disks and ROMs are on the storage ; -load's file is a file on the PC. Loading and typing
+wait until the C65 (or the C64) says READY.
+
+Example : c65 -disk games.d81 -load demos/keyboard.prg -run

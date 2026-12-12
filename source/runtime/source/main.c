@@ -14,6 +14,7 @@
 #include "cpu_debugger.h"
 #endif
 #include <string.h>
+#include "apphelp.h"                                                         // APP_NAME and APP_HELP (CMake makes it)
 #include <SDL3/SDL_main.h>                                                         // Only in the file with main() : SDL3 needs it on some platforms.
 
 bool isAppRunning = true;
@@ -81,10 +82,33 @@ bool SYSYield(void) {
  */
 
 
+/**
+ * @brief      --help : how to run it.
+ */
+static void _Help(void) {
+    printf("Usage : %s [options]\n\n",APP_NAME);
+    printf("Runtime options :\n");
+    printf("  -storage <dir>   the directory used as the storage (the board's SD card) :\n");
+    printf("                   the current directory if not given\n");
+    printf("  -headless        no window or sound\n");
+    #ifdef CPU_DEBUGGER
+    printf("  -debug           start in the CPU debugger\n");
+    #endif
+    printf("  -control         the serial link (scripts/control.py) on TCP port 6565\n");
+    printf("  -uart            the UART on TCP port 6511\n");
+    printf("  --help           show this, and stop\n\n");
+    printf("Files on the storage are found in the storage directory, and can be in directories\n");
+    printf("in it (games/name). A full path on the PC (/home/me/name) is used as it is.\n");
+    if (APP_HELP[0] != '\0') printf("\n%s options :\n%s",APP_NAME,APP_HELP);
+}
+
 int main(int argc,char *argv[]) {
     bool headless = false,debug = false;
     SYSSetArguments(argc,argv);                                                     // (The application may have its own.)
     for (int i = 1;i < argc;i++) {                                                  // Options
+        if (strcmp(argv[i],"--help") == 0 || strcmp(argv[i],"-help") == 0 ||        // --help : how to run it
+            strcmp(argv[i],"-h") == 0) { _Help();return 0; }
+        if (strcmp(argv[i],"-storage") == 0 && i+1 < argc) storageDirectory = argv[i+1]; // -storage <dir> : the SD card
         if (strcmp(argv[i],"-headless") == 0) headless = true;                      // -headless : no window or sound
         if (strcmp(argv[i],"-debug") == 0) debug = true;                            // -debug : start in the CPU debugger
         if (strcmp(argv[i],"-control") == 0 && !SERListen(6565)) {                  // -control : the serial link on TCP
