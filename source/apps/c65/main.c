@@ -37,6 +37,7 @@
 
 #include "c65pc.h"
 #include "cpu_module.h"
+#include "vic3_module.h"
 #include <string.h>
 #include <strings.h>
 #include <stdlib.h>
@@ -215,9 +216,11 @@ int MAINPROGRAM(void) {
             }
             busy += COMClockMicroseconds() - now;
             if (++frames == 250) {                                                  // Every 5 seconds, how busy.
-                LOG("%u%% of the time running the C65, %uK of on chip memory free",
-                    (unsigned)(busy * 100 / (250 * FRAME_US)),(unsigned)(COMGetFreeSystemMemory() / 1024));
-                frames = 0;busy = 0;
+                uint64_t all = 250 * FRAME_US;
+                LOG("%u%% of the time running the C65 (CPU %u%%, VIC-III %u%% of which output %u%%, CIAs %u%%), %uK of on chip memory free",
+                    (unsigned)(busy * 100 / all),(unsigned)(c65TimeCPU * 100 / all),(unsigned)(c65TimeVIC * 100 / all),(unsigned)(vicTimeOutput * 100 / all),
+                    (unsigned)(c65TimeOther * 100 / all),(unsigned)(COMGetFreeSystemMemory() / 1024));
+                frames = 0;busy = 0;c65TimeCPU = c65TimeVIC = c65TimeOther = vicTimeOutput = 0;
             }
         }
         COMUpdate();

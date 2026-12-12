@@ -38,6 +38,7 @@ void VICSelectBank(int bank);                                                   
 bool VICIsNewMode(void);                                                            // The VIC-III's registers are unlocked.
 uint8_t VICRegister(int reg);                                                       // A register as written.
 bool VICRenderScanline(void);                                                       // true at the end of a frame
+extern uint64_t vicTimeOutput;                                                      // Microseconds copying lines out (the log)
 void VICCheckRasterInterrupt(void);
 void VICSetFrameSkip(bool skip);
 void VICSkipDrawing(bool skip);                                                     // This frame not drawn (flat out)

@@ -28,6 +28,7 @@
 bool C65Initialise(const uint8_t *rom);                                             // The machine, reset.
 void C65Reset(void);
 bool C65RunScanline(void);                                                          // true at the end of a frame
+extern uint64_t c65TimeCPU,c65TimeVIC,c65TimeOther;                                 // Microseconds in each (C65RunScanline)
 void C65RunFrame(void);                                                             // A frame (1/50s), and the keyboard.
 uint8_t C65ReadPhysical(uint32_t address);                                          // 20 bit address
 void C65WritePhysicalMemory(uint32_t address,uint8_t data);                         // (RAM only)

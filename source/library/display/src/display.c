@@ -13,6 +13,10 @@
 //      CPU writes it through the cache, so lines written must be flushed (DSPFlush) before
 //      the DMA sees them.
 //
+//      Writing PSRAM through the cache is slow, so rows built by the emulator (DSPRowBuffer,
+//      DSPRowOutput), in internal RAM, are copied to it by DMA, which doesn't use the CPU. Anything drawing straight to the frame buffer gets it from
+//      DSPGetFrameBuffer(), which first waits for the rows queued to be done.
+//
 // *******************************************************************************************
 // *******************************************************************************************
 
@@ -27,8 +31,85 @@
 #include "esp_ldo_regulator.h"
 #include "esp_cache.h"
 #include "driver/i2c_master.h"
+#include "esp_heap_caps.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
+#include "freertos/queue.h"
+#include "esp_async_memcpy.h"
 
 static uint8_t *frameBuffer = NULL;
+
+#define ROW_BUFFERS         (6)                                                     // Rows that can be waiting
+#define ROW_BYTES           (DSP_STRIDE * 3)                                        // Up to 3 display lines each
+
+static QueueHandle_t freeRows = NULL;                                               // Buffers free.
+static async_memcpy_handle_t rowCopier = NULL;                                      // The DMA copying them.
+static volatile int rowsWaiting = 0;                                                // Given out, and not yet copied.
+static volatile bool cacheStale = false;                                            // The DMA has written since the
+                                                                                    // cache was last invalidated.
+static bool IRAM_ATTR _RowCopied(async_memcpy_handle_t mcp,async_memcpy_event_t *event,void *row) {
+    BaseType_t woken = pdFALSE;
+    xQueueSendFromISR(freeRows,&row,&woken);
+    __atomic_sub_fetch(&rowsWaiting,1,__ATOMIC_SEQ_CST);
+    return woken == pdTRUE;
+}
+
+static void _StartRowCopier(void) {
+    async_memcpy_config_t config = ASYNC_MEMCPY_DEFAULT_CONFIG();
+    config.backlog = ROW_BUFFERS;
+    config.dma_burst_size = 64;
+    if (esp_async_memcpy_install_gdma_axi(&config,&rowCopier) != ESP_OK) ERROR("Display DMA");
+    freeRows = xQueueCreate(ROW_BUFFERS,sizeof(uint8_t *));
+    for (int i = 0;i < ROW_BUFFERS;i++) {
+        uint8_t *row = heap_caps_aligned_alloc(64,ROW_BYTES,MALLOC_CAP_INTERNAL | MALLOC_CAP_DMA | MALLOC_CAP_8BIT);
+        if (row == NULL) ERROR("Display rows");
+        xQueueSend(freeRows,&row,0);
+    }
+}
+
+/**
+ * @return     A row to build (DSP_STRIDE bytes, internal RAM), for DSPRowOutput() : waits
+ *             for one to be free.
+ */
+uint8_t *DSPRowBuffer(void) {
+    uint8_t *row;
+    uint64_t t0 = COMClockMicroseconds();
+    xQueueReceive(freeRows,&row,portMAX_DELAY);
+    static uint64_t tw;static int n;tw += COMClockMicroseconds() - t0;
+    if (++n == 20000) { LOG("TIMING wait %u us per 20000 rows",(unsigned)tw);n = 0;tw = 0; }
+    __atomic_add_fetch(&rowsWaiting,1,__ATOMIC_SEQ_CST);
+    return row;
+}
+
+/**
+ * @brief      Copy a row built (from DSPRowBuffer()) to the frame buffer, by DMA, which
+ *             doesn't use the CPU or the cache. Whole lines are copied (they are then
+ *             one block), so the row outside x..x+width is made black. The row is given
+ *             back when the copy is done.
+ *
+ * @param      row    The row
+ * @param[in]  x      The first byte (of DSP_STRIDE) of the picture
+ * @param[in]  width  How many bytes
+ * @param[in]  y      The first line it goes to
+ * @param[in]  rows   How many lines (each the same, up to 3)
+ */
+void DSPRowOutput(uint8_t *row,int x,int width,int y,int rows) {
+    if (x > 0) memset(row,0,x);
+    if (x + width < DSP_STRIDE) memset(row + x + width,0,DSP_STRIDE - x - width);
+    uint64_t t0 = COMClockMicroseconds();
+    for (int r = 1;r < rows;r++) memcpy(row + r * DSP_STRIDE,row,DSP_STRIDE);
+    cacheStale = true;
+    uint64_t tq = COMClockMicroseconds();
+    esp_cache_msync(row,rows * DSP_STRIDE,ESP_CACHE_MSYNC_FLAG_DIR_C2M | ESP_CACHE_MSYNC_FLAG_UNALIGNED);
+    static uint64_t tsync;tsync += COMClockMicroseconds() - tq;
+    uint64_t t1 = COMClockMicroseconds();
+    static uint64_t tm,td;static int n;
+    while (esp_async_memcpy(rowCopier,frameBuffer + y * DSP_STRIDE,row,rows * DSP_STRIDE,_RowCopied,row) != ESP_OK) {
+        vTaskDelay(1);                                                              // (Busy : shouldn't be.)
+    }
+    tm += t1 - t0;td += COMClockMicroseconds() - t1;
+    if (++n == 20000) { LOG("TIMING 20000 rows : copy down %u, msync %u, DMA start %u us",(unsigned)tm,(unsigned)tsync,(unsigned)td);n = 0;tm = td = tsync = 0; }
+}
 
 /**
  * @brief      Create an LT8912B register interface on the board's I2C bus.
@@ -93,6 +174,7 @@ void DSPInitialise(void) {
     frameBuffer = (uint8_t *)fb;
     memset(frameBuffer,0,DSP_STRIDE * DSP_HEIGHT);
     DSPFlush(0,DSP_HEIGHT);
+    _StartRowCopier();
 }
 
 /**
@@ -100,6 +182,11 @@ void DSPInitialise(void) {
  *             (blue, green, red).
  */
 uint8_t *DSPGetFrameBuffer(void) {
+    while (__atomic_load_n(&rowsWaiting,__ATOMIC_SEQ_CST) != 0) vTaskDelay(1);        // Rows first : they would draw over.
+    if (cacheStale) {                                                               // The DMA wrote : what the cache has
+        cacheStale = false;                                                         // of it is old.
+        esp_cache_msync(frameBuffer,DSP_STRIDE * DSP_HEIGHT,ESP_CACHE_MSYNC_FLAG_DIR_M2C);
+    }
     return frameBuffer;
 }
 

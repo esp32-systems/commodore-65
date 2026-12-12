@@ -19,6 +19,7 @@
 // *******************************************************************************************
 // *******************************************************************************************
 
+#include <stdlib.h>
 #include <string.h>
 #include "vic3_module.h"
 #include "display_module.h"
@@ -68,7 +69,10 @@ static uint8_t spriteSprite,spriteBackground;                                   
 static uint32_t wideLine[SCREEN_WIDTH * 2];                                         // The line being drawn, H1280
 static uint32_t lineHash[SCREEN_HEIGHT * 2];                                        // What is on the display (V400's odd
 static bool lineValid[SCREEN_HEIGHT * 2];                                           // lines after the others)
-static bool rowsWide[SCREEN_HEIGHT];                                                // Drawn H1280, across the whole display
+static uint8_t rowsWide[SCREEN_HEIGHT];                                             // Drawn H1280 (WIDE_NOW), and which of
+#define WIDE_NOW    (1)                                                             // its slots (even, odd) still need the
+#define WIDE_EVEN   (2)                                                             // sides cleared, after.
+#define WIDE_ODD    (4)
 
 static void (*renderer)(void);
 
@@ -411,7 +415,16 @@ static void _RenderSprites(int y,bool wide) {
  * @param[in]  row     The first display row (of OUT_HEIGHT)
  * @param[in]  rows    How many rows high
  */
+uint64_t vicTimeOutput;                                                             // Microseconds in _OutputLine (the log)
+
+static void _OutputLineTimed(uint32_t *source,bool wide,int slot,int row,int rows);
 static void _OutputLine(uint32_t *source,bool wide,int slot,int row,int rows) {
+    uint64_t t0 = COMClockMicroseconds();
+    _OutputLineTimed(source,wide,slot,row,rows);
+    vicTimeOutput += COMClockMicroseconds() - t0;
+}
+
+static void _OutputLineTimed(uint32_t *source,bool wide,int slot,int row,int rows) {
     int count = wide ? SCREEN_WIDTH * 2 : SCREEN_WIDTH;
     if (IS_MONO) {                                                                  // No colour : grey.
         for (int i = 0;i < count;i++) {
@@ -420,12 +433,17 @@ static void _OutputLine(uint32_t *source,bool wide,int slot,int row,int rows) {
             source[i] = g * 0x010101;
         }
     }
+    static uint64_t tHash,tBuild,tOut;static int nOut;uint64_t tA = COMClockMicroseconds();
     uint32_t hash = 2166136261u ^ (wide ? 1 : 0) ^ (rows << 1);                     // FNV-1a, and how it is drawn
     for (int i = 0;i < count;i++) hash = (hash ^ source[i]) * 16777619u;
+    tHash += COMClockMicroseconds() - tA;
     if (lineValid[slot] && lineHash[slot] == hash) return;
+    uint64_t tB = COMClockMicroseconds();
     lineValid[slot] = true;lineHash[slot] = hash;
-    uint8_t *start = DSPGetFrameBuffer() + (OUT_Y + row) * DSP_STRIDE;
+    uint8_t *out = DSPRowBuffer();                                                  // Built here (internal RAM), then copied
+    uint8_t *start = out;                                                           // to its rows (on the board, by core 1).
     int y = row / 3;
+    bool wholeWidth = wide;
     if (wide) {
         uint8_t *p = start;
         uint32_t *s = source + (SCREEN_WIDTH * 2 - DSP_WIDTH) / 2;                  // (The middle 1280.)
@@ -434,16 +452,18 @@ static void _OutputLine(uint32_t *source,bool wide,int slot,int row,int rows) {
             p[0] = a;p[1] = a >> 8;p[2] = a >> 16;
             p += 3;
         }
-        rowsWide[y] = true;
+        rowsWide[y] = WIDE_NOW;
     } else {
-        if (rowsWide[y]) {                                                          // Was wide : clear the sides.
-            for (int r = y * 3;r < y * 3 + 3;r++) {
-                uint8_t *line = DSPGetFrameBuffer() + (OUT_Y + r) * DSP_STRIDE;
-                memset(line,0,OUT_X * DSP_BYTES_PER_PIXEL);
-                memset(line + (OUT_X + OUT_WIDTH) * DSP_BYTES_PER_PIXEL,0,(DSP_WIDTH - OUT_X - OUT_WIDTH) * DSP_BYTES_PER_PIXEL);
-            }
-            rowsWide[y] = false;
+        if (rowsWide[y] & WIDE_NOW) {                                               // Was wide : both slots' rows need
+            rowsWide[y] = WIDE_EVEN | WIDE_ODD;                                     // the sides cleared, and redrawing.
             lineValid[y] = lineValid[SCREEN_HEIGHT + y] = false;
+        }
+        int sides = slot < SCREEN_HEIGHT ? WIDE_EVEN : WIDE_ODD;
+        if (rowsWide[y] & sides) {                                                  // This one : black sides, and the
+            rowsWide[y] &= ~sides;                                                  // whole width output.
+            memset(out,0,OUT_X * DSP_BYTES_PER_PIXEL);
+            memset(out + (OUT_X + OUT_WIDTH) * DSP_BYTES_PER_PIXEL,0,(DSP_WIDTH - OUT_X - OUT_WIDTH) * DSP_BYTES_PER_PIXEL);
+            wholeWidth = true;
         }
         uint8_t *p = start + OUT_X * DSP_BYTES_PER_PIXEL;
         for (int i = 0;i < SCREEN_WIDTH;i += 2) {                                   // 2 pixels to 3
@@ -454,10 +474,12 @@ static void _OutputLine(uint32_t *source,bool wide,int slot,int row,int rows) {
             p += 9;
         }
     }
-    int width = wide ? DSP_STRIDE : OUT_WIDTH * DSP_BYTES_PER_PIXEL;
-    uint8_t *first = wide ? start : start + OUT_X * DSP_BYTES_PER_PIXEL;
-    for (int r = 1;r < rows;r++) memcpy(first + r * DSP_STRIDE,first,width);        // Down
-    DSPFlush(OUT_Y + row,rows);
+    int width = wholeWidth ? DSP_STRIDE : OUT_WIDTH * DSP_BYTES_PER_PIXEL;
+    int from = wholeWidth ? 0 : OUT_X * DSP_BYTES_PER_PIXEL;
+    uint64_t tC = COMClockMicroseconds();tBuild += tC - tB;
+    DSPRowOutput(out,from,width,OUT_Y + row,rows);
+    tOut += COMClockMicroseconds() - tC;
+    if (++nOut == 20000) { LOG("TIMING 20000 rows : hash %u build %u output %u us",(unsigned)tHash,(unsigned)tBuild,(unsigned)tOut);nOut = 0;tHash = tBuild = tOut = 0; }
 }
 
 //

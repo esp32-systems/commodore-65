@@ -403,7 +403,10 @@ void C65Reset(void) {
  *
  * @return     true at the end of a frame.
  */
+uint64_t c65TimeCPU,c65TimeVIC,c65TimeOther;                                        // Microseconds in each, for the log
+
 bool C65RunScanline(void) {
+    uint64_t t0 = COMClockMicroseconds();
     while (cyclesOver < cyclesPerLine) {
         if (DMAIsBusy()) {
             cyclesOver += DMARun(cyclesPerLine - cyclesOver);
@@ -412,11 +415,15 @@ bool C65RunScanline(void) {
         }
     }
     cyclesOver -= cyclesPerLine;
+    uint64_t t1 = COMClockMicroseconds();
     CIATick(&c65CIA1,VIC_SLOW_CYCLES);                                              // The CIAs run at 1MHz.
     CIATick(&c65CIA2,VIC_SLOW_CYCLES);
     C65UartUpdate();
+    uint64_t t2 = COMClockMicroseconds();
     bool endFrame = VICRenderScanline();
+    uint64_t t3 = COMClockMicroseconds();
     VICCheckRasterInterrupt();
+    c65TimeCPU += t1 - t0;c65TimeOther += t2 - t1;c65TimeVIC += t3 - t2;
     return endFrame;
 }
 
