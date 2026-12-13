@@ -66,8 +66,10 @@ uint8_t C65IORead(uint32_t address) {
         case 0x00:
             if (addr < 0x80) return VICRead(addr);
             if (addr < 0xA0) return C65FDCRead(addr & 15);
-            if (addr == 0xA0) return (c65Expansion != NULL) ? 0x7F : 0xFF;           // The RAM expansion controller :
-            return 0xFF;                                                            // bit 7 low if there is one.
+            if (addr == 0xA0) return (c65Expansion != NULL) ? 0x70 | c65ExpansionControl : 0xFF;  // The RAM expansion
+            return 0xFF;                                                            // controller : bit 7 low if there is one,
+                                                                                    // and its bits (the ROM writes back what
+                                                                                    // it reads : $7F would turn on the VIC's).
         case 0x04:case 0x05:
             return _ReadSID(addr);
         case 0x06:
