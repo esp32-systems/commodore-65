@@ -40,10 +40,16 @@ extern uint8_t c65PortD607;
 
 void C65ApplyMemoryConfig(void);
 void C65PatchROM(uint8_t *rom);                                                    // Fix the ROM's bugs, in memory
+bool C65PatchDrives(uint8_t *rom);                                                  // The kernal's disk routines to the drives
 void C65WritePhysical(uint32_t address,uint8_t data);
 uint8_t C65IORead(uint32_t address);
 void C65IOWrite(uint32_t address,uint8_t data);
 void C65FDCInitialise(void);
+void C65DriveTrap(int function,bool c64);                                           // A patched kernal serial routine
+void C65DriveReset(void);
+void C65DriveBusy(void);                                                            // Flat out for a while
+void C65DriveTrapRequest(int function);                                             // ($D6F0-$D6F7 written)
+extern const uint16_t c65DriveTraps[2][8];                                          // The patched routines : C65, C64
 void C65FDCReset(void);
 uint8_t C65FDCRead(int reg);
 void C65FDCWrite(int reg,uint8_t data);

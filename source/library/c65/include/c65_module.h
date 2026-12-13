@@ -34,13 +34,15 @@ uint8_t C65ReadPhysical(uint32_t address);                                      
 void C65WritePhysicalMemory(uint32_t address,uint8_t data);                         // (RAM only)
 uint8_t C65ReadCPU(uint16_t address);                                               // As the CPU sees it now (I/O too)
 void C65WriteCPU(uint16_t address,uint8_t data);
-const char *C65GetDisk(int drive);                                                  // The disk image in a drive, or NULL
+#define C65_UNITS       (4)                                                         // Drives 0-3 : units 8-11
+const char *C65GetDisk(int drive);                                                  // Where a unit is : an image, or a directory (ending /)
 bool C65GetTextScreen(uint8_t **chars,int *columns,int *rows);                      // The text screen, if it is one
 void C65TypeText(const char *text);                                                  // Type, as on the keyboard
 bool C65DiskMenuUpdate(void);
 void C65SetFast(bool fast);                                                         // Flat out (also $D6FF bit 0)
 bool C65IsFast(void);
+bool C65IsRunningFast(void);                                                        // Flat out, or the drives busy
 bool C65IsReady(void);                                                              // The screen says READY.
 void C65ResetAndType(const char *text);                                             // Reset, then type when READY.                                                       // Print Screen : the disk menu (true : open)
 bool C65IsTyping(void);                                                             // Still typing
-bool C65InsertDisk(int drive,const char *image);                                    // A D81 file in drive 0 or 1 (NULL : out)
+bool C65InsertDisk(int drive,const char *path);                                     // A D64/D71/D81 image, or a directory (NULL : the top)

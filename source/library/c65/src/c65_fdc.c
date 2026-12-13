@@ -19,6 +19,10 @@
 //      A disk is a D81 image file (80 tracks, 2 sides, 10 512 byte sectors a side) : a
 //      sector is read or written by opening the file, so it is on the card at once.
 //
+//      No disk is put in it now : the drives (c65_drive.c) take the kernal's disk
+//      routines, so the C65's DOS never uses it. It is here as the ROM looks for it as it
+//      starts, and for anything that reads its registers.
+//
 //      Registers ($D080-$D08F) :
 //      0   control : drive (0-2), side (3), swap (4), motor (5), LED (6), IRQ (7)
 //      1   command : $40 read, $80 write, $10/$18 step out/in, $20 spin up, $00/$01 cancel
@@ -57,45 +61,6 @@ static int swap;                                                                
 //                                      Disk images
 //
 // *******************************************************************************************
-
-/**
- * @brief      Put a disk in a drive, or take it out.
- *
- * @param[in]  which  The drive, 0 or 1
- * @param[in]  image  A D81 file, or NULL to take the disk out
- *
- * @return     true if it is in (or out), false if it can't be used.
- */
-bool C65InsertDisk(int which,const char *image) {
-    if (which < 0 || which > 1) return false;
-    FDCDRIVE *d = &drives[which];
-    d->image[0] = '\0';
-    d->statusB |= 0x01;                                                             // Changed
-    d->statusA &= ~0x01;d->statusB &= ~0x08;                                        // No disk : no track 0, not in.
-    d->statusA |= 0x02;                                                             // (And protected.)
-    if (image == NULL) return true;
-    int32_t h = FSOpen((char *)image);
-    if (h < 0) { LOG("Can't open disk %s",image);return false; }
-    FSSeek(h,D81_SIZE - 1);                                                         // Check it is all there.
-    uint8_t last;
-    bool ok = FSRead(h,&last,1) == 1;
-    FSClose(h);
-    if (!ok) { LOG("%s is not a D81 image",image);return false; }
-    strncpy(d->image,image,FS_MAXFILENAMESIZE);d->image[FS_MAXFILENAMESIZE] = '\0';
-    d->writable = true;
-    d->statusA |= 0x01;d->statusB |= 0x08;                                          // Track 0, disk in,
-    d->statusA &= ~0x02;                                                            // writable.
-    LOG("Drive %d : %s",which,image);
-    return true;
-}
-
-/**
- * @return     The disk image in a drive (0 or 1), or NULL if there is none.
- */
-const char *C65GetDisk(int drive) {
-    if (drive < 0 || drive > 1 || drives[drive].image[0] == '\0') return NULL;
-    return drives[drive].image;
-}
 
 //
 //      Where a sector is in the image (as xemu : 10 sectors a side, side 1 after side 0).

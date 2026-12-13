@@ -99,6 +99,7 @@ void C65IOWrite(uint32_t address,uint8_t data) {
         return;
     }
     if (page >= 0x08) { c65Memory[COLOUR_RAM_IO + addr] = data;return; }
+    if ((addr & 0xFF8) == 0x6F0) { C65DriveTrapRequest(addr & 7);return; }         // The drives' patches (both modes)
     if (!VICIsNewMode()) {
         if (page < 4) VICWrite(addr & 0x3F,data); else _WriteSID(addr,data);
         return;

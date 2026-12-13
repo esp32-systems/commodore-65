@@ -280,3 +280,66 @@ void C65PatchROM(uint8_t *rom) {
     LOG("ROM patches : %u made",(unsigned)PATCH_COUNT);
     #endif
 }
+
+// *******************************************************************************************
+//
+//      The drives (c65_drive.c) : the kernal's eight serial bus routines, in the C65's
+//      kernal (at $C000 : ROM $2C000) and the C64's (ROM $2E000), become STA $D6Fn : RTS,
+//      n the routine (TALK LISTEN TKSA SECOND ACPTR CIOUT UNTLK UNLSN). Each would first
+//      call the C65's DOS, for its own drive, then go to the serial bus. These are not
+//      bug fixes, so C65_ROM_PATCHES doesn't turn them off ; without them (another ROM)
+//      there are no drives.
+//
+//      The C64 kernal's own serial routines, at the C64's addresses ($ED09 TALK ...),
+//      become JMPs to those : C64 programs' loaders often call them directly.
+//
+// *******************************************************************************************
+
+const uint16_t c65DriveTraps[2][8] = {
+    { 0xCD74,0xCD80,0xCD8C,0xCD9B,0xCDAA,0xCDB9,0xCDC8,0xCDD7 },                   // C65 : ROM $0CD74 ...
+    { 0xF7CC,0xF7D8,0xF7E4,0xF7F3,0xF802,0xF811,0xF820,0xF82F }                    // C64 : ROM $0F7CC ...
+};
+
+static const uint16_t c64Serial[8] = { 0xED09,0xED0C,0xEDC7,0xEDB9,0xEE13,0xEDDD,0xEDEF,0xEDFE };
+static const uint8_t c64SerialOriginal[8][3] = {
+    { 0x09,0x40,0x2C },{ 0x09,0x20,0x20 },{ 0x85,0x95,0x20 },{ 0x85,0x95,0x20 },
+    { 0x78,0xA9,0x00 },{ 0x24,0x94,0x30 },{ 0x78,0x20,0x8E },{ 0xA9,0x3F,0x20 }
+};
+
+static const uint8_t driveOriginal[2][8][4] = {
+    { { 0x20,0xB0,0xCC,0x22 },{ 0x20,0xB0,0xCC,0x22 },{ 0xFF,0xA2,0x09,0x20 },{ 0xFF,0xA2,0x09,0x20 },
+      { 0xFF,0xA2,0x09,0x20 },{ 0xFF,0xA2,0x09,0x20 },{ 0xFF,0xA2,0x09,0x20 },{ 0xFF,0xA2,0x09,0x20 } },
+    { { 0x20,0x2C,0xF7,0x22 },{ 0x20,0x2C,0xF7,0x22 },{ 0xFF,0xC0,0x09,0x20 },{ 0xFF,0xC0,0x09,0x20 },
+      { 0xFF,0xC0,0x09,0x20 },{ 0xFF,0xC0,0x09,0x20 },{ 0xFF,0xC0,0x09,0x20 },{ 0xFF,0xC0,0x09,0x20 } }
+};
+
+/**
+ * @brief      Send the kernal's serial bus routines to the drives, if it is the ROM the
+ *             patches are for.
+ *
+ * @param      rom   The 128K ROM, in memory, to change.
+ *
+ * @return     true if made.
+ */
+bool C65PatchDrives(uint8_t *rom) {
+    for (int k = 0;k < 2;k++) {                                                     // (The ROM offset is the address.)
+        for (int f = 0;f < 8;f++) {
+            if (memcmp(rom + c65DriveTraps[k][f],driveOriginal[k][f],4) != 0 ||
+                    memcmp(rom + c64Serial[f],c64SerialOriginal[f],3) != 0) {
+                LOG("Drives : not this ROM, no disks");
+                return false;
+            }
+        }
+    }
+    for (int k = 0;k < 2;k++) {
+        for (int f = 0;f < 8;f++) {
+            uint8_t *p = rom + c65DriveTraps[k][f];
+            p[0] = 0x8D;p[1] = 0xF0 + f;p[2] = 0xD6;p[3] = 0x60;                    // STA $D6Fn : RTS
+        }
+    }
+    for (int f = 0;f < 8;f++) {
+        uint8_t *p = rom + c64Serial[f];
+        p[0] = 0x4C;p[1] = c65DriveTraps[1][f] & 0xFF;p[2] = c65DriveTraps[1][f] >> 8; // JMP to it
+    }
+    return true;
+}

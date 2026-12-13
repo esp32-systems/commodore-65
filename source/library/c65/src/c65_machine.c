@@ -185,6 +185,23 @@ bool C65IsFast(void) {
     return c65FastMode;
 }
 
+//
+//      The drives run it flat out while they are in use, and for half a second (of the
+//      C65's time) after : a loader's gaps between files are covered.
+//
+static int driveBusyFrames = 0;
+
+void C65DriveBusy(void) {
+    driveBusyFrames = 25;
+}
+
+/**
+ * @brief      Running flat out now : set so (C65SetFast()), or the drives are busy.
+ */
+bool C65IsRunningFast(void) {
+    return c65FastMode || driveBusyFrames > 0;
+}
+
 /**
  * @brief      Read or write memory as the CPU sees it now, I/O included (for the control
  *             link : between frames, not while the CPU runs).
@@ -376,6 +393,7 @@ bool C65Initialise(const uint8_t *rom) {
     memset(c65Memory,0xFF,C65_RAM_SIZE);
     memcpy(c65Memory + C65_RAM_SIZE,rom,C65_ROM_SIZE);
     C65PatchROM(c65Memory + C65_RAM_SIZE);
+    C65PatchDrives(c65Memory + C65_RAM_SIZE);
 
     static const VICACCESS vic = { _VICInterrupt,C65ApplyMemoryConfig,_SpeedChanged };
     VICInitialise(&vic,c65Memory);
@@ -402,6 +420,7 @@ void C65Reset(void) {
     DMAReset();
     SIDReset(&c65SID[0]);SIDReset(&c65SID[1]);
     C65FDCReset();
+    C65DriveReset();
     C65UartReset();
     C65SetExpansionControl(0);
     c65PortD607 = 0xFF;
@@ -423,6 +442,26 @@ void C65Reset(void) {
  */
 uint64_t c65TimeCPU,c65TimeVIC,c65TimeOther;                                        // Microseconds in each, for the log
 
+//
+//      The drives : a patched kernal serial routine stores to $D6F0-$D6F7 (c65_drive.c).
+//      The CPU stops after the store ; if it came from a patch (the PC is on the RTS after
+//      it), the drive does the routine's work, with the CPU's registers.
+//
+static int trapFunction = -1;
+
+void C65DriveTrapRequest(int function) {
+    trapFunction = function;
+    CPUStopExecution();
+}
+
+static void _DriveTrap(void) {
+    int f = trapFunction;
+    trapFunction = -1;
+    uint16_t at = cpu4510.pc - 3;
+    if (at == c65DriveTraps[0][f]) C65DriveTrap(f,false);
+    else if (at == c65DriveTraps[1][f]) C65DriveTrap(f,true);
+}
+
 bool C65RunScanline(void) {
     uint64_t t0 = COMClockMicroseconds();
     bool endFrame = VICRenderScanline();
@@ -432,6 +471,7 @@ bool C65RunScanline(void) {
             cyclesOver += DMARun(cyclesPerLine - cyclesOver);
         } else {
             cyclesOver += CPUExecute(cyclesPerLine - cyclesOver);
+            if (trapFunction >= 0) _DriveTrap();
         }
     }
     cyclesOver -= cyclesPerLine;
@@ -452,7 +492,8 @@ void C65RunFrame(void) {
     VICSetFrameSkip(DBGIsShowing());                                                // Not over the debugger.
     #endif
     static uint32_t lastDrawn = 0;                                                  // Flat out : drawn a 50th of a second
-    bool draw = !c65FastMode || COMClock() - lastDrawn >= 20;                       // apart.
+    if (driveBusyFrames > 0) driveBusyFrames--;
+    bool draw = !C65IsRunningFast() || COMClock() - lastDrawn >= 20;                // apart.
     if (draw) lastDrawn = COMClock();
     VICSkipDrawing(!draw);
     while (!C65RunScanline()) {}
