@@ -50,7 +50,7 @@ This is the emulator as it is now. Each part's own notes (`documents/library`) h
 
 ## CIAs
 
-- The timers run in steps of a scanline (64 cycles), so an underflow is seen up to that much late.
+- The timers run in steps of a scanline (63 cycles), so an underflow is seen up to that much late.
 - The time of day clocks are set from the board's (or PC's) clock, rather than counted; the alarm isn't checked.
 
 ## Keyboard and joysticks

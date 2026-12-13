@@ -13,7 +13,7 @@ CIASTATE cia1;
 CIAInitialise(&cia1,outA,outB,inA,inB,setInterrupt);       // NULL for any not needed
 CIAWrite(&cia1,reg,data);                                   // reg 0-15
 data = CIARead(&cia1,reg);
-CIATick(&cia1,cycles);                                      // 1MHz cycles passed (a scanline's, 64)
+CIATick(&cia1,cycles);                                      // 1MHz cycles passed (a scanline's, 63)
 CIASetTimeOfDay(&cia1,ms);                                  // ms since midnight
 ```
 

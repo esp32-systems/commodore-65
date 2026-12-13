@@ -18,7 +18,7 @@
 
 #define VIC_LINES_PER_FRAME     (312)                                               // PAL
 #define VIC_FAST_CYCLES         (227)                                               // CPU cycles a line, 3.5MHz
-#define VIC_SLOW_CYCLES         (64)                                                // and 1MHz
+#define VIC_SLOW_CYCLES         (63)                                                // and 1MHz (a PAL C64's line)
 
 //
 //      What the VIC-III needs from the machine.
