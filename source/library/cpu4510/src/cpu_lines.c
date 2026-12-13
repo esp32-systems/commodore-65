@@ -49,5 +49,5 @@ void CPUSetSlow(bool slow) {
  *             write, which must be seen before the CPU carries on (e.g. starting a DMA).
  */
 void CPUStopExecution(void) {
-    cpu4510.stopRequest = true;
+    cpu4510.lines |= CPU_LINE_STOP;
 }

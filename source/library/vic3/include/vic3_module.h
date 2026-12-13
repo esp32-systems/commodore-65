@@ -39,6 +39,7 @@ void VICSelectRAM(uint8_t *seen);                                               
 bool VICIsNewMode(void);                                                            // The VIC-III's registers are unlocked.
 uint8_t VICRegister(int reg);                                                       // A register as written.
 bool VICRenderScanline(void);                                                       // The next line : true at a frame's start
+void VICSetTiming(bool timed,int frames);                                           // Time this frame's output (standing for frames)
 extern uint64_t vicTimeOutput;                                                      // Microseconds copying lines out (the log)
 void VICCheckRasterInterrupt(void);
 void VICSetFrameSkip(bool skip);

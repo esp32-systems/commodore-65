@@ -40,7 +40,6 @@ typedef struct _CPU4510State {
     int32_t breakAddress[2];                                                        // (the breakpoint, the step over address, -1 none)
     bool breakHit;                                                                  // and sets this, the PC on the CLV.
     volatile uint8_t lines;                                                         // Interrupt lines, CPU_LINE_xxx
-    volatile bool stopRequest;                                                      // CPUStopExecution() was called.
     uint64_t totalCycles;                                                           // Cycles run since the reset.
 } CPU4510STATE;
 
@@ -48,6 +47,8 @@ extern CPU4510STATE cpu4510;
 
 #define CPU_LINE_IRQ        (0x01)                                                  // IRQ line asserted
 #define CPU_LINE_NMI        (0x02)                                                  // NMI edge seen, not yet taken
+#define CPU_LINE_STOP       (0x04)                                                  // CPUStopExecution() was called : with
+                                                                                    // the lines, so one test each instruction.
 
 #define CPU_P_N             (0x80)                                                  // Status register bits.
 #define CPU_P_V             (0x40)

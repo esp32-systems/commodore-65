@@ -441,6 +441,9 @@ void C65Reset(void) {
  * @return     true at the end of a frame.
  */
 uint64_t c65TimeCPU,c65TimeVIC,c65TimeOther;                                        // Microseconds in each, for the log
+static bool timing;                                                                 // Timed : one frame in TIMED_FRAMES,
+#define TIMED_FRAMES    (8)                                                         // counted that many times (reading
+                                                                                    // the clock costs, on the board).
 
 //
 //      The drives : a patched kernal serial routine stores to $D6F0-$D6F7 (c65_drive.c).
@@ -463,9 +466,9 @@ static void _DriveTrap(void) {
 }
 
 bool C65RunScanline(void) {
-    uint64_t t0 = COMClockMicroseconds();
+    uint64_t t0 = timing ? COMClockMicroseconds() : 0;
     bool endFrame = VICRenderScanline();
-    uint64_t t1 = COMClockMicroseconds();
+    uint64_t t1 = timing ? COMClockMicroseconds() : 0;
     CIATick(&c65CIA1,VIC_SLOW_CYCLES);                                              // The CIAs run at 1MHz : the line's
     CIATick(&c65CIA2,VIC_SLOW_CYCLES);                                              // ticks before the CPU's, so a timer's
     while (cyclesOver < cyclesPerLine) {                                            // interrupt is seen in the line it is in.
@@ -477,10 +480,11 @@ bool C65RunScanline(void) {
         }
     }
     cyclesOver -= cyclesPerLine;
+    if (!timing) { C65UartUpdate();return endFrame; }
     uint64_t t2 = COMClockMicroseconds();
     C65UartUpdate();
     uint64_t t3 = COMClockMicroseconds();
-    c65TimeVIC += t1 - t0;c65TimeCPU += t2 - t1;c65TimeOther += t3 - t2;
+    c65TimeVIC += (t1 - t0) * TIMED_FRAMES;c65TimeCPU += (t2 - t1) * TIMED_FRAMES;c65TimeOther += (t3 - t2) * TIMED_FRAMES;
     return endFrame;
 }
 
@@ -496,6 +500,9 @@ void C65RunFrame(void) {
     bool draw = !C65IsRunningFast() || COMClock() - lastDrawn >= 20;                // apart.
     if (draw) lastDrawn = COMClock();
     VICSkipDrawing(!draw);
+    static int timedFrame = 0;
+    timing = (++timedFrame % TIMED_FRAMES) == 0;
+    VICSetTiming(timing,TIMED_FRAMES);
     while (!C65RunScanline()) {}
     C65KeyboardUpdate();
     _SetNMI(2,C65KeyboardRestore());

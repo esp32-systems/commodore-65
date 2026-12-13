@@ -27,6 +27,12 @@ The screen, 640 by 200 with a border (704 by 232), is scaled by 1.5 across and 3
 
 Each line is drawn into a line buffer, and copied to the display only if it is not what is there already (a hash of each line is kept), which saves most of the copying on the board.
 
+Before that, a line is not drawn at all if it is drawn from the same as last frame : a key (a hash) of all it is drawn from is kept for each line : the mode and its registers, the memory it uses, the palette (and a count of writes to it), the row, and for each column the screen, colour and character (or bitmap) bytes it shows. That reads 40 or 80 columns of bytes, not 640 pixels drawn and hashed, so a still screen costs almost nothing : on the board the VIC-III's share of a C65 BASIC screen went from 41% to 10%. Lines with a sprite showing are always drawn (sprites are drawn, and collide, every time), as are the bitplanes and H1280.
+
+The pixels are drawn without branches (the board's RISC-V has no conditional move) : each is the background, with the difference to the foreground masked in, and the foreground flags of a byte are copied from a table.
+
+The log's breakdown of the time (CPU, VIC-III, output) is measured one frame in 8, and scaled : reading the clock four times a line cost about 5% of the board.
+
 ## Differences
 
 As xemu's :

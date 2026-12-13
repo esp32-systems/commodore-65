@@ -107,7 +107,6 @@ void CPUReset(void) {
     cpu4510.map[0] = cpu4510.map[1] = cpu4510.map[2] = cpu4510.map[3] = 0;
     cpu4510.lastCycles = 0;
     cpu4510.lines = 0;
-    cpu4510.stopRequest = false;
     cpu4510.breakHit = false;
     cpu4510.totalCycles = 0;
     #ifdef CPU_TRACK_CYCLES
@@ -316,8 +315,14 @@ _CPU_JUMPTABLE KEEPINRAM(int CPUExecute(int cycles)) {
     _cpuCycleEnd = cpu4510.totalCycles + cycles;
     #endif
 
+    cpu4510.lines &= ~CPU_LINE_STOP;                                                // (A stop asked for before : as it was.)
     do {
-        if (__builtin_expect(cpu4510.lines != 0,0) && lastCycles != 1 && !inhibit) {
+        if (__builtin_expect(cpu4510.lines != 0,0)) {
+            if (cpu4510.lines & CPU_LINE_STOP) {                                    // Stop asked for, by the last instruction.
+                cpu4510.lines &= ~CPU_LINE_STOP;
+                break;
+            }
+            if (lastCycles == 1 || inhibit) goto execute;                           // No interrupt after these.
             if (cpu4510.lines & CPU_LINE_NMI) {                                     // NMI, whatever I is.
                 cpu4510.lines &= ~CPU_LINE_NMI;
                 INTERRUPT(0xFFFA);
@@ -331,6 +336,7 @@ _CPU_JUMPTABLE KEEPINRAM(int CPUExecute(int cycles)) {
             }
         }
 
+execute:
         op = FETCH(pc);pc++;
         opCycles = cycleTable[op];
 
@@ -588,9 +594,7 @@ _CPU_JUMPTABLE KEEPINRAM(int CPUExecute(int cycles)) {
         }
         cycles -= opCycles;lastCycles = opCycles;
         _CPU_TRACK(cycles);
-    } while (cycles > 0 && !cpu4510.stopRequest);
-
-    cpu4510.stopRequest = false;
+    } while (cycles > 0);
     #ifdef CPU_DEBUGGER
 stopped:
     #endif

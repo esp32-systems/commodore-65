@@ -64,6 +64,7 @@ static uint32_t rgbPalette[4096];                                               
 static uint32_t vicPalette[256];                                                    // The palette registers
 static uint32_t romPalette[256];                                                    // The C64 colours (and above 15, the registers)
 static uint32_t *palette;                                                           // Which is in use
+static uint32_t paletteChanges;                                                     // Counts writes to it (the line keys)
 static uint8_t paletteNibbles[0x300];
 
 static uint8_t *videoMatrix40,*videoMatrix80,*charGen,*bank16K,*bank32K,*bitmap320,*bitmap640;
@@ -79,6 +80,8 @@ static uint8_t spriteSprite,spriteBackground;                                   
 static uint32_t wideLine[SCREEN_WIDTH * 2];                                         // The line being drawn, H1280
 static uint32_t lineHash[SCREEN_HEIGHT * 2];                                        // What is on the display (V400's odd
 static bool lineValid[SCREEN_HEIGHT * 2];                                           // lines after the others)
+static uint32_t lineKey[SCREEN_HEIGHT * 2];                                         // What each was drawn from (_LineKey),
+static bool lineKeyed[SCREEN_HEIGHT * 2];                                           // if it was.
 static uint8_t rowsWide[SCREEN_HEIGHT];                                             // Drawn H1280 (WIDE_NOW), and which of
 #define WIDE_NOW    (1)                                                             // its slots (even, odd) still need the
 #define WIDE_EVEN   (2)                                                             // sides cleared, after.
@@ -162,12 +165,19 @@ static inline void _Attributes(uint8_t *colour,uint8_t *pixels) {
 }
 
 //
-//      8 pixels of a byte, each W wide.
+//      8 pixels of a byte, each W wide. Without branches (the board's CPU has no conditional
+//      move) : each pixel is the background, or with the difference masked in ; the foreground
+//      flags are copied from a table of each byte's.
 //
-#define PLOT8(W,data,fg,bg) \
-    for (int _m = 0x80;_m != 0;_m >>= 1) { \
-        bool _f = ((data) & _m) != 0;uint32_t _c = _f ? (fg) : (bg); \
-        for (int _w = 0;_w < (W);_w++) { *pixel++ = _c;*fgPixel++ = _f; } \
+static uint8_t fgExpand1[256][8],fgExpand2[256][16];                                // A byte's foreground flags, W = 1 and 2
+
+#define PLOT8(W,data,fg,bg) { \
+        uint32_t _d = (data),_b = (bg),_x = (fg) ^ _b; \
+        for (int _k = 7;_k >= 0;_k--) { \
+            uint32_t _c = _b ^ (_x & -((_d >> _k) & 1)); \
+            for (int _w = 0;_w < (W);_w++) *pixel++ = _c; \
+        } \
+        memcpy(fgPixel,(W) == 1 ? fgExpand1[_d] : fgExpand2[_d],8 * (W));fgPixel += 8 * (W); \
     }
 
 //
@@ -457,12 +467,18 @@ static void _RenderSprites(int y,bool wide) {
  * @param[in]  rows    How many rows high
  */
 uint64_t vicTimeOutput;                                                             // Microseconds in _OutputLine (the log)
+static int timingScale;                                                             // Timed this frame : how many frames it
+                                                                                    // stands for (0 : not timed).
+void VICSetTiming(bool timed,int frames) {
+    timingScale = timed ? frames : 0;
+}
 
 static void _OutputLineTimed(uint32_t *source,bool wide,int slot,int row,int rows);
 static void _OutputLine(uint32_t *source,bool wide,int slot,int row,int rows) {
+    if (timingScale == 0) { _OutputLineTimed(source,wide,slot,row,rows);return; }
     uint64_t t0 = COMClockMicroseconds();
     _OutputLineTimed(source,wide,slot,row,rows);
-    vicTimeOutput += COMClockMicroseconds() - t0;
+    vicTimeOutput += (COMClockMicroseconds() - t0) * timingScale;
 }
 
 static void _OutputLineTimed(uint32_t *source,bool wide,int slot,int row,int rows) {
@@ -474,8 +490,12 @@ static void _OutputLineTimed(uint32_t *source,bool wide,int slot,int row,int row
             source[i] = g * 0x010101;
         }
     }
-    uint32_t hash = 2166136261u ^ (wide ? 1 : 0) ^ (rows << 1);                     // FNV-1a, and how it is drawn
-    for (int i = 0;i < count;i++) hash = (hash ^ source[i]) * 16777619u;
+    uint32_t h1 = 2166136261u ^ (wide ? 1 : 0) ^ (rows << 1),h2 = 0x811C9DC5u ^ 0x5A5A; // FNV-1a, and how it is drawn :
+    for (int i = 0;i < count;i += 2) {                                              // two halves (even and odd pixels),
+        h1 = (h1 ^ source[i]) * 16777619u;                                          // so the multiplies overlap.
+        h2 = (h2 ^ source[i+1]) * 16777619u;
+    }
+    uint32_t hash = h1 ^ (h2 * 0x9E3779B1u);
     if (lineValid[slot] && lineHash[slot] == hash) return;
     lineValid[slot] = true;lineHash[slot] = hash;
     uint8_t *out = DSPRowBuffer();                                                  // Built here (internal RAM), then copied
@@ -518,9 +538,79 @@ static void _OutputLineTimed(uint32_t *source,bool wide,int slot,int row,int row
 }
 
 //
-//      Draw a line of the display : the renderer, then the sprites.
+//      A line's key : a hash of all it is drawn from, so a line drawn from the same as last
+//      frame is not drawn, or checked, again (_OutputLine hashes the pixels drawn ; this
+//      reads only the bytes behind them). The mode, its registers and the memory it uses, the
+//      palette, and for each column the bytes it shows. false if it has none : the bitplanes,
+//      and H1280 (drawn every time, and checked after).
+//
+#define KEY_MIX(h,v)    (h) = ((h) ^ (uint32_t)(v)) * 16777619u
+
+static bool _LineKey(bool border,int rows,uint32_t *key) {
+    if (IS_H1280) return false;
+    uint32_t h1 = 2166136261u,h2 = 0x9747B28Cu;                                     // Two halves (FNV-1a), which overlap.
+    KEY_MIX(h1,(uintptr_t)palette);KEY_MIX(h2,paletteChanges);
+    KEY_MIX(h1,registers[0x20] | (registers[0x31] << 8) | (rows << 16) | (border << 24));
+    if (!border) {
+        if (renderer == _RenderBitplane320 || renderer == _RenderBitplane640) return false;
+        KEY_MIX(h2,(uintptr_t)renderer);
+        KEY_MIX(h1,registers[0x11] | (registers[0x16] << 8) | (registers[0x18] << 16));
+        KEY_MIX(h2,registers[0x21] | (registers[0x22] << 8) | (registers[0x23] << 16) | (registers[0x24] << 24));
+        KEY_MIX(h1,videoCounter | (rowCounter << 16) | ((attributes ? 0x100 | attributes | blinkPhase : 0) << 19));
+        bool h640 = IS_H640;
+        int columns = h640 ? 80 : 40;
+        uint8_t *vp = (h640 ? videoMatrix80 : videoMatrix40) + videoCounter;
+        uint8_t *cp = COLOUR_RAM + videoCounter;
+        KEY_MIX(h2,(uintptr_t)vp);
+        if (renderer == _RenderBitmap320 || renderer == _RenderBitmap640 ||
+                        renderer == _RenderMCMBitmap320 || renderer == _RenderMCMBitmap640) {
+            uint8_t *bp = (h640 ? bitmap640 : bitmap320) + (videoCounter << 3) + rowCounter;
+            KEY_MIX(h1,(uintptr_t)bp);
+            for (int i = 0;i < columns;i += 2) {
+                KEY_MIX(h1,vp[i] | (bp[i * 8] << 8) | (cp[i] << 16));
+                KEY_MIX(h2,vp[i+1] | (bp[i * 8 + 8] << 8) | (cp[i+1] << 16));
+            }
+        } else if (renderer != _RenderBorder && renderer != _RenderInvalid) {      // The text modes
+            uint8_t *cg = charGen + rowCounter;
+            int mask = (renderer == _RenderECMText40 || renderer == _RenderECMText80) ? 63 : 255;
+            KEY_MIX(h1,(uintptr_t)cg);
+            for (int i = 0;i < columns;i += 2) {
+                KEY_MIX(h1,vp[i] | (cp[i] << 8) | (cg[(vp[i] & mask) << 3] << 16));
+                KEY_MIX(h2,vp[i+1] | (cp[i+1] << 8) | (cg[(vp[i+1] & mask) << 3] << 16));
+            }
+        }
+    }
+    *key = h1 ^ (h2 * 0x9E3779B1u);
+    return true;
+}
+
+//
+//      true if a line is drawn from the same as it was, and is still on the display : it need
+//      not be drawn. Else, remembers what it is drawn from.
+//
+static bool _SameLine(bool border,int slot,int rows) {
+    uint32_t key;
+    if (!_LineKey(border,rows,&key)) { lineKeyed[slot] = false;return false; }
+    if (lineValid[slot] && lineKeyed[slot] && lineKey[slot] == key) return true;
+    lineKeyed[slot] = true;lineKey[slot] = key;
+    return false;
+}
+
+static bool _SpritesShowing(void) {
+    for (int n = 0;n < 8;n++) if (spriteOn[n]) return true;
+    return false;
+}
+
+//
+//      Draw a line of the display : the renderer, then the sprites. Not if it is drawn from
+//      the same as it was (and has no sprites : they are drawn, and collide, every time).
 //
 static void _DrawLine(int y,int slot,int row,int rows) {
+    if (_SpritesShowing()) {
+        lineKeyed[slot] = false;
+    } else if (_SameLine(false,slot,rows)) {
+        return;
+    }
     pixel = line;fgPixel = foreground;
     bool wide = IS_H1280;
     if (wide) _RenderBitplane1280(); else renderer();
@@ -560,10 +650,13 @@ bool VICRenderScanline(void) {
             if (!display && IS_H1280) {                                             // (As wide as the lines.)
                 for (int i = 0;i < SCREEN_WIDTH * 2;i++) wideLine[i] = REG_COLOUR(0x20);
                 _OutputLine(wideLine,true,y,y * 3,3);
+                lineKeyed[y] = false;
             } else if (!display) {
-                pixel = line;fgPixel = foreground;
-                _RenderBorder();
-                _OutputLine(line,false,y,y * 3,3);
+                if (!_SameLine(true,y,3)) {
+                    pixel = line;fgPixel = foreground;
+                    _RenderBorder();
+                    _OutputLine(line,false,y,y * 3,3);
+                }
             } else if (IS_V400) {                                                   // 400 lines : the even one, 2 rows
                 planes320 = bitplane320;planes640 = bitplane640;                    // high, then the odd one, 1 row.
                 _DrawLine(scanline - 50,y,y * 3,2);
@@ -814,6 +907,7 @@ void VICWritePalette(int index,uint8_t data) {
     paletteNibbles[index] = data & 15;
     int n = index & 0xFF;
     vicPalette[n] = RGB(paletteNibbles[n],paletteNibbles[n | 0x100],paletteNibbles[n | 0x200]);
+    paletteChanges++;
     if (n & 0xF0) romPalette[n] = vicPalette[n];                                    // The ROM palette has only 16.
 }
 
@@ -842,6 +936,12 @@ void VICInitialise(const VICACCESS *acc,uint8_t *mem) {
     memory = mem;
     for (int i = 0;i < 4096;i++) {
         rgbPalette[i] = (((i >> 8) & 15) * 17 << 16) | (((i >> 4) & 15) * 17 << 8) | ((i & 15) * 17);
+    }
+    for (int b = 0;b < 256;b++) {                                                   // A byte's foreground flags.
+        for (int k = 0;k < 8;k++) {
+            uint8_t f = (b >> (7 - k)) & 1;
+            fgExpand1[b][k] = f;fgExpand2[b][k * 2] = fgExpand2[b][k * 2 + 1] = f;
+        }
     }
     VICReset();
 }

@@ -166,7 +166,7 @@ int main(int argc,char *argv[]) {
         cpu4510.slow = (rand() & 3) == 0;
         cpu4510.lastCycles = rand() % 3;
         cpu4510.mapInhibit = (rand() & 7) == 0;
-        cpu4510.lines = 0;cpu4510.stopRequest = false;
+        cpu4510.lines = 0;
 
         cpu65.a = cpu4510.a;cpu65.x = cpu4510.x;cpu65.y = cpu4510.y;cpu65.z = cpu4510.z;
         cpu65.bphi = cpu4510.b << 8;cpu65.s = cpu4510.s;cpu65.sphi = cpu4510.sph << 8;
