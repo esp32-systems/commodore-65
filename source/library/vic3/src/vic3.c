@@ -32,6 +32,9 @@
 
 #define LEFT_BORDER     (32)                                                        // Screen, in 640 pixel units
 #define RIGHT_BORDER    (32)
+#define FIRST_LINE      (51)                                                        // The display's first line (25 rows)
+#define FIRST_BADLINE   (0x30)                                                      // Rows can start from here to here
+#define LAST_BADLINE    (0xF7)                                                      // (as the C64's bad lines).
 #define TOP_BORDER      (16)
 #define BOTTOM_BORDER   (16)
 #define SCREEN_WIDTH    (640 + LEFT_BORDER + RIGHT_BORDER)
@@ -546,9 +549,11 @@ bool VICRenderScanline(void) {
     firstLine = false;
     VICCheckRasterInterrupt();                                                      // Its interrupt, before its cycles.
     _StartSprites();
+    bool counting = scanline >= FIRST_BADLINE && scanline <= LAST_BADLINE;          // Rows start where the line's low
+    if (counting && (scanline & 7) == (registers[0x11] & 7)) rowCounter = 0;        // 3 bits are YSCROLL, as the C64's.
     if (scanline >= 50 - TOP_BORDER && scanline < 250 + BOTTOM_BORDER) {
         int y = scanline - (50 - TOP_BORDER);
-        bool display = scanline >= 50 && scanline < 250;
+        bool display = scanline >= FIRST_LINE && scanline < FIRST_LINE + 200;
         if (!frameSkip && !speedSkip) {
             if (!display && IS_H1280) {                                             // (As wide as the lines.)
                 for (int i = 0;i < SCREEN_WIDTH * 2;i++) wideLine[i] = REG_COLOUR(0x20);
@@ -568,12 +573,12 @@ bool VICRenderScanline(void) {
                 lineValid[SCREEN_HEIGHT + y] = false;                               // (Its odd line is gone.)
             }
         }
-        if (display) {
-            if (rowCounter == 7) {
-                rowCounter = 0;videoCounter += videoCounterStep;
-            } else {
-                rowCounter++;
-            }
+    }
+    if (counting) {
+        if (rowCounter == 7) {
+            rowCounter = 0;videoCounter += videoCounterStep;
+        } else {
+            rowCounter++;
         }
     }
     _AdvanceSprites();

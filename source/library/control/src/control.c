@@ -41,6 +41,7 @@
 //      MEMWRITE <address> <data>   RAM can be written)
 //      RESET                       Reset the C65 (disks stay in)
 //      PAUSE, RESUME               Stop and start the C65
+//      SHOT <file>                 The display, as a PPM file (1280 x 720) on the storage
 //
 
 #include <string.h>
@@ -49,6 +50,7 @@
 #include "c65_module.h"
 #include "cpu_module.h"
 #include "storage_module.h"
+#include "display_module.h"
 
 #define VERSION         (1)
 #define MAX_DATA        (4096)                                                      // Bytes a command or reply carries
@@ -237,6 +239,31 @@ static void _Mount(bool in) {
     _Reply("OK");
 }
 
+//
+//      The display, as a PPM file : P6, then the pixels red, green, blue (the frame buffer is
+//      blue, green, red).
+//
+static void _Shot(void) {
+    char name[FS_MAXFILENAMESIZE+1];
+    static uint8_t row[DSP_STRIDE];
+    if (!_Name(1,name)) { _Error("arguments",0);return; }
+    uint8_t *fb = DSPGetFrameBuffer();
+    if (fb == NULL) { _Error("no display",0);return; }
+    int32_t e = FSCreate(name);
+    int32_t h = (e < 0) ? e : FSOpen(name);
+    if (h < 0) { _Error("create",h);return; }
+    char header[32];
+    snprintf(header,sizeof(header),"P6\n%d %d\n255\n",DSP_WIDTH,DSP_HEIGHT);
+    e = FSWrite(h,header,strlen(header));
+    for (int y = 0;y < DSP_HEIGHT && e >= 0;y++) {
+        const uint8_t *p = fb + y * DSP_STRIDE;
+        for (int x = 0;x < DSP_WIDTH * 3;x += 3) { row[x] = p[x+2];row[x+1] = p[x+1];row[x+2] = p[x]; }
+        e = FSWrite(h,row,DSP_STRIDE);
+    }
+    FSClose(h);
+    if (e < 0) _Error("write",e); else _Reply("OK");
+}
+
 static void _Disk(void) {
     uint32_t drive;
     if (!_Number(1,&drive) || drive >= C65_UNITS) { _Error("drive",0);return; }
@@ -346,6 +373,7 @@ static void _Execute(void) {
     else if (strcmp(word,"MOUNT") == 0) _Mount(true);
     else if (strcmp(word,"UNMOUNT") == 0) _Mount(false);
     else if (strcmp(word,"DISK") == 0) _Disk();
+    else if (strcmp(word,"SHOT") == 0) _Shot();
     else if (strcmp(word,"TYPE") == 0) _Type();
     else if (strcmp(word,"SCREEN") == 0) _Screen();
     else if (strcmp(word,"REGS") == 0) _Registers();

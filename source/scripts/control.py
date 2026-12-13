@@ -652,6 +652,7 @@ def Main():
                                 {up} {down} {left} {right} {f1}-{f8} {esc} {tab} {help}
                                 are keys, and \\n is RETURN. -w waits for READY.
   screen                        show the text screen
+  shot [local]                  the display, as a PPM file (default shot.ppm)
   regs [reg=value ...]          show the CPU's registers, or change them (A X Y Z B SP PC P)
   peek <address> [count]        show memory, as the CPU sees it (-p : physical addresses)
   poke <address> <byte> ...     change memory (-p : physical addresses)
@@ -745,6 +746,14 @@ def Run(c,words,args):
     elif command == "type":
         Need(words,1,999,"type <text>")
         c.Type(" ".join(words),args.wait,args.timeout)
+    elif command == "shot":
+        Need(words,0,1,"shot [local]")
+        local = words[0] if words else "shot.ppm"
+        c.link.Command("SHOT",Name("shot.ppm"))
+        data = storage.ReadAll("shot.ppm")
+        storage.Delete("shot.ppm")
+        open(local,"wb").write(data)
+        print("{0} : {1} bytes".format(local,len(data)))
     elif command == "screen":
         for line in ScreenText(c.link.Command("SCREEN")):
             print(line)

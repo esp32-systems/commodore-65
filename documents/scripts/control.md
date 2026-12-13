@@ -66,6 +66,7 @@ These work on a D81 disk image on the SD card : the one in drive 0 (unit 8), unl
 | `poke <address> <byte> ...` | Change memory |
 | `load <file.prg> [address]` | Put a program from the PC straight into memory, as DLOAD would |
 | `run` | Type RUN |
+| `shot [local]` | The display, as a 1280 x 720 PPM file on the PC (`shot.ppm`) |
 | `reset` | Reset the C65 (the disks stay in) |
 | `pause`, `resume` | Stop and start the C65 |
 
