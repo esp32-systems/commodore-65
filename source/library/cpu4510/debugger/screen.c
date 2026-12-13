@@ -10,8 +10,9 @@
 // *******************************************************************************************
 //
 //      A grid of GRID_WIDTH x GRID_HEIGHT characters (the Neo6502 emulator's 5 x 7 font in
-//      6 x 8 cells), which platform.c shows. The columns below are from 0, after a blank
-//      column on the left (and there is one on the right) :
+//      6 x 8 cells), which platform.c shows. The rows and columns below are from 0, after a
+//      blank row at the top and a blank column on the left (and there is a blank row at
+//      the bottom, and a blank column on the right) :
 //
 //          Rows 0-15, columns 0-20     Disassembly from the code address (the longest
 //                                      instruction is 14 characters, from column 5)
@@ -36,7 +37,8 @@
 #define CODE_LINES      (16)                                                        // Disassembly lines
 #define MEMORY_LINES    (8)                                                         // Memory rows
 #define MEMORY_WIDTH    (38)                                                        // Memory row : address, 8 bytes, 8 characters
-#define LEFT_MARGIN     (1)                                                         // A blank column each side.
+#define LEFT_MARGIN     (1)                                                         // A blank column each side,
+#define TOP_MARGIN      (1)                                                         // and a blank row above and below.
 
 DBGCELL dbgGrid[GRID_HEIGHT][GRID_WIDTH];                                           // What is shown,
 uint8_t dbgRowShift[GRID_HEIGHT];
@@ -55,6 +57,7 @@ const uint16_t dbgColours[5] = { 0x004,0x0F0,0x0FF,0xFF0,0xF00 };               
  * @param[in]  background  Background colour
  */
 static __attribute__((noinline)) void Text(int col,int row,const char *text,int colour,int background) {
+    row += TOP_MARGIN;
     for (col += LEFT_MARGIN;*text != '\0' && col < GRID_WIDTH - LEFT_MARGIN;text++,col++) {
         int c = (uint8_t)*text;
         if (c < 0x20 || c > 0x7F) c = '?';
@@ -128,7 +131,7 @@ void DBGDrawScreen(void) {
 
     a = dbg.dataAddress;                                                            // Memory, centred.
     for (int row = CODE_LINES+1;row < CODE_LINES+1+MEMORY_LINES;row++) {
-        workShift[row] = (GRID_WIDTH - 2 * LEFT_MARGIN - MEMORY_WIDTH) * CELL_WIDTH / 2;
+        workShift[row + TOP_MARGIN] = (GRID_WIDTH - 2 * LEFT_MARGIN - MEMORY_WIDTH) * CELL_WIDTH / 2;
         Hex(0,row,a,4,DBG_ADDRESS,DBG_BACKGROUND);
         for (int col = 0;col < 8;col++) {
             uint8_t c = CPUPeek(a);
