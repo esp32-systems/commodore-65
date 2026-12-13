@@ -2,7 +2,7 @@
 // *******************************************************************************************
 //
 //      Name :      c65_diskmenu.c
-//      Purpose :   The disk menu : choosing the disk image in each drive.
+//      Purpose :   The disk menu : choosing the disk image, or directory, for each unit.
 //      Date :      11th December 2026
 //      Author :    Paul Robson (paul@robsons.org.uk) and claude.ai
 //
@@ -10,12 +10,13 @@
 // *******************************************************************************************
 //
 //      Print Screen opens it, over the C65's display, and the C65 stops (and is silent)
-//      while it is open. It lists the directories and .d81 files on the storage, from the
-//      directory of the disk in the drive, and "(no disk)" to take it out.
+//      while it is open. It lists the directories and .d64, .d71 and .d81 files on the
+//      storage, from where the unit is, and "(this directory)" : the unit uses the files in
+//      the directory shown, as an SD2IEC does.
 //
 //          Up, down, Page Up, Page Down    Move
-//          Return                          Put the disk in the drive (or go into the directory)
-//          Tab                             The other drive (0 and 1)
+//          Return                          Put the disk in the unit (or go into the directory)
+//          Tab                             The next unit (8 to 11)
 //          F                               Flat out, or the C65's speed
 //          R                               Reset, and run "START" (the disk's menu)
 //          Print Screen, or Backspace      Close it
@@ -59,7 +60,7 @@ typedef struct {
 
 static bool open = false;
 static bool releasing = false;                                                      // Closed : waiting for the keys to go up
-static int drive = 0;
+static int drive = 0;                                                               // Units 8-11 are drives 0-3
 static char directory[FS_MAXFILENAMESIZE+1];                                        // The directory shown ("/..." )
 static ENTRY *entries = NULL;
 static int entryCount,selected,top;
@@ -81,15 +82,17 @@ static int _Compare(const void *a,const void *b) {
 
 static bool _IsDisk(const char *name) {
     int n = strlen(name);
-    return n > 4 && strcasecmp(name + n - 4,".d81") == 0;
+    return n > 4 && (strcasecmp(name + n - 4,".d81") == 0 || strcasecmp(name + n - 4,".d64") == 0 ||
+                     strcasecmp(name + n - 4,".d71") == 0);
 }
 
 //
-//      Read the directory : first "(no disk)", then ".." and the directories, then the disks.
+//      Read the directory : first "(this directory)", then ".." and the directories, then
+//      the disks.
 //
 static void _ReadDirectory(void) {
     entryCount = 0;
-    strcpy(entries[entryCount].name,"(no disk)");entries[entryCount++].isDirectory = false;
+    strcpy(entries[entryCount].name,"(this directory)");entries[entryCount++].isDirectory = false;
     if (strcmp(directory,"/") != 0) {
         strcpy(entries[entryCount].name,"..");entries[entryCount++].isDirectory = true;
     }
@@ -122,25 +125,19 @@ static bool _FullName(char *buffer,const char *name) {
 }
 
 //
-//      Start in the directory of the disk in the drive, with it selected.
+//      Start where the unit is : in its directory, or in the image's, with the image selected.
+//      (C65GetDisk() gives "/...", a directory ending with "/".)
 //
 static void _StartAt(void) {
     const char *disk = C65GetDisk(drive);
-    strcpy(directory,"/");
-    if (disk != NULL) {
-        const char *slash = strrchr(disk,'/');
-        if (slash != NULL && slash != disk) {
-            int n = slash - disk;
-            if (disk[0] != '/') { directory[0] = '/';memcpy(directory+1,disk,n);directory[n+1] = '\0'; }
-            else { memcpy(directory,disk,n);directory[n] = '\0'; }
-        }
-    }
+    const char *slash = strrchr(disk,'/');
+    int n = (slash == NULL) ? 0 : slash - disk;
+    if (n == 0 || n > FS_MAXFILENAMESIZE) strcpy(directory,"/");
+    else { memcpy(directory,disk,n);directory[n] = '\0'; }
     _ReadDirectory();
-    if (disk != NULL) {
-        const char *leaf = strrchr(disk,'/');
-        leaf = (leaf == NULL) ? disk : leaf + 1;
-        for (int i = 0;i < entryCount;i++) {
-            if (!entries[i].isDirectory && strcmp(entries[i].name,leaf) == 0) selected = i;
+    if (slash != NULL && slash[1] != '\0') {                                        // An image : select it.
+        for (int i = 1;i < entryCount;i++) {
+            if (!entries[i].isDirectory && strcasecmp(entries[i].name,slash + 1) == 0) selected = i;
         }
     }
 }
@@ -186,7 +183,7 @@ static void _DrawCharacter(uint8_t *fb,int col,int row,char c,uint32_t ink,uint3
 static void _Draw(void) {
     char line[FS_MAXFILENAMESIZE * 2 + 16];                                         // (_Print() cuts it to fit.)
     const char *disk = C65GetDisk(drive);
-    snprintf(line,sizeof(line),"Drive %d : %s",drive,disk == NULL ? "(no disk)" : disk);
+    snprintf(line,sizeof(line),"Unit %d : %s",drive + 8,disk);
     _Print(0,line);
     _Print(1,directory);
     _Print(2,C65IsFast() ? "Speed : flat out" : "Speed : the C65's");
@@ -203,7 +200,7 @@ static void _Draw(void) {
             _Print(3 + i,"");
         }
     }
-    _Print(ROWS - 2,"RETURN choose  TAB drive  F speed");
+    _Print(ROWS - 2,"RETURN choose  TAB unit  F speed");
     _Print(ROWS - 1,"R reset  BKSP START  PRTSC close");
     uint8_t *fb = DSPGetFrameBuffer();
     if (fb == NULL) return;
@@ -243,9 +240,8 @@ static void _Close(void) {
 static void _Choose(void) {
     ENTRY *e = &entries[selected];
     char name[FS_MAXFILENAMESIZE+1];
-    if (selected == 0) {                                                            // (no disk)
-        C65InsertDisk(drive,NULL);
-        _Close();
+    if (selected == 0) {                                                            // (this directory)
+        if (C65InsertDisk(drive,directory)) _Close();
     } else if (strcmp(e->name,"..") == 0) {                                         // Up a directory
         char *slash = strrchr(directory,'/');
         if (slash == directory) slash[1] = '\0'; else *slash = '\0';
@@ -292,7 +288,7 @@ bool C65DiskMenuUpdate(void) {
     if (_Pressed(KEY_DOWN) && selected < entryCount - 1) selected++;
     if (_Pressed(KEY_PAGEUP)) selected = (selected > LIST_ROWS) ? selected - LIST_ROWS : 0;
     if (_Pressed(KEY_PAGEDOWN)) selected = (selected + LIST_ROWS < entryCount) ? selected + LIST_ROWS : entryCount - 1;
-    if (_Pressed(KEY_TAB)) { drive ^= 1;_StartAt();redraw = true; }
+    if (_Pressed(KEY_TAB)) { drive = (drive + 1) % C65_UNITS;_StartAt();redraw = true; }
     if (_Pressed(KEY_F)) { C65SetFast(!C65IsFast());redraw = true; }
     if (_Pressed(KEY_BACKSPACE)) { C65ResetAndType("run \"start\"\r");_Close(); }
     if (_Pressed(KEY_R)) { C65Reset();_Close(); }                                  // The C65's reset, not the board's

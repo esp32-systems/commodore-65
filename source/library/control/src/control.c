@@ -28,9 +28,9 @@
 //      DELETE <file>               Delete a file, or an empty directory
 //      RENAME <old> <new>
 //      MKDIR <dir>
-//      MOUNT <drive> <file>        Put a D81 in drive 0 or 1
-//      UNMOUNT <drive>
-//      DISK <drive>                OK <file>, or OK if it is empty
+//      MOUNT <drive> <file>        Drive 0-3 (unit 8-11) : a D64/D71/D81 image, or a directory
+//      UNMOUNT <drive>             The drive uses the top directory
+//      DISK <drive>                OK <file> : the image, or the directory (ending /)
 //      TYPE <text>                 Type it (up to 255 characters; wait until STATUS says done)
 //      SCREEN                      OK <columns> <rows> <screen codes>, or ERR if not text
 //      REGS                        OK <a> <x> <y> <z> <b> <sp> <pc> <p>
@@ -232,17 +232,17 @@ static void _Rename(void) {
 static void _Mount(bool in) {
     uint32_t drive;
     char name[FS_MAXFILENAMESIZE+1];
-    if (!_Number(1,&drive) || drive > 1 || (in && !_Name(2,name))) { _Error("arguments",0);return; }
-    if (!C65InsertDisk(drive,in ? name : NULL)) { _Error("not a D81",0);return; }
+    if (!_Number(1,&drive) || drive >= C65_UNITS || (in && !_Name(2,name))) { _Error("arguments",0);return; }
+    if (!C65InsertDisk(drive,in ? name : NULL)) { _Error("not a disk image or directory",0);return; }
     _Reply("OK");
 }
 
 static void _Disk(void) {
     uint32_t drive;
-    if (!_Number(1,&drive) || drive > 1) { _Error("drive",0);return; }
+    if (!_Number(1,&drive) || drive >= C65_UNITS) { _Error("drive",0);return; }
     const char *name = C65GetDisk(drive);
     _Reply("OK");
-    if (name != NULL) { strcat(reply," ");_AddHex((const uint8_t *)name,strlen(name)); }
+    strcat(reply," ");_AddHex((const uint8_t *)name,strlen(name));
 }
 
 static void _Type(void) {

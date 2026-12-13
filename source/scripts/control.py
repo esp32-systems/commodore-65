@@ -556,24 +556,30 @@ def Progress(name,total):
             print(file = sys.stderr)
     return show
 
+UNITS = 4                                                                       # Drives 0-3 : units 8-11
+
 class Controller:
     def __init__(self,link):
         self.link = link
         self.storage = Storage(link)
 
-    def Disk(self,drive):                                                       # Image in a drive, or None
+    def Where(self,drive):                                                      # Image or directory (ending /)
         reply = self.link.Command("DISK",drive)
-        return bytes.fromhex(reply).decode("latin-1").lstrip("/") if reply != "" else None
+        return bytes.fromhex(reply).decode("latin-1") if reply != "" else "/"
+
+    def Disk(self,drive):                                                       # Image in a drive, or None
+        where = self.Where(drive)
+        return None if where.endswith("/") else where.lstrip("/")
 
     def OpenD81(self,image):
         if image is None:
             image = self.Disk(0)
-            if image is None:
-                raise ControlError("No disk is in drive 0 : name the image")
+            if image is None or not image.lower().endswith(".d81"):
+                raise ControlError("No D81 is in drive 0 : name the image")
         return D81(self.storage,image)
 
     def Changed(self,image):                                                    # The C65 must see the change :
-        for drive in (0,1):                                                     # take the disk out and put it back.
+        for drive in range(UNITS):                                              # take the disk out and put it back.
             if self.Disk(drive) == image.lstrip("/"):
                 self.link.Command("UNMOUNT",drive)
                 time.sleep(0.1)
@@ -637,9 +643,10 @@ def Main():
 
   newdisk <image> [name] [id]   make a new, empty, D81 disk image
   deldisk <image>               delete a disk image (taking it out of a drive)
-  mount [drive] <image>         put a disk in drive 0 (the default) or 1
-  umount [drive]                take it out
-  disks                         show what is in the drives
+  mount [drive] <image|dir/>    drive 0-3 is unit 8-11 (default 0) : a D64, D71 or D81
+                                image, or a directory (its files, as an SD2IEC)
+  umount [drive]                the drive uses the top directory
+  disks                         show what each drive (unit) is using
 
   type <text>                   type text : {return} {stop} {home} {clr} {del} {inst}
                                 {up} {down} {left} {right} {f1}-{f8} {esc} {tab} {help}
@@ -699,7 +706,7 @@ def Run(c,words,args):
         print("{0} : {1} bytes".format(name,len(data)))
     elif command == "rm":
         Need(words,1,1,"rm <file>")
-        for drive in (0,1):
+        for drive in range(UNITS):
             if c.Disk(drive) == words[0].lstrip("/"):
                 c.link.Command("UNMOUNT",drive)
         storage.Delete(words[0])
@@ -719,9 +726,9 @@ def Run(c,words,args):
         c.Changed(words[0])
     elif command == "deldisk":
         Need(words,1,1,"deldisk <image>")
-        if not words[0].lower().endswith(".d81"):
-            raise ControlError("{0} is not a .d81 file".format(words[0]))
-        for drive in (0,1):
+        if not words[0].lower().endswith((".d81",".d64",".d71")):
+            raise ControlError("{0} is not a disk image".format(words[0]))
+        for drive in range(UNITS):
             if c.Disk(drive) == words[0].lstrip("/"):
                 c.link.Command("UNMOUNT",drive)
         storage.Delete(words[0])
@@ -733,8 +740,8 @@ def Run(c,words,args):
         Need(words,0,1,"umount [drive]")
         c.link.Command("UNMOUNT",int(words[0]) if words else 0)
     elif command == "disks":
-        for drive in (0,1):
-            print("Drive {0} : {1}".format(drive,c.Disk(drive) or "(empty)"))
+        for drive in range(UNITS):
+            print("Drive {0} (unit {1}) : {2}".format(drive,drive + 8,c.Where(drive)))
     elif command == "type":
         Need(words,1,999,"type <text>")
         c.Type(" ".join(words),args.wait,args.timeout)

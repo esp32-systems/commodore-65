@@ -10,7 +10,8 @@
 // *******************************************************************************************
 //
 //      Runs the C65 in real time, a frame every 50th of a second. default.d81, in the top
-//      directory of the SD card (the runtime's storage directory), is put in drive 0. The
+//      directory of the SD card (the runtime's storage directory), is put in unit 8 ; units
+//      9-11 use the top directory. The
 //      Windows key (or CTRL SHIFT ALT) turns the debugger on (make run ARGS=-debug starts
 //      it stopped). Print Screen is the disk menu. It can be controlled from the PC with
 //      scripts/control.py (in the runtime, make run ARGS=-control).
@@ -18,7 +19,8 @@
 //      In the runtime, these options can be given too (as make run ARGS="...") :
 //
 //          -rom <file>         The ROM (a file on the PC, 128K) instead of the one built in
-//          -disk <image>       The disk in drive 0 (default.d81), -disk1 the one in drive 1
+//          -disk <image>       Unit 8's disk (default.d81) : -disk1 to -disk3 for units
+//                              9-11. A D64, D71 or D81 image, or a directory (ending /)
 //          -load <file.prg>    Put a program (a file on the PC) in memory, as DLOAD would
 //          -type <text>        Type it : \n and {return} are RETURN, {stop} {home} {clr}
 //                              {del} {inst} {up} {down} {left} {right} {f1}-{f8} {esc}
@@ -49,7 +51,7 @@ extern const uint32_t c65Rom_size;
 #define STARTUP_DISK    "default.d81"                                               // In drive 0 at the start
 #define STORAGE_ROM     "c65.rom"                                                   // A ROM on the SD card, used if there
 
-static const char *disks[2] = { STARTUP_DISK,NULL };                                // The command line's options
+static const char *disks[C65_UNITS] = { STARTUP_DISK };                                // The command line's options
 static const char *loadFile = NULL,*typeText = NULL,*romFile = NULL;
 static bool runProgram = false,fastOption = false,go64 = false;
 static int go64Stage = 0;                                                           // -go64 : 1 typed, 2 READY gone
@@ -67,7 +69,9 @@ static void _Options(void) {
         if (strcmp(option,"-go64") == 0) go64 = true;
         if (value == NULL) continue;
         if (strcmp(option,"-disk") == 0) disks[0] = value;
-        if (strcmp(option,"-disk1") == 0) disks[1] = value;
+        for (int d = 1;d < C65_UNITS;d++) {
+            if (strncmp(option,"-disk",5) == 0 && option[5] == '0' + d && option[6] == '\0') disks[d] = value;
+        }
         if (strcmp(option,"-load") == 0) loadFile = value;
         if (strcmp(option,"-type") == 0) typeText = value;
         if (strcmp(option,"-rom") == 0) romFile = value;
@@ -193,7 +197,7 @@ int MAINPROGRAM(void) {
         return 1;
     }
     C65SetFast(true);                                                               // Flat out until BASIC has started.
-    for (int d = 0;d < 2;d++) {
+    for (int d = 0;d < C65_UNITS;d++) {
         if (STGIsAvailable() && disks[d] != NULL) C65InsertDisk(d,disks[d]);        // (Logged if it isn't there.)
     }
     LOG("C65 running at $%04X",cpu4510.pc);
