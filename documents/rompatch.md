@@ -131,6 +131,8 @@ A fix longer than the code it replaces needs room. The ROM has no spare bytes in
 - **$AC26-$AEFF** (ROM $1AC26), 730 bytes after BASIC's graphics code, which BASIC calls directly (`JSR $BE46` at $210D), so it is mapped with BASIC : the fixes use $AC28-$AC30.
 - **$C376-$C3FF** (ROM $0C376), 138 bytes before the routine at $C400 : the fixes use $C376-$C3FB. The DOS runs with ROM $2C000 at $C000, as it calls routines there ($C0CB, $C1A7 and others). Nothing in the ROM refers to these bytes.
 
+The drives (units 8-11) are not a fix and are made whatever `C65_ROM_PATCHES` says : `C65PatchDrives()` changes the kernals' serial routines to trap to the emulator (see `documents/library/c65.md`, Drives). With another ROM they aren't made, and there are no drives.
+
 `c65_patches.c` has a table of patches : where (as a ROM offset), the bytes that should be there, and what they become. `C65PatchROM()`, called by `C65Initialise()` after it copies the ROM into memory, checks every patch's bytes first, and then makes them all, or none. Below, each fix's bytes, and the 4510 code they are.
 
 ### ELSE BEGIN

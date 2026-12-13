@@ -34,7 +34,7 @@ Numbers are in hex; `$` or `0x` may go in front, and `#` in front is decimal.
 
 ## Files on a disk
 
-These work on a D81 disk image on the SD card : the one in drive 0, unless one is named (a name ending in `.d81`). The C65 sees the change straight away, as if the disk had been taken out and put back.
+These work on a D81 disk image on the SD card : the one in drive 0 (unit 8), unless one is named (a name ending in `.d81`). The C65 sees the change straight away, as if the disk had been taken out and put back.
 
 | Command | Does |
 | --- | --- |
@@ -50,9 +50,9 @@ These work on a D81 disk image on the SD card : the one in drive 0, unless one i
 | --- | --- |
 | `newdisk <image> [name] [id]` | Make a new, empty disk |
 | `deldisk <image>` | Delete a disk (taking it out of its drive first) |
-| `mount [drive] <image>` | Put a disk in drive 0, or 1 |
-| `umount [drive]` | Take it out |
-| `disks` | What is in the drives |
+| `mount [drive] <image or dir/>` | Drive 0-3 (unit 8-11, 0 if not given) uses a D64, D71 or D81 image, or a directory's files |
+| `umount [drive]` | The drive uses the top directory |
+| `disks` | What each drive (unit) uses |
 
 ## The C65
 
@@ -76,7 +76,7 @@ In `type`, `\n` or `{return}` is RETURN, and these are keys : `{stop}` `{home}` 
 ```
 control.py newdisk games.d81 "GAMES" 01        a new disk
 control.py d81 put games.d81 invaders.prg      a program onto it
-control.py mount games.d81                     into drive 0
+control.py mount games.d81                     into drive 0 (unit 8)
 control.py -w type 'dload "invaders"\nrun\n'   load and run it
 
 control.py load test.prg ; control.py -w run    run a program straight from the PC

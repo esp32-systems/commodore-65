@@ -35,12 +35,13 @@ This is the emulator as it is now. Each part's own notes (`documents/library`) h
 - **The filter** is a clean digital one, about like a 6581's, but not its distortion.
 - **Timing** : sound is made in blocks, so a change to a SID register can be heard up to a block (about 20ms) late.
 
-## Floppy disks (F011)
+## Drives
 
-- Two drives, 0 (the built in one) and 1, with D81 disk images (800K, 3.5"). No D64 or D71, and no other drives.
-- Each read or write of a sector is done at once : the drive is never busy, has no motor or head to wait for, and never gives an error. Copy protection that looks at the disk itself won't work.
-- The controller's interrupt isn't done. C65 DOS doesn't use it.
-- A sector written is on the SD card at once : taking the card out while the C65 is writing is the only way to lose a write.
+- Units 8-11 are SD2IEC style drives : the kernal's serial bus routines (both kernals', and the C64's own at $ED09...) are trapped, and the emulator does what the drive would. D64, D71 and D81 images, or a directory on the storage.
+- The C65's own DOS and its F011 controller aren't used (the controller is still there, with no disk). HEADER, BACKUP, COPY, VALIDATE and the DOS's other commands aren't done ; nor REL files, or the U1/U2 block commands, or M-R/M-W/M-E.
+- Anything that talks to the drive itself : C64 fast loaders and copy protection, which run code in the drive or use the bus lines directly, won't work. Loaders that use the kernal (most cracked games) do.
+- No partitions in D81 images, no 40 track D64s. Append (,A) works only in a directory.
+- A sector or file written is on the SD card at once : taking the card out while the C65 is writing is the only way to lose a write.
 
 ## DMA controller
 
@@ -50,7 +51,7 @@ This is the emulator as it is now. Each part's own notes (`documents/library`) h
 
 ## CIAs
 
-- The timers run in steps of a scanline (63 cycles), so an underflow is seen up to that much late.
+- The timers run in steps of a scanline (63 cycles), ticked before the CPU's line, so an underflow is seen up to that much early.
 - The time of day clocks are set from the board's (or PC's) clock, rather than counted; the alarm isn't checked.
 
 ## Keyboard and joysticks

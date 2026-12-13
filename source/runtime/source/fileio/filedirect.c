@@ -73,17 +73,12 @@ int32_t FSCreateDirectory(char *dirName) {
     CHECKFSAVAILABLE();                                                             // Storage available ?
     if (!FSProcessFileName(&dirName)) return FSERR_BADNAME;
     #ifdef _WIN32
-    mkdir(dirName);                                                                 // Windows (MinGW) has no permissions argument.
+    int r = mkdir(dirName);                                                         // Windows (MinGW) has no permissions argument.
     #else
-    mkdir(dirName,0755);
+    int r = mkdir(dirName,0755);
     #endif
-
-    #ifdef RUNTIME
-    if (errno == EAGAIN) return 0;                                                  // I have no idea why EAGAIN is returned here and I can't find anything online !
-    #endif                                                                          // This only seems to happen when it's a new directory.
-
-    if (errno == EEXIST || errno == 0) return 0;                                    // Ignore exist errors.
-    return FSMapErrorCode();
+    if (r == 0 || errno == EEXIST) return 0;                                        // (errno only means anything when it
+    return FSMapErrorCode();                                                        // failed.) Ignore exist errors.
 }
 
 /**

@@ -730,6 +730,12 @@ static int _Scratch(UNIT *u,const uint8_t *name,int length) {
 /**
  * @brief      A command, sent to channel 15 (or as its OPEN name).
  */
+static bool _IsDirectory(char *path) {
+    int32_t h = FSOpenDirectory(path);
+    if (h >= 0) FSCloseDirectory(h);
+    return h >= 0;
+}
+
 static void _Command(UNIT *u,uint8_t *text,int length) {
     while (length > 0 && (text[length-1] == 0x0D || text[length-1] == ' ')) length--;
     if (length == 0) return;
@@ -747,9 +753,18 @@ static void _Command(UNIT *u,uint8_t *text,int length) {
         char host[NAME_SIZE],path[PATH_SIZE];
         _ToHost(arg,argLength,host,NAME_SIZE);
         _Join(path,u->dir,host);
-        int32_t e = (c0 == 'M') ? FSCreateDirectory(path) : FSDeleteDirectory(path);
-        if (e < 0) _Status(u,c0 == 'M' ? 63 : 62,c0 == 'M' ? " FILE EXISTS" : " FILE NOT FOUND",0,0);
-        else _OK(u);
+        bool there = _IsDirectory(path);                                            // (The storage ignores "exists",
+        if (c0 == 'M') {                                                            // and a directory not removed.)
+            FILEINFO f;
+            if (there || _Find(u,arg,argLength,false,&f)) { _Status(u,63," FILE EXISTS",0,0);return; }
+            FSCreateDirectory(path);
+            if (!_IsDirectory(path)) { _Status(u,26," WRITE PROTECT ON",0,0);return; }
+        } else {
+            if (!there) { _Status(u,62," FILE NOT FOUND",0,0);return; }
+            FSDeleteDirectory(path);
+            if (_IsDirectory(path)) { _Status(u,63," FILE EXISTS",0,0);return; }  // (Not empty.)
+        }
+        _OK(u);
     } else if (c0 == 'S' && colon >= 0) {                                           // S:name,name
         int count = 0,start = 0;
         for (int i = 0;i <= argLength;i++) {

@@ -64,7 +64,7 @@ source/library/<part>/        One directory per part, each with include/<part>_m
     vic3      The VIC-III : drawn a line at a time, output scaled to 1280 x 720.
     sid       The SIDs.    cia : the CIAs.    dma : the DMA controller.
     c65       The machine itself : c65_machine.c (memory map, MAP, the scanline loop,
-              expansion RAM), c65_io.c ($D000-$DFFF), c65_fdc.c (F011, D81 images),
+              expansion RAM), c65_io.c ($D000-$DFFF), c65_fdc.c (F011, given no disk now), c65_drive.c + c65_image.c (units 8-11),
               c65_patches.c (ROM bug fixes), c65_diskmenu.c (the Print Screen menu),
               c65_keyboard.c, c65_uart.c.
     display, sound, keyboard, hid, usb, storage, control, common :
@@ -138,6 +138,12 @@ memory, flash the board and check it boots.
 main is clean and pushed. No open branches but this one.
 
 Recently done :
+- Units 8-11 are SD2IEC style drives (c65_drive.c, c65_image.c) : D64/D71/D81 or a
+  directory, C65 and C64 mode, LOAD/SAVE/OPEN/listing, CD MD RD S R, the status channel.
+  The kernals' serial routines trap via STA $D6Fn (C65PatchDrives). Flat out while busy.
+  Rainbow Islands (rainbowi.d64 on the SD card) loads and runs in C64 mode.
+- 1MHz is 63 cycles a line (PAL C64 frame 19656) ; the CIAs tick before the CPU each line.
+  Both were needed for Rainbow Islands' CIA timed screen splits.
 - The VIC-III can show 128K of the expansion RAM ($D0A0 bits 0-2), ae94bad.
 - $D0A0 reads $70 plus its bits (fixes a boot failure, below), 3de60ca.
 - ESP-IDF's clk.c in internal RAM (start-up "Cache error"), 6a948b8.
@@ -146,7 +152,7 @@ Recently done :
   showing (multiplexers) and raster splits are clean (both from commodore-256).
 - Display rows copied to PSRAM by DMA ; ROM patches ; DMA modulo ; the demos.
 
-The board's SD card holds default.d81 (the demos, refreshed 13th December), other D64,
+The board's SD card holds default.d81 (the demos, refreshed 13th December), rainbowi.d64, other D64,
 CRT and CFG files belonging to other emulators (C128.CFG, C256.CFG, NABU.CFG ; the nabu/
 directory has been removed), and SHOT.PPM.
 
@@ -158,11 +164,7 @@ What's left (from documents/limits.md ; none of it started) :
 - DMA : XY_MOD (bitplane rectangles, barrel shifter), the DMA interrupt.
 - F011 controller interrupt (C65 DOS doesn't use it) ; UART synchronous mode and line
   errors ; CIA time of day alarm.
-- No IEC bus (no 1541, no printer), no cartridges.
-- SD2IEC-style drive (loose PRGs and D64/D81 as folders, by trapping the ROM's serial
-  routines) was discussed and set aside by the user, 13th December. If it comes back :
-  the C65's built-in drive is unit 8, so a new drive needs another unit (10 was the
-  suggestion) unless the built-in drive moves.
+- No real IEC bus (no 1541, no printer : units 8-11 are trapped), no cartridges.
 - Flat out speed : about 1.6x on the board, 20x+ on a PC (measured before the DMA row
   copy ; not re-measured).
 
@@ -181,5 +183,11 @@ What's left (from documents/limits.md ; none of it started) :
 - ESP-IDF functions marked IRAM_ATTR can be inlined into flash code ; if start-up gives
   "Cache error", look at source/library/linker.lf.
 - Timing is a scanline at a time (CPU then the rest), so cycle-exact tricks don't work.
+- A trap called through the kernal must leave the flags as the routine would : BASIC 10's
+  DIR tests ACPTR's byte by N/Z (garbage listing until they were set). Directory lines
+  must be 32 bytes, as the DOS sends them. Game loaders call the C64 serial routines at
+  $ED09... directly, not through the jump table.
+- BASIC : INPUT# is illegal in direct mode ; test file reads from a program. control.py
+  type -w waits for READY, which a numbered line doesn't print : type programs in one go.
 - PSRAM is slower than internal RAM : the expansion RAM and display rows are there ; hot
   paths should stay in internal memory.

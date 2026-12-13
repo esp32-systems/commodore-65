@@ -466,7 +466,9 @@ bool C65RunScanline(void) {
     uint64_t t0 = COMClockMicroseconds();
     bool endFrame = VICRenderScanline();
     uint64_t t1 = COMClockMicroseconds();
-    while (cyclesOver < cyclesPerLine) {
+    CIATick(&c65CIA1,VIC_SLOW_CYCLES);                                              // The CIAs run at 1MHz : the line's
+    CIATick(&c65CIA2,VIC_SLOW_CYCLES);                                              // ticks before the CPU's, so a timer's
+    while (cyclesOver < cyclesPerLine) {                                            // interrupt is seen in the line it is in.
         if (DMAIsBusy()) {
             cyclesOver += DMARun(cyclesPerLine - cyclesOver);
         } else {
@@ -476,8 +478,6 @@ bool C65RunScanline(void) {
     }
     cyclesOver -= cyclesPerLine;
     uint64_t t2 = COMClockMicroseconds();
-    CIATick(&c65CIA1,VIC_SLOW_CYCLES);                                              // The CIAs run at 1MHz.
-    CIATick(&c65CIA2,VIC_SLOW_CYCLES);
     C65UartUpdate();
     uint64_t t3 = COMClockMicroseconds();
     c65TimeVIC += t1 - t0;c65TimeCPU += t2 - t1;c65TimeOther += t3 - t2;

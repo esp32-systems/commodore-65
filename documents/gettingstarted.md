@@ -30,8 +30,8 @@ Options go after `ARGS=`, in quotes if there is more than one : `make run ARGS="
 | Option | Does |
 | --- | --- |
 | `-rom <file>` | Use another ROM (a 128K file on the PC) |
-| `-disk <image>` | The disk in drive 0, rather than `default.d81` |
-| `-disk1 <image>` | A disk in drive 1 |
+| `-disk <image>` | Unit 8's disk, rather than `default.d81` : an image, or a directory (`games/`) |
+| `-disk1` to `-disk3` | Units 9 to 11 |
 | `-load <file.prg>` | Put a program, a file on the PC, straight into memory, as DLOAD would |
 | `-type <text>` | Type something, as `control.py type` does : `\n` or `{return}` is RETURN, and `{stop}`, `{f1}` etc. are keys |
 | `-run` | Type RUN |
@@ -86,7 +86,7 @@ If the port isn't `/dev/ttyACM0`, change `SERIAL_PORT` in `source/environment/co
 It starts in BASIC 10. Some things to try :
 
 ```
-DIR                     the disk in drive 0 (DIR U9 : drive 1)
+DIR                     the disk in unit 8 (DIR U9 : unit 9)
 DLOAD "HELLO"           load a program from the disk
 RUN
 LIST
@@ -137,14 +137,17 @@ The C65 sends PETSCII, not ASCII : capitals and lower case are the other way rou
 
 ### Disks
 
-The C65's drive takes 3.5" double sided disks, 800K, formatted as the Commodore 1581 does. Here, a disk is a **D81 disk image** : a file of exactly 819,200 bytes, which holds every sector of the disk, in order. The C65's DOS reads and writes it as it would a real disk, so DIR, DLOAD, DSAVE, SCRATCH and the rest work as usual, and what is saved is in the file at once.
+Units 8, 9, 10 and 11 are drives that work as an **SD2IEC** does : each uses a **disk image** (D64, D71 or D81 : 1541, 1571 or 1581 disks) or a **directory** on the storage, whose files it uses as a disk's. They work from BASIC 10 and from C64 mode (GO64), as DIR, DLOAD, DSAVE, LOAD"$",8, LOAD"*",8,1, SAVE, OPEN and the rest. What is saved is in the image, or the file, at once.
 
-- **Where they are** : on the SD card on the board, and in `source/runtime/storage` on the PC. Directories can hold more.
-- **Drives** : the C65 has two, 0 (unit 8, its built in drive) and 1 (unit 9, DIR U9 or DLOAD "NAME",U9). `default.d81` is in drive 0 at the start.
-- **Making one** : `control.py newdisk`, or copy one in. (HEADER, which formats a disk on the C65, hasn't been tested.) D81 images from other emulators (VICE, xemu) work, and VICE's `c1541` can work on these.
-- **Getting files on and off** : `control.py d81 put` and `d81 get`, from the PC, while the C65 runs. The C65 sees the change straight away.
+- **Where they are** : on the SD card on the board, and in `source/runtime/storage` on the PC.
+- **Units** : `default.d81` is in unit 8 at the start ; units 9-11 use the top directory. DIR U9, DLOAD "NAME",U9, LOAD "NAME",9.
+- **A directory as a disk** : its `.prg` files are PRG files (shown without `.prg`), `.seq` and `.usr` files SEQ and USR, any other file PRG, and directories and images are shown as DIR. Up to 512 entries are listed. File contents aren't changed : a SEQ file written on the PC has ASCII in it.
+- **Commands** (OPEN 15,8,15,"..." or PRINT#15) : `CD:name` goes into a directory or an image, `CD:..` (or `CD_`) up, `CD//` to the top and `CD//path` from there ; `MD:name`, `RD:name` ; `S:name` scratches, `R:new=old` renames, `I` and `UJ`. The error channel works as usual (`PRINT DS$`).
+- **Making a D81** : `control.py newdisk`, or copy one in. Images from other emulators (VICE, xemu) work, and VICE's `c1541` can work on them.
+- **Getting files on and off** : `control.py d81 put` and `d81 get` for D81 images, or `control.py put` into a directory.
 - **Programs** : files are PRGs, as on the C64 : two bytes, the address they load at, then the program. BASIC 10's programs load at $2001.
-- **Only D81** : D64 (1541) and D71 (1571) images aren't supported.
+- **Loading is flat out** : while a unit is in use (and half a second after) the emulator runs flat out.
+- **Not the C65's drive** : the ROM's DOS isn't used, so HEADER, BACKUP, COPY and other DOS commands aren't done, nor REL files. C64 fast loaders, which run their own code in the drive, won't work.
 
 `default.d81` is the demo disk : `RUN "START"` shows the demos, and a letter key runs one (Q goes back to BASIC). Backspace on the disk menu, below, resets the C65 and runs it. The demos are in `source/demos`, each in its own directory; `make` there builds the disk, `make runtime` puts it in the PC's storage, and `make board` copies it to the board's SD card. `helloworld` is a small program to start your own from.
 
@@ -181,14 +184,14 @@ The C65 has 1MB of expansion RAM, as the C65's RAM expansion card would give it 
 | Key | Does |
 | --- | --- |
 | Up, Down, Page Up, Page Down | Move |
-| Return | Put the disk in the drive, or go into a directory |
-| Tab | The other drive (0 and 1) |
+| Return | Put the disk in the unit, or go into a directory |
+| Tab | The next unit (8 to 11) |
 | F | Flat out, or the C65's speed |
 | R | Reset the C65 (as its reset button does : the board isn't restarted, and the disks stay in) |
 | Backspace | Reset, and run START (the demo disk's menu) |
 | Print Screen | Close it |
 
-It lists the `.d81` disk images, and the directories, on the storage. "(no disk)" takes the disk out. The commit the emulator was built from is in the bottom right of its frame (its first seven characters), to tell which version is on the board.
+It lists the `.d64`, `.d71` and `.d81` disk images, and the directories, on the storage. "(this directory)" makes the unit use the files in the directory shown. The commit the emulator was built from is in the bottom right of its frame (its first seven characters), to tell which version is on the board.
 
 New disks can be made with `control.py newdisk`, or copied onto the SD card on the PC. A D81 made by another emulator (VICE's `c1541`, or xemu) works.
 
@@ -227,6 +230,6 @@ There is one breakpoint. Memory and addresses are as the CPU sees them now (MAP 
 ```
 control.py newdisk games.d81 "GAMES" 01        a new disk
 control.py d81 put games.d81 invaders.prg      a program onto it
-control.py mount games.d81                     into drive 0
+control.py mount games.d81                     into unit 8 (mount 1 games/ : unit 9 uses a directory)
 control.py -w type 'dload "invaders"\nrun\n'   load and run it
 ```
