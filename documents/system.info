@@ -1,0 +1,182 @@
+C65 EMULATOR : HOW TO PICK THIS PROJECT UP
+==========================================
+
+Written 13th December 2026, for whoever (person or Claude) picks the project up next.
+It covers what the code doesn't make obvious: how the pieces fit, how to build, run, flash
+and test, the working rules, the state the project is in, and the traps already found.
+README.md is the user-facing summary; documents/*.md and documents/library/*.md have the
+detail. Read this first, then whichever of those the task needs.
+
+
+1. WHAT IT IS
+-------------
+
+A Commodore 65 emulator (4510 CPU, VIC-III, two SIDs, two CIAs, the DMA controller, the
+F011 floppy controller, the UART, 1MB expansion RAM, and the 911210 ROM built in), for the
+Olimex ESP32-P4-PC board (HDMI out, USB keyboard, gamepads and mouse, SD card), and the
+same code on a PC (SDL3). Only a hardware abstraction layer differs between the two.
+
+Much of it is adapted from xemu's C65 emulator (LGB, GPL v2 or later). The user has agreed
+the project is GPL so xemu code can be used: credit xemu in the file header when code is
+adapted from it.
+
+Repository : https://codeberg.org/paulscottrobson/c65-emulator  (Codeberg, not GitHub)
+Owner      : Paul Robson. Code is written with Claude ("and claude.ai" in file headers).
+The same user has sister emulators on the same board, which share fixes with this one :
+commodore-256's VIC-II and CIA fixes were ported here (commits ee823e4, 698cdac), and an
+ESP-IDF start-up problem was found by the NABU emulator. (Neither is in /aux/claude.)
+
+
+2. WORKING RULES
+----------------
+
+- EVERY CHANGE GOES THROUGH A PULL REQUEST. Branch first, commit there, push the branch,
+  open a PR against main. Never commit or push straight to main.
+  The remote is Codeberg (Forgejo), so there's no `gh`. Push the branch, then either open
+  the PR at
+      https://codeberg.org/paulscottrobson/c65-emulator/compare/main...<branch>
+  or ask the user to open it.
+- Commit messages : a short title ("Part : what changed"), then a paragraph on why,
+  ending with the Co-Authored-By line.
+- Delete a branch (local and on origin) once it is merged.
+- File header style : every source file starts with the boxed header (Name, Purpose,
+  Date, Author, and the xemu credit if adapted). Follow the style of the file you're in:
+  column-aligned // comments, /** @brief */ on functions.
+- Documentation is written in plain, short sentences, with " : " before a list or an
+  explanation (the house style throughout documents/).
+- When something user-visible changes, update the matching document: limits.md (what
+  isn't emulated), gettingstarted.md (how to use it), library/<part>.md (how the part
+  works), README.md (the summary table).
+- Storage is the SD card by default; a USB key instead if built with USESDCARD 0.
+
+
+3. WHERE THINGS ARE
+-------------------
+
+source/library/<part>/        One directory per part, each with include/<part>_module.h
+                              (its interface) and src/. The parts :
+    cpu4510   The 4510 CPU, and its debugger. test/ checks it against xemu's CPU on
+              800,000 random instructions (make in test/ ; it clones xemu at a fixed
+              commit into test/build).
+    vic3      The VIC-III : drawn a line at a time, output scaled to 1280 x 720.
+    sid       The SIDs.    cia : the CIAs.    dma : the DMA controller.
+    c65       The machine itself : c65_machine.c (memory map, MAP, the scanline loop,
+              expansion RAM), c65_io.c ($D000-$DFFF), c65_fdc.c (F011, D81 images),
+              c65_patches.c (ROM bug fixes), c65_diskmenu.c (the Print Screen menu),
+              c65_keyboard.c, c65_uart.c.
+    display, sound, keyboard, hid, usb, storage, control, common :
+              the hardware layer, with a board version and a PC (RUNTIME) version.
+source/apps/<app>/            Each app : main.c and a Makefile.
+    c65       The emulator. The others (hello, testcpu, testdisplay, testinput,
+              testsound, teststorage) test the hardware layer.
+source/environment/           Build system : system.make, board.make (PlatformIO),
+                              emulator.make (PC), common.linux.make (tool names, the
+                              serial port /dev/ttyACM0).
+source/demos/                 The demo programs (64tass), built onto default.d81.
+source/scripts/               control.py (talk to the board or the PC emulator),
+                              basic.py (text to BASIC PRG), makedisk.py (PRGs to D81),
+                              bin2c.py (the ROM into C).
+source/runtime/storage/       The PC emulator's "SD card" when started by make run or
+                              run/c65.sh.
+build/                        The PC emulators (make emulators). Not committed.
+run/                          c65.sh (run the PC emulator in the storage directory),
+                              disk.sh (start with a disk and DIR).
+documents/                    c65.txt (the C65 specification), c65-system.rom (the 911210
+                              ROM), the board's manual, and the project's documents :
+                              gettingstarted.md, limits.md, rompatch.md, hardware.md,
+                              install.md, specification.md, library/*.md (each part),
+                              scripts/*.md (each script).
+
+
+4. BUILD, RUN, FLASH, TEST
+--------------------------
+
+Tools : gcc, SDL3, python3, PlatformIO (pio, with ESP-IDF 5.5.x), 64tass, picocom.
+
+PC emulator      make emulators                  (top level : all apps into build/)
+                 make -C source/apps/c65 emulator (just the C65)
+                 run/c65.sh [options]            (build/c65 --help lists them)
+Board            make -C source/apps/c65 upload  (build and flash ; ~30s ; board on
+                                                  /dev/ttyACM0)
+                 make -C source/apps/c65 serial  (the board's log, picocom)
+                 make (top level)                (compile every app for the board)
+Demo disk        make -C source/demos            (assemble, build build/default.d81)
+                 make -C source/demos board      (and copy it to the board's SD card)
+                 make -C source/demos runtime    (and copy it to the PC's storage)
+CPU check        make -C source/library/cpu4510/test
+
+Testing on the PC without a window : use -headless. Don't use SDL_VIDEODRIVER=dummy:
+the C65 then barely runs and never reaches READY.
+
+    (timeout 60 run/c65.sh -headless -control [-go64] > log 2>&1 &)
+    C="python3 source/scripts/control.py -r"
+    until $C screen | grep -q READY; do sleep 1; done
+    $C type 'print 1+1\n' ; $C screen
+    $C peek d0a0 1 ; $C poke d020 0 ; $C -p poke c0800 8 9   (-p : physical address)
+    pkill -x c65                       (exactly c65 : "pkill -f build/c65..." also matches,
+                                        and kills, the shell running the command)
+
+It boots to READY in about a second headless. Only one emulator at a time: they all use
+TCP port 6565 for -control, and a second one quietly talks to the first.
+
+control.py without -r talks to the board (over USB-C) : ls, get, put, rm (files and empty
+directories only : delete a tree bottom up), mv, mkdir, d81 ls/get/put/rm/mv, newdisk,
+mount, type, screen, peek, poke, load, run, reset. documents/scripts/control.md has them
+all.
+
+After a change, before a PR: build the PC emulator, boot it headless in C65 mode and in
+C64 mode (-go64) to READY, test the change itself, and for anything touching start-up or
+memory, flash the board and check it boots.
+
+
+5. STATE (13th December 2026)
+-----------------------------
+
+main is clean and pushed. No open branches but this one.
+
+Recently done :
+- The VIC-III can show 128K of the expansion RAM ($D0A0 bits 0-2), ae94bad.
+- $D0A0 reads $70 plus its bits (fixes a boot failure, below), 3de60ca.
+- ESP-IDF's clk.c in internal RAM (start-up "Cache error"), 6a948b8.
+- The PC emulator runs in the current directory (or -storage), --help, build/, run/.
+- CIA timers underflow every latch + 1 cycles ; VIC-III sprites can be moved while
+  showing (multiplexers) and raster splits are clean (both from commodore-256).
+- Display rows copied to PSRAM by DMA ; ROM patches ; DMA modulo ; the demos.
+
+The board's SD card holds default.d81 (the demos, refreshed 13th December), other D64,
+CRT and CFG files belonging to other emulators (C128.CFG, C256.CFG, NABU.CFG ; the nabu/
+directory has been removed), and SHOT.PPM.
+
+What's left (from documents/limits.md ; none of it started) :
+- Mid-line VIC register changes (the display is a line at a time ; FLI etc.).
+- Sprites in the top and bottom borders.
+- SID : the ADSR bug, 6581 combined waveforms, volume-register digis ; changes heard up
+  to a 20ms block late.
+- DMA : XY_MOD (bitplane rectangles, barrel shifter), the DMA interrupt.
+- F011 controller interrupt (C65 DOS doesn't use it) ; UART synchronous mode and line
+  errors ; CIA time of day alarm.
+- No IEC bus (no 1541, no printer), no cartridges.
+- SD2IEC-style drive (loose PRGs and D64/D81 as folders, by trapping the ROM's serial
+  routines) was discussed and set aside by the user, 13th December. If it comes back :
+  the C65's built-in drive is unit 8, so a new drive needs another unit (10 was the
+  suggestion) unless the built-in drive moves.
+- Flat out speed : about 1.6x on the board, 20x+ on a PC (measured before the DMA row
+  copy ; not re-measured).
+
+
+6. TRAPS ALREADY FOUND
+----------------------
+
+- The ROM reads registers and writes them back. Its expansion RAM sizing does
+  LDA $D0A0 : PHA ... PLA : STA $D0A0. When $D0A0 read $7F, that turned on the VIC's
+  expansion RAM view and the machine "booted" to a screen of flashing squares. Any
+  register made writable must read back something harmless to write back.
+- The C65 specification contradicts itself in places (the REC's bit table against its
+  PAL equations). Where it does, the choice made is noted in the code and in limits.md.
+- The 911210 ROM has bugs ; the fixes (c65_patches.c, rompatch.md) only apply to that
+  ROM, all or none, checked byte by byte.
+- ESP-IDF functions marked IRAM_ATTR can be inlined into flash code ; if start-up gives
+  "Cache error", look at source/library/linker.lf.
+- Timing is a scanline at a time (CPU then the rest), so cycle-exact tricks don't work.
+- PSRAM is slower than internal RAM : the expansion RAM and display rows are there ; hot
+  paths should stay in internal memory.
