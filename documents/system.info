@@ -187,6 +187,9 @@ What's left (from documents/limits.md ; none of it started) :
   DIR tests ACPTR's byte by N/Z (garbage listing until they were set). Directory lines
   must be 32 bytes, as the DOS sends them. Game loaders call the C64 serial routines at
   $ED09... directly, not through the jump table.
+- The VIC's raster interrupt flag must stay set until $D019 is written : it was cleared on
+  the next line, so an interrupt not taken at once (SEI) was lost. Rainbow Islands plays
+  its music from the raster interrupt : the music went to half speed.
 - BASIC : INPUT# is illegal in direct mode ; test file reads from a program. control.py
   type -w waits for READY, which a numbered line doesn't print : type programs in one go.
 - PSRAM is slower than internal RAM : the expansion RAM and display rows are there ; hot

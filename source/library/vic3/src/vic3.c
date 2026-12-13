@@ -116,7 +116,9 @@ static void _VICCheckInterrupt(void) {
  * @brief      Check the raster compare, after a line.
  */
 void VICCheckRasterInterrupt(void) {
-    if (scanline == compareRaster) interruptStatus |= 1; else interruptStatus &= 0xFE;
+    if (scanline == compareRaster) interruptStatus |= 1;                            // Latched until $D019 is written :
+                                                                                    // an interrupt not taken at once
+                                                                                    // (SEI) is taken after.
     _VICCheckInterrupt();
 }
 
