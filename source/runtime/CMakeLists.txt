@@ -106,6 +106,15 @@ list(APPEND SHARED_LIB
 #       gets only the parts it uses (testcpu has its own CPU, so not the C65's).
 #
 add_library(shared STATIC ${SHARED_LIB})
+#
+#       commit.h (BUILD_COMMIT, the git commit), written at every build : see commit.cmake.
+#
+set(COMMIT_HEADER ${CMAKE_BINARY_DIR}/generated/commit.h)
+set(COMMIT_COMMAND ${CMAKE_COMMAND} -DSOURCE=${ROOTDIR}/.. -DOUTPUT=${COMMIT_HEADER}
+                   -P ${ROOTDIR}/environment/commit.cmake)
+execute_process(COMMAND ${COMMIT_COMMAND})
+add_custom_target(build_commit ALL COMMAND ${COMMIT_COMMAND} BYPRODUCTS ${COMMIT_HEADER})
+add_dependencies(shared build_commit)
 target_link_libraries(shared PRIVATE SDL3::SDL3)
 add_executable(runtime ${APP_TOP_SOURCES} ${APP_SOURCES} ${RUNTIME_SOURCES})
 target_link_libraries(runtime PRIVATE shared SDL3::SDL3 m)

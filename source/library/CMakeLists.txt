@@ -68,4 +68,15 @@ target_compile_definitions(${COMPONENT_LIB} PUBLIC DEBUG)
 if (CPU_DEBUGGER STREQUAL "ON")
     target_compile_definitions(${COMPONENT_LIB} PUBLIC CPU_DEBUGGER)
 endif()
+#
+#       commit.h (BUILD_COMMIT, the git commit), written at every build : see commit.cmake.
+#
+set(COMMIT_HEADER ${CMAKE_BINARY_DIR}/generated/commit.h)
+set(COMMIT_COMMAND ${CMAKE_COMMAND} -DSOURCE=${CMAKE_CURRENT_LIST_DIR}/../..
+                   -DOUTPUT=${COMMIT_HEADER} -P ${CMAKE_CURRENT_LIST_DIR}/../environment/commit.cmake)
+execute_process(COMMAND ${COMMIT_COMMAND})
+add_custom_target(build_commit ALL COMMAND ${COMMIT_COMMAND} BYPRODUCTS ${COMMIT_HEADER})
+add_dependencies(${COMPONENT_LIB} build_commit)
+target_include_directories(${COMPONENT_LIB} PRIVATE ${CMAKE_BINARY_DIR}/generated)
+
 target_compile_options(${COMPONENT_LIB} PRIVATE -Wall -Wno-unused-variable -Wno-unused-function -Wno-char-subscripts)

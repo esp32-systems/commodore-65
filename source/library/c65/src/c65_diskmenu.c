@@ -21,6 +21,7 @@
 //          Print Screen, or Backspace      Close it
 //
 //      It is drawn with the C65's own font, from its ROM.
+//      The last line is the commit the emulator was built from (commit.cmake).
 //
 
 #include <string.h>
@@ -33,9 +34,10 @@
 #include "display_module.h"
 #include "sound_module.h"
 #include "storage_module.h"
+#include "commit.h"                                                                 // BUILD_COMMIT (made by the build)
 
 #define COLUMNS         (36)                                                        // Characters across
-#define ROWS            (18)                                                        // and down
+#define ROWS            (19)                                                        // and down
 #define LIST_ROWS       (13)                                                        // The list, from row 3
 #define SCALE           (3)                                                         // Pixel size
 #define BOX_WIDTH       ((COLUMNS + 2) * 8 * SCALE)                                 // With a character's border
@@ -201,8 +203,9 @@ static void _Draw(void) {
             _Print(3 + i,"");
         }
     }
-    _Print(ROWS - 2,"RETURN choose  TAB drive  F speed");
-    _Print(ROWS - 1,"R reset  BKSP START  PRTSC close");
+    _Print(ROWS - 3,"RETURN choose  TAB drive  F speed");
+    _Print(ROWS - 2,"R reset  BKSP START  PRTSC close");
+    _Print(ROWS - 1,"Build : commit " BUILD_COMMIT);
     uint8_t *fb = DSPGetFrameBuffer();
     if (fb == NULL) return;
     DSPFillRect(BOX_X,BOX_Y,BOX_WIDTH,BOX_HEIGHT,COLOUR_BORDER);

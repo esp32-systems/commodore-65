@@ -39,6 +39,9 @@ ESP-IDF start-up problem was found by the NABU emulator. (Neither is in /aux/cla
 - Commit messages : a short title ("Part : what changed"), then a paragraph on why,
   ending with the Co-Authored-By line.
 - Delete a branch (local and on origin) once it is merged.
+- The disk menu's last line is the commit the build is from (source/environment/
+  commit.cmake makes commit.h at every build ; a + means uncommitted changes). Check it
+  on the board to know what is flashed.
 - File header style : every source file starts with the boxed header (Name, Purpose,
   Date, Author, and the xemu credit if adapted). Follow the style of the file you're in:
   column-aligned // comments, /** @brief */ on functions.
