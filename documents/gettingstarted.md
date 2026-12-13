@@ -188,7 +188,7 @@ The C65 has 1MB of expansion RAM, as the C65's RAM expansion card would give it 
 | Backspace | Reset, and run START (the demo disk's menu) |
 | Print Screen | Close it |
 
-It lists the `.d81` disk images, and the directories, on the storage. "(no disk)" takes the disk out. The commit the emulator was built from is in the bottom right of its frame (seven characters, with a + after them if it was built with changes not yet committed), to tell which version is on the board.
+It lists the `.d81` disk images, and the directories, on the storage. "(no disk)" takes the disk out. The commit the emulator was built from is in the bottom right of its frame (its first seven characters), to tell which version is on the board.
 
 New disks can be made with `control.py newdisk`, or copied onto the SD card on the PC. A D81 made by another emulator (VICE's `c1541`, or xemu) works.
 

@@ -216,7 +216,7 @@ static void _Draw(void) {
         }
     }
     const char *commit = BUILD_COMMIT;                                              // The commit, in the frame's bottom
-    int start = COLUMNS - (int)strlen(commit);                                      // edge, right justified one in.
+    int start = COLUMNS + 1 - (int)strlen(commit);                                  // edge, right justified.
     for (int i = 0;commit[i] != '\0';i++) _DrawCharacter(fb,start + i,ROWS,commit[i],COLOUR_PAPER,COLOUR_BORDER);
     DSPFlush(BOX_Y,BOX_HEIGHT);
 }

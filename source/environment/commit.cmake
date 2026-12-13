@@ -12,8 +12,7 @@
 #       Run at every build (cmake -DSOURCE=<repository> -DOUTPUT=<commit.h> -P commit.cmake)
 #       by the board's and the PC's builds. commit.h is only rewritten when the commit
 #       changes, so only what includes it is compiled again. It defines BUILD_COMMIT : the
-#       commit's 7 character id, with a + after it if there are changes not committed, or
-#       "unknown" if git can't say.
+#       commit's 7 character id, or "unknown" if git can't say.
 #
 # *******************************************************************************************
 
@@ -22,13 +21,6 @@ execute_process(COMMAND git rev-parse --short=7 HEAD
                 RESULT_VARIABLE RESULT OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
 if (NOT RESULT EQUAL 0 OR COMMIT STREQUAL "")
     set(COMMIT "unknown")
-else()
-    execute_process(COMMAND git status --porcelain --untracked-files=no
-                    WORKING_DIRECTORY ${SOURCE} OUTPUT_VARIABLE CHANGES
-                    OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
-    if (NOT CHANGES STREQUAL "")
-        set(COMMIT "${COMMIT}+")
-    endif()
 endif()
 
 file(WRITE ${OUTPUT}.new "#define BUILD_COMMIT \"${COMMIT}\"\n")
