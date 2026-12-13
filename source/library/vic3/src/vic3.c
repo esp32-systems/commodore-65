@@ -777,6 +777,7 @@ void VICWrite(int reg,uint8_t data) {
             break;
     }
     registers[reg] = data;
+    if (reg == 0x1A) _VICCheckInterrupt();                                          // A flag already set interrupts now.
 }
 
 /**

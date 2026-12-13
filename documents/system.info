@@ -190,6 +190,9 @@ What's left (from documents/limits.md ; none of it started) :
 - The VIC's raster interrupt flag must stay set until $D019 is written : it was cleared on
   the next line, so an interrupt not taken at once (SEI) was lost. Rainbow Islands plays
   its music from the raster interrupt : the music went to half speed.
+  And writing $D01A must update the interrupt line at once : a flag already set interrupts
+  straight after CLI, as on a C64 (games' start-up relies on that order ; Rainbow Islands'
+  score line vanished when the stale interrupt came a line later).
 - BASIC : INPUT# is illegal in direct mode ; test file reads from a program. control.py
   type -w waits for READY, which a numbered line doesn't print : type programs in one go.
 - PSRAM is slower than internal RAM : the expansion RAM and display rows are there ; hot
