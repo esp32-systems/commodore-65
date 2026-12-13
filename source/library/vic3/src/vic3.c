@@ -45,7 +45,8 @@
 #define BLINK_FRAMES    (25)
 
 static VICACCESS access;
-static uint8_t *memory;
+static uint8_t *memory;                                                             // RAM, then ROM (the DAT registers, the character ROM)
+static uint8_t *ram;                                                                // The 128K the VIC sees : the RAM, or the expansion RAM's
 static uint8_t registers[0x80];
 static bool newMode;                                                                // VIC-III registers unlocked
 static int scanline,compareRaster,interruptStatus;
@@ -82,7 +83,7 @@ static uint8_t rowsWide[SCREEN_HEIGHT];                                         
 
 static void (*renderer)(void);
 
-#define COLOUR_RAM      (memory + 0x1F800)
+#define COLOUR_RAM      (ram + 0x1F800)
 #define IS_H640         (registers[0x31] & 0x80)
 #define IS_BPM          (registers[0x31] & 0x10)
 #define IS_V400         (IS_BPM && (registers[0x31] & 0x09) == 0x09)                // V400 and INT, bitplanes only
@@ -242,7 +243,7 @@ static void name(void) { \
 
 #define BITPLANE_RENDERER(name,COLS,W,ADDRESSES,ENABLE) \
 static void name(void) { \
-    uint8_t *bp = memory + (videoCounter << 3) + rowCounter; \
+    uint8_t *bp = ram + (videoCounter << 3) + rowCounter; \
     uint8_t enable = ENABLE,complement = registers[0x3B]; \
     _Fill(REG_COLOUR(0x20),LEFT_BORDER); \
     for (int i = 0;i < COLS;i++) { \
@@ -279,7 +280,7 @@ BITPLANE_RENDERER(_RenderBitplane640,80,1,planes640,registers[0x32] & 15)       
  *             that they show different bitplanes. Drawn into wideLine.
  */
 static void _RenderBitplane1280(void) {
-    uint8_t *bp = memory + (videoCounter << 3) + rowCounter;
+    uint8_t *bp = ram + (videoCounter << 3) + rowCounter;
     uint8_t enable = registers[0x32] & 15,complement = registers[0x3B];
     uint32_t *wide = wideLine;
     uint32_t border = REG_COLOUR(0x20);
@@ -366,7 +367,7 @@ static void _RenderSprites(int y,bool wide) {
     if (!showing) return;
     uint8_t *pointers,*bank;
     if (IS_BPM) {                                                                   // (As xemu : a guess.)
-        pointers = memory + 0x07F8;bank = memory;
+        pointers = ram + 0x07F8;bank = ram;
     } else {
         pointers = IS_H640 ? videoMatrix80 + 0x7F8 : videoMatrix40 + 0x3F8;
         bank = bank16K;
@@ -664,9 +665,25 @@ void VICSelectBank(int bank) {
     bank &= 3;
     if (bank == bankNumber) return;
     bankNumber = bank;
-    bank16K = memory + (bank << 14);
-    bank32K = memory + ((bank << 14) & 0x8000);
+    bank16K = ram + (bank << 14);
+    bank32K = ram + ((bank << 14) & 0x8000);
     _SelectMemory();
+}
+
+/**
+ * @brief      Select the 128K the VIC sees in place of the RAM ($00000-$1FFFF, colour RAM
+ *             included) : the RAM expansion controller's VIC bits. The ROM, and the DAT
+ *             registers, still see the RAM. From the next line drawn.
+ *
+ * @param      seen  The 128K, or NULL for the RAM
+ */
+void VICSelectRAM(uint8_t *seen) {
+    if (seen == NULL) seen = memory;
+    if (seen == ram) return;
+    ram = seen;
+    int bank = bankNumber;
+    bankNumber = -1;
+    VICSelectBank(bank);
 }
 
 //
@@ -845,7 +862,7 @@ void VICReset(void) {
         bitplane320[i] = bitplane640[i] = bitplane320Odd[i] = bitplane640Odd[i] = (i & 1) ? 0x10000 : 0;
     }
     planes320 = bitplane320;planes640 = bitplane640;
-    bankNumber = -1;
+    bankNumber = -1;ram = memory;
     VICSelectBank(0);
     _SelectRenderer();
     memset(lineValid,0,sizeof(lineValid));

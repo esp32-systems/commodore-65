@@ -28,13 +28,30 @@ uint8_t c65ExpansionControl = 0;
 //      The expansion RAM (the RAM Expansion Controller, C65 specification 2.8) : 1MB. The
 //      CPU sees 512K of it at $80000-$FFFFF, the half bit 3 of its register ($D0A0) picks ;
 //      the DMA controller sees all of it at $400000 (repeated, to 8MB), where the ROM
-//      looks for it. The VIC-III bits of the register aren't done : the VIC sees its 128K.
+//      looks for it.
+//
+//      Its other three bits are the VIC-III's : bit 2 set, it sees 128K of the expansion
+//      RAM in place of the RAM (colour RAM too), the upper 256K of a half : bit 0 picks
+//      the half, bit 1 the 128K. This is the specification's table ; its PAL equations
+//      have bit 0 as the enable and bit 2 as the half. Nothing known uses them.
 //
 #define CPU_WINDOW      (0x80000)                                                   // 512K
 #define IS_EXPANSION(p) ((p) >= C65_EXPANSION_START && (p) <= 0xFFFFF && c65Expansion != NULL)
 #define EXPANSION(p)    c65Expansion[(p) - C65_EXPANSION_START + ((c65ExpansionControl & 8) ? CPU_WINDOW : 0)]
 #define DMA_EXPANSION   (0x400000)
 #define IS_DMA_EXPANSION(p) ((p) - DMA_EXPANSION < DMA_EXPANSION && c65Expansion != NULL)
+
+/**
+ * @brief      Write the RAM expansion controller's register ($D0A0).
+ *
+ * @param[in]  data  The value (4 bits)
+ */
+void C65SetExpansionControl(uint8_t data) {
+    c65ExpansionControl = data & 15;
+    if (c65Expansion == NULL || !(data & 4)) { VICSelectRAM(NULL);return; }
+    VICSelectRAM(c65Expansion + ((data & 1) ? CPU_WINDOW : 0) + 0x40000 + ((data & 2) ? 0x20000 : 0));
+}
+
 CIASTATE c65CIA1,c65CIA2;
 SIDSTATE c65SID[2];
 
@@ -386,7 +403,7 @@ void C65Reset(void) {
     SIDReset(&c65SID[0]);SIDReset(&c65SID[1]);
     C65FDCReset();
     C65UartReset();
-    c65ExpansionControl = 0;
+    C65SetExpansionControl(0);
     c65PortD607 = 0xFF;
     irqCIA = irqVIC = false;nmiLevel = 0;
     cpu4510.lines = 0;

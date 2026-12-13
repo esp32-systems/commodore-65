@@ -105,7 +105,7 @@ void C65IOWrite(uint32_t address,uint8_t data) {
         case 0x00:
             if (addr < 0x80) VICWrite(addr,data);
             else if (addr < 0xA0) C65FDCWrite(addr & 15,data);
-            else if (addr == 0xA0) c65ExpansionControl = data & 15;                 // The RAM expansion controller
+            else if (addr == 0xA0) C65SetExpansionControl(data);                    // The RAM expansion controller
             break;
         case 0x01:case 0x02:case 0x03:
             VICWritePalette(addr - 0x100,data);

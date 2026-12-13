@@ -14,6 +14,7 @@ VICInitialise(&access,memory);              // RAM $00000-$1FFFF, ROM $20000-$3F
 VICWrite(reg,data);  data = VICRead(reg);   // $D000-$D07F
 VICWritePalette(index,data);                // $D100-$D3FF
 VICSelectBank(bank);                        // from CIA2 port A
+VICSelectRAM(seen);                         // 128K it sees as RAM (NULL : the RAM), from $D0A0
 endOfFrame = VICRenderScanline();           // once a scanline (312 a frame)
 VICCheckRasterInterrupt();                  // after it
 ```

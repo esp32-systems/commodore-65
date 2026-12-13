@@ -166,7 +166,7 @@ The assembly demos are commented throughout, to be read as examples ; `source/de
 
 ### Expansion RAM
 
-The C65 has 1MB of expansion RAM, as the C65's RAM expansion card would give it : the start up screen says "1024K EXPANSION RAM", and FRE(2) is 16 (64K banks). BASIC uses it with BANK : BANK 8 to 15 are the expansion RAM ($80000-$FFFFF : the CPU sees 512K of it at a time, chosen by bit 3 of $D0A0). The DMA controller sees all of it, at $400000. On the board it is in the PSRAM.
+The C65 has 1MB of expansion RAM, as the C65's RAM expansion card would give it : the start up screen says "1024K EXPANSION RAM", and FRE(2) is 16 (64K banks). BASIC uses it with BANK : BANK 8 to 15 are the expansion RAM ($80000-$FFFFF : the CPU sees 512K of it at a time, chosen by bit 3 of $D0A0). The DMA controller sees all of it, at $400000. The VIC-III can show 128K of it in place of the RAM : `POKE $D0A0,4` shows what the CPU sees at $C0000-$DFFFF (with bit 3 clear), 6 at $E0000-$FFFFF, and 5 and 7 the same in the other half ; 0 the RAM again. On the board it is in the PSRAM.
 
 ### Writing BASIC on the PC
 

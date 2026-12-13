@@ -35,6 +35,7 @@ void VICWrite(int reg,uint8_t data);                                            
 uint8_t VICRead(int reg);
 void VICWritePalette(int index,uint8_t data);                                       // $000-$2FF : red, green, blue nibbles
 void VICSelectBank(int bank);                                                       // VIC-II 16K bank 0-3, from CIA2
+void VICSelectRAM(uint8_t *seen);                                                   // The 128K seen as RAM (NULL : the RAM)
 bool VICIsNewMode(void);                                                            // The VIC-III's registers are unlocked.
 uint8_t VICRegister(int reg);                                                       // A register as written.
 bool VICRenderScanline(void);                                                       // The next line : true at a frame's start
