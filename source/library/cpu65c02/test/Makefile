@@ -25,7 +25,7 @@ $(TESTS):
 	git clone -q https://github.com/Klaus2m5/6502_65C02_functional_tests $(TESTS)
 	git -C $(TESTS) checkout -q $(TESTS_VERSION)
 
-$(BUILD)/harness: harness.c dormann.c memory_flat.c memory_x16.c ../src/c02_state.c ../include/c02_execute.h ../include/cpu65c02.h
+$(BUILD)/harness: harness.c dormann.c memory_flat.c memory_x16.c ../src/c02_state.c ../include/c02_execute.h ../include/cpu65c02.h x16_memory.h
 	mkdir -p $(BUILD)
 	$(CC) $(CFLAGS) -o $@ harness.c dormann.c memory_flat.c memory_x16.c ../src/c02_state.c
 
