@@ -650,7 +650,8 @@ KEEPINRAM(bool C65RunScanline(void)) {
  * @brief      Run a frame (a 50th of a second), then read the keyboard.
  *
  * @param[in]  late  Behind the C65's speed : don't draw it, if some have been lately (one in
- *                   MAX_SKIPPED + 1 always is), to catch up. Not used flat out.
+ *                   MAX_SKIPPED + 1 always is), to catch up. Flat out too, so that it is
+ *                   never slower than the C65's speed for drawing.
  *
  * @return     true if it was drawn.
  */
@@ -664,7 +665,8 @@ bool C65RunFrame(bool late) {
     static uint32_t lastDrawn = 0;                                                  // Flat out : drawn a 50th of a second
     if (driveBusyFrames > 0) driveBusyFrames--;
     static int skipped = 0;                                                         // apart.
-    bool draw = C65IsRunningFast() ? COMClock() - lastDrawn >= 20 : (!late || skipped >= MAX_SKIPPED);
+    bool draw = !late || skipped >= MAX_SKIPPED;
+    if (C65IsRunningFast() && COMClock() - lastDrawn < 20) draw = false;
     skipped = draw ? 0 : skipped + 1;
     if (draw) { lastDrawn = COMClock();c65FramesDrawn++; }
     VICSkipDrawing(!draw);

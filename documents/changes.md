@@ -23,6 +23,7 @@ What has changed, newest first, from the commits (their ids are in brackets) ; `
 
 - **Turbo** : `POKE 0,65` makes only the CPU and DMA faster, as on a MEGA65, and `POKE 0,64` stops it. 40MHz on a PC ; on the board 19.7MHz in BASIC and 9.3MHz in multiplex (`8618c6f`).
 - **Frames are skipped when behind**, so programs keep their speed. `$D6FE` counts the frames drawn (`4a2aa5a`).
+- **Flat out is never slower than the C65** for drawing : it skips frames too. Hammer flat out goes from 1.93MHz to 3.54MHz.
 - **Core 1 copies the display out** (`3527ab8`), with one DMA for each row (`cef64a0`).
 - Bitplanes are drawn 8 pixels at a time, and sprites worked out once a line (`b36d2d1`).
 - DMA copies and fills are done in blocks (`73185b7`).
