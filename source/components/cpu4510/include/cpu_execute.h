@@ -295,7 +295,11 @@ void CPUReset(void) {
 //      ESP-IDF compiles with -fno-jump-tables, so a switch is a tree of compares, about 8
 //      for each instruction : this makes it a jump table again, which is half as fast again
 //      on the board (15MHz to 23MHz, emulated, in testcpu). The table is in flash, so the
-//      CPU can't run while the flash cache is off (writing the flash).
+//      CPU can't run while the flash cache is off (writing the flash). (Unless it is put in
+//      internal RAM, as the C65's is by linker.lf.)
+//
+//      Jumping from each opcode's code straight to the next's (computed gotos) was tried, and
+//      is slower on the board : it doubles the size, and the instruction cache is small.
 //
 #define _CPU_JUMPTABLE  __attribute__((optimize("jump-tables","tree-switch-conversion")))
 
@@ -614,6 +618,8 @@ execute:
             case 0xEA:                                                              // EOM (NOP)
                 inhibit = false;
                 break;
+            default:                                                                // (All 256 are here : no need to
+                __builtin_unreachable();                                            // check it is one of them.)
         }
         cycles -= opCycles;lastCycles = opCycles;
         _CPU_TRACK(cycles);

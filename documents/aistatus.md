@@ -112,7 +112,8 @@ Nothing here has been started, and the owner hasn't chosen what is next : ask.
 Loose ends :
 
 - `disks/` is not tracked : C64 games, used for testing. Don't commit them. It isn't in `.gitignore`.
-- **The board can't always keep up.** Measured 23rd December 2026, with the VIC-III's output on core 1 : BASIC 50 frames a second (35% of core 0), the multiplex demo 50 (25 before), hammer 50 with 23 of them drawn (8 before) : frames are skipped to keep up (`C65RunFrame()`). The log (`make serial`) shows it.
+- **The board can't always keep up.** Measured 23rd December 2026, with the VIC-III's output on core 1 : BASIC 50 frames a second (35% of core 0), the multiplex demo 50 (25 before), hammer 50 with 24 of them drawn (8 before) : frames are skipped to keep up (`C65RunFrame()`). The log (`make serial`) shows it.
+- **The CPU core's size matters on the board** (the instruction cache is small). Making it smaller has made it faster each time ; jumping straight from opcode to opcode doubled it, and was 4 to 12% slower. Flat out, multiplex runs the CPU at 7.07MHz, 1.99 times a C65's.
 - `limits.md` says the C65 takes about 65% of a core. That is from before `d0e7f76`, which measured a busy BASIC loop at 49%.
 - `components/c65.md` calls the ROM version 911203. That is its DOS's date, which picks the DMA controller's revision ; everywhere else it is the 911210 ROM.
 - Two comments name documents that aren't here : `gamepad.md` (`hid/src/gamepad/generic.c`) and `debugspec.md` (`cpu4510/debugger/debugger.c`, from another project).
