@@ -182,23 +182,24 @@ static void _Go64(void) {
  *             the C65 (all of it but the sound), core 1 the tasks for the sound (the SIDs),
  *             USB, and the VIC-III's output. On the PC, only the first (it is one thread, on any core).
  *
- *             The C65's parts are timed one frame in 8, so they are not exact. More than 100%
- *             is not possible : if the C65 can't keep up, the frames a second are below 50.
+ *             The C65's parts are timed one frame in 8, so they are not exact. If the C65 can't
+ *             keep up, not all its frames are drawn ; if that isn't enough, there are fewer than 50.
  *
  * @param[in]  all     Microseconds since the last time
  * @param[in]  busy    Those running the C65
  * @param[in]  frames  The C65's frames in it
+ * @param[in]  drawn   Those drawn
  */
 #define LOG_US      (5000000)
 #define TENTHS(t)   (unsigned)((t) * 1000 / all / 10),(unsigned)((t) * 1000 / all % 10)
 
-static void _LogTimes(uint64_t all,uint64_t busy,uint32_t frames) {
+static void _LogTimes(uint64_t all,uint64_t busy,uint32_t frames,uint32_t drawn) {
     static COMTASKTIME tasks[24];
     static const struct { const char *task,*name; } names[] = {
         { "sound","SIDs and sound" },{ "usb","USB" },{ "vic","VIC-III output" },{ "IDLE0","idle" },{ "IDLE1","idle" }
     };
-    unsigned fps = (unsigned)((frames * 10000000ULL / all + 5) / 10);
-    LOG("%u frames a second, %uK of on chip memory free",fps,(unsigned)(COMGetFreeSystemMemory() / 1024));
+    #define RATE(n) (unsigned)(((n) * 10000000ULL / all + 5) / 10)
+    LOG("%u frames a second, %u of them drawn, %uK of on chip memory free",RATE(frames),RATE(drawn),(unsigned)(COMGetFreeSystemMemory() / 1024));
     LOG("Core 0 : C65 %u.%u%%, of which CPU %u.%u%%, DMA %u.%u%%, VIC-III %u.%u%%, CIAs and UART %u.%u%%",
         TENTHS(busy),TENTHS(c65TimeCPU),TENTHS(c65TimeDMA),TENTHS(c65TimeVIC),TENTHS(c65TimeOther));
     LOG("Core 0 : VIC-III's sprites %u.%u%%, waiting for core 1 %u.%u%%, the rest drawing lines",
@@ -240,7 +241,7 @@ int MAINPROGRAM(void) {
     }
     LOG("C65 running at $%04X",cpu4510.pc);
     uint64_t next = COMClockMicroseconds(),busy = 0,logged = next;
-    uint32_t frames = 0;
+    uint32_t frames = 0,drawn = 0;
     while (COMAppRunning()) {
         CTLUpdate();                                                                // Commands from the PC
         bool menu = C65DiskMenuUpdate();                                            // The disk menu (Print Screen)
@@ -248,8 +249,9 @@ int MAINPROGRAM(void) {
         if (C65IsRunningFast()) next = now;                                         // Flat out : no waiting.
         if (now >= next && !CTLIsPaused() && !menu) {
             if (now - next > 10 * FRAME_US) next = now;                             // Too far behind : catch up.
+            bool late = now - next >= FRAME_US;                                     // A frame behind : don't draw this one.
             next += FRAME_US;
-            C65RunFrame();
+            if (C65RunFrame(late)) drawn++;
             if (!booted && go64) _Go64();                                           // -go64 : to C64 mode first.
             if (!booted && !go64 && C65IsReady()) {                                 // Started : the C65's speed (or -fast),
                 booted = true;                                                      // then the command line's load and typing.
@@ -260,8 +262,8 @@ int MAINPROGRAM(void) {
             frames++;
         }
         if (now - logged >= LOG_US) {                                               // Every 5 seconds, how busy.
-            _LogTimes(now - logged,busy,frames);
-            logged = now;busy = 0;frames = 0;
+            _LogTimes(now - logged,busy,frames,drawn);
+            logged = now;busy = 0;frames = drawn = 0;
         }
         COMUpdate();
     }

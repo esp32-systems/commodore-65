@@ -63,4 +63,5 @@ void C65UartWrite(int reg,uint8_t data);
 void C65UartUpdate(void);                                                           // (Each scanline.)
 void C65UartInterrupts(bool irq,bool nmi);                                          // (Its interrupt lines.)
 uint8_t C65MousePot(int axis);                                                      // (1351 mouse)
+extern uint8_t c65FramesDrawn;                                                      // Frames drawn, ever (the low byte)
 extern bool c65FastMode;                                                            // Flat out                                                      // 1351 mouse : 0 X, 1 Y

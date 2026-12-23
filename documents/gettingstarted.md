@@ -126,6 +126,10 @@ Any of a gamepad's buttons is fire. The mouse is a Commodore 1351, as the C65 ex
 
 The emulator normally runs at the C65's own speed. **Flat out**, it runs as fast as it can, and draws the screen 50 times a second : for long calculations, assembling, or loading. How much faster depends on the computer : on the board, about twice the C65's speed (it spends about half its time running the C65); on a PC, typically 20 times or more. (A BASIC FOR loop of 20,000 took 14 seconds normally, 8.5 seconds flat out on the board, and 0.7 seconds on a desktop PC.) The C65's clock (TI, TI$) counts its own time, so it runs fast too. Turn it on and off with F in the disk menu, `-fast` on the PC, or from a program, with bit 0 of $D6FF (`POKE $D6FF,1` on, 0 off). $D6FF is in the UART's space, past its registers; a real C65 would ignore it.
 
+### Keeping up
+
+If a program is too much for the board to run and draw 50 times a second, the C65 still runs at its own speed, and some frames are not drawn : up to 4 in every 5. Only if that isn't enough does it slow down. The log says how many are drawn, and a program can count them with $D6FE, which goes up by 1 (and round from 255 to 0) with each one drawn. The hammer demo shows them.
+
 ### The UART (RS-232)
 
 The C65's own serial port, at $D600, is BASIC's device 2 : `OPEN 128,2,2,CHR$(14)` opens it at 9600 baud, 8 bits, no parity, then `PRINT#128` sends and `GET#128` receives.
@@ -162,7 +166,7 @@ Units 8, 9, 10 and 11 are drives that work as an **SD2IEC** does : each uses a *
 | multiplex | 24 balls bouncing round three bands, from 8 sprites moved down the screen by raster interrupts |
 | music | A tune on both SIDs, all six voices, each voice's note and level |
 | blitter | The DMA controller : fills, chained jobs, copies forwards and backwards, a window drawn by modulo (rectangle) jobs, and how much faster a fill is than the CPU |
-| hammer | Everything at once, as hard as it will go : 1280 x 400, 32 sprites, DMA, the CPU and both SIDs, with the frames a second it manages, and keys 1, 2 and 3 to turn the sprites, DMA and SIDs off and on. 50 is a C65's : on the board it is about 23 |
+| hammer | Everything at once, as hard as it will go : 1280 x 400, 32 sprites, DMA, the CPU and both SIDs, with the frames a second it manages, and keys 1, 2 and 3 to turn the sprites, DMA and SIDs off and on. 50 is a C65's : the board draws only some of them, to keep up, and it shows how many |
 | hello | A BASIC program |
 | helloworld | Prints HELLO WORLD with the Kernal's CHROUT : a skeleton to start from |
 

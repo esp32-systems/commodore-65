@@ -104,6 +104,9 @@ irqFrame    = $41                                   ; Counts frames
 irqFrames   = $50                                   ; Frames this second (decimal, 3 bytes)
 irqDMA      = $53                                   ; 1000s of bytes (decimal, 3 bytes)
 irqCPU      = $56                                   ; Times round the loop (decimal, 3 bytes)
+irqDrawn    = $59                                   ; Frames the emulator drew, and those it
+irqSkipped  = $5C                                   ; didn't (decimal, 3 bytes each)
+irqLast     = $5F                                   ; Its count of those drawn, last time
 irqSecond   = $48                                   ; The clock's second, last time
 irqTemp     = $49
 irqBeat     = $4A                                   ; The tune : counts frames in a step,
@@ -111,6 +114,8 @@ irqNote     = $4B                                   ; and steps.
 irqKick     = $4C                                   ; The drum's pitch, falling
 irqKeys     = $4D                                   ; Keys 1-3 last time, in bits 0-2,
 parts       = $4E                                   ; and what is on : these.
+
+DRAWN       = $D6FE                                 ; The emulator's count of frames drawn
 
 SPRITES_ON  = 1
 DMA_ON      = 2
@@ -701,15 +706,15 @@ EveryFrame:
         ;       Count frames ; when the clock's second changes, show the counts and start again.
         ;       (Reading the hours holds the clock's registers still until the tenths are read.)
         ;
-        sed
-        clc
-        lda     irqFrames
-        adc     #1
-        sta     irqFrames
-        lda     irqFrames+1
-        adc     #0
-        sta     irqFrames+1
-        cld
+        ldx     #irqFrames
+        jsr     CountFrame
+        ldx     #irqDrawn                           ; $D6FE is the emulator's : it goes up when a
+        lda     DRAWN                               ; frame is drawn, so if it hasn't, this one was
+        cmp     irqLast                             ; skipped (it does that if it is behind).
+        sta     irqLast
+        bne     +
+        ldx     #irqSkipped
++       jsr     CountFrame
         lda     CIA1+$0B
         lda     CIA1+$09
         ldx     CIA1+$08
@@ -725,7 +730,27 @@ EveryFrame:
         ldx     #irqCPU
         ldy     #ATCPU
         jsr     ShowCount
+        ldx     #irqDrawn
+        ldy     #80+ATDRAWN
+        jsr     ShowCount
+        ldx     #irqSkipped
+        ldy     #80+ATSKIPPED
+        jsr     ShowCount
 _EFExit:
+        rts
+;
+;       Add 1 to the decimal counter at zero page X (the interrupt's : see Count).
+;
+CountFrame:
+        sed
+        clc
+        lda     0,x
+        adc     #1
+        sta     0,x
+        lda     1,x
+        adc     #0
+        sta     1,x
+        cld
         rts
 
 ;
@@ -799,7 +824,7 @@ OnOffText:
         .text   "on off"
 
 ;
-;       Show the counter at zero page X, on the second row, column Y, and clear it.
+;       Show the counter at zero page X, on the second row, column Y (80 on for the third), and clear it.
 ;
 ShowCount:
         lda     2,x                                 ; (5 digits)
@@ -1052,13 +1077,15 @@ LoadingText:.null   "Hammer : drawing the pictures"
             ;        01234567890123456789012345678901234567890123456789012345678901234567890123456789
 Line1:      .text   " HAMMER, 1280 x 400   Keys : 1 32 sprites on    2 DMA on    3 both SIDs on      "
 Line2:      .text   " Frames a second .....     DMA .....K a second     CPU loops a second .....     "
-Line3:      .text   " The C65 draws 50 frames. Fewer is the emulator not keeping up. Reset to leave. "
+Line3:      .text   " Drawn on the display .....     Skipped, to keep up .....        Reset to leave."
 ATSPRITES   = 42                                    ; Columns, in Line1
 ATDMAON     = 54
 ATSIDS      = 72
 ATFRAMES    = 17                                    ; and in Line2
 ATDMA       = 31
 ATCPU       = 70
+ATDRAWN     = 22                                    ; and in Line3
+ATSKIPPED   = 52
 
 TextRed:    .byte   0,15,15,0,15,0,0,15,15,10,15,5,8,9,9,11     ; The C64's colours
 TextGreen:  .byte   0,15,0,15,0,15,0,15,6,4,7,5,8,15,9,11

@@ -17,7 +17,8 @@
 //
 //      $D000-$D07F     VIC-III             $D600-$D6FF     UART ($D600-$D606), $D607 the
 //                                                          keyboard's extra row, $D6FF
-//                                                          bit 0 runs flat out
+//                                                          bit 0 runs flat out, $D6FE
+//                                                          counts the frames drawn
 //      $D080-$D09F     F011 floppy drive   $D700-$D7FF     DMA controller
 //      $D100-$D3FF     palette (red, green, blue)
 //      $D400-$D5FF     SIDs ($D400 right,  $D800-$DBFF     colour RAM (the first 1K)
@@ -74,7 +75,8 @@ uint8_t C65IORead(uint32_t address) {
             return _ReadSID(addr);
         case 0x06:
             if (addr <= 0x606) return C65UartRead(addr & 7);
-            if (addr == 0x6FF) return 0xFE | (c65FastMode ? 1 : 0);                 // The emulator's : flat out
+            if (addr == 0x6FE) return c65FramesDrawn;                               // The emulator's : frames drawn,
+            if (addr == 0x6FF) return 0xFE | (c65FastMode ? 1 : 0);                 // and flat out
             return 0xFF;
         case 0x07:
             return DMARead(addr & 15);

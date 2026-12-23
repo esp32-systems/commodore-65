@@ -141,6 +141,7 @@ void C65WritePhysical(uint32_t address,uint8_t data) {
     }
 }
 
+uint8_t c65FramesDrawn = 0;
 bool c65FastMode = false;
 
 static char resetTyping[64];                                                        // Typed after a reset, when ready
@@ -493,18 +494,31 @@ bool C65RunScanline(void) {
 
 /**
  * @brief      Run a frame (a 50th of a second), then read the keyboard.
+ *
+ * @param[in]  late  Behind the C65's speed : don't draw it, if some have been lately (one in
+ *                   MAX_SKIPPED + 1 always is), to catch up. Not used flat out.
+ *
+ * @return     true if it was drawn.
  */
-void C65RunFrame(void) {
+#define MAX_SKIPPED     (4)
+
+bool C65RunFrame(bool late) {
     #ifdef CPU_DEBUGGER
     VICSetFrameSkip(DBGIsShowing());                                                // Not over the debugger.
     #endif
     static uint32_t lastDrawn = 0;                                                  // Flat out : drawn a 50th of a second
     if (driveBusyFrames > 0) driveBusyFrames--;
-    bool draw = !C65IsRunningFast() || COMClock() - lastDrawn >= 20;                // apart.
-    if (draw) lastDrawn = COMClock();
+    static int skipped = 0;                                                         // apart.
+    bool draw = C65IsRunningFast() ? COMClock() - lastDrawn >= 20 : (!late || skipped >= MAX_SKIPPED);
+    skipped = draw ? 0 : skipped + 1;
+    if (draw) { lastDrawn = COMClock();c65FramesDrawn++; }
     VICSkipDrawing(!draw);
-    static int timedFrame = 0;
-    timing = (++timedFrame % TIMED_FRAMES) == 0;
+    static uint32_t frame = 0,timedFrame = 0,random = 1;                            // One of each TIMED_FRAMES, at random :
+    if (frame % TIMED_FRAMES == 0) {                                                // else it could be in step with which are
+        random = random * 1103515245u + 12345u;                                     // drawn.
+        timedFrame = (random >> 16) % TIMED_FRAMES;
+    }
+    timing = (frame++ % TIMED_FRAMES) == timedFrame;
     VICSetTiming(timing,TIMED_FRAMES);
     while (!C65RunScanline()) {}
     C65KeyboardUpdate();
@@ -517,4 +531,5 @@ void C65RunFrame(void) {
         c65FastMode = resetWasFast;
         C65TypeText(resetTyping);
     }
+    return draw;
 }

@@ -65,6 +65,8 @@ static uint32_t *line;                                                          
 static uint8_t foreground[SCREEN_WIDTH];                                            // Its foreground pixels (not background)
 static uint32_t *pixel;
 static uint8_t *fgPixel;                                                            // Moves with pixel
+static int collisionFrames;                                                         // Frames left of looking for them, when
+                                                                                    // not drawing (_CollideLine)
 static uint8_t spriteSprite,spriteBackground;                                       // Collisions ($D01E, $D01F)
 static uint32_t *wideLine;                                                          // The same, H1280 (twice as long)
 static bool lineValid[SCREEN_HEIGHT * 2];                                           // The display has it, or will when what is
@@ -631,7 +633,22 @@ static bool _SpritesShowing(void) {
 }
 
 //
-//      Draw a line of the display : the renderer, then the sprites. Not if it is drawn from
+//      Paint a line of the display into a new buffer : the renderer, then the sprites (which
+//      collide). Returns true if it is wide (H1280).
+//
+static bool _PaintLine(int slot) {
+    _NewLine();
+    pixel = line;fgPixel = foreground;
+    bool wide = IS_H1280;
+    if (wide) _RenderBitplane1280(); else renderer();
+    uint64_t t0 = timingScale ? COMClockMicroseconds() : 0;
+    _RenderSprites(wide,slot >= SCREEN_HEIGHT);
+    if (timingScale) vicTimeSprites += (COMClockMicroseconds() - t0) * timingScale;
+    return wide;
+}
+
+//
+//      Draw a line of the display : painted, then output. Not if it is drawn from
 //      the same as it was (and has no sprites : they are drawn, and collide, every time).
 //
 static void _DrawLine(int slot,int row,int rows) {
@@ -640,14 +657,18 @@ static void _DrawLine(int slot,int row,int rows) {
     } else if (_SameLine(false,slot,rows)) {
         return;
     }
-    _NewLine();
-    pixel = line;fgPixel = foreground;
-    bool wide = IS_H1280;
-    if (wide) _RenderBitplane1280(); else renderer();
-    uint64_t t0 = timingScale ? COMClockMicroseconds() : 0;
-    _RenderSprites(wide,slot >= SCREEN_HEIGHT);
-    if (timingScale) vicTimeSprites += (COMClockMicroseconds() - t0) * timingScale;
-    _OutputLine(wide,slot,row,rows);
+    _OutputLine(_PaintLine(slot),slot,row,rows);
+}
+
+//
+//      A line of the display in a frame that isn't drawn : the sprites still collide, if the
+//      program looks at that ($D01E, $D01F or their interrupts, in the last second or so). It
+//      is painted, for its foreground, but not output.
+//
+#define COLLISION_FRAMES (50)
+
+static void _CollideLine(int slot) {
+    if ((collisionFrames > 0 || (registers[0x1A] & 6)) && _SpritesShowing()) _PaintLine(slot);
 }
 
 /**
@@ -669,6 +690,7 @@ bool VICRenderScanline(void) {
             blinkCounter = BLINK_FRAMES;blinkPhase = !blinkPhase;
         }
         endFrame = true;
+        if (collisionFrames > 0) collisionFrames--;
     }
     firstLine = false;
     VICCheckRasterInterrupt();                                                      // Its interrupt, before its cycles.
@@ -700,6 +722,14 @@ bool VICRenderScanline(void) {
                 planes320 = bitplane320;planes640 = bitplane640;
                 _DrawLine(y,y * 3,3);
                 lineValid[SCREEN_HEIGHT + y] = false;                               // (Its odd line is gone.)
+            }
+        } else if (display) {                                                       // Not drawn : only the collisions.
+            bool v400 = IS_V400;
+            planes320 = bitplane320;planes640 = bitplane640;
+            _CollideLine(y);
+            if (v400) {
+                planes320 = bitplane320Odd;planes640 = bitplane640Odd;
+                _CollideLine(SCREEN_HEIGHT + y);
             }
         }
     }
@@ -922,8 +952,12 @@ uint8_t VICRead(int reg) {
         case 0x18:  return registers[0x18] | 1;
         case 0x19:  return interruptStatus | 0x70;
         case 0x1A:  return registers[0x1A] | 0xF0;
-        case 0x1E:  { uint8_t c = spriteSprite;spriteSprite = 0;return c; }         // Collisions : cleared by reading
-        case 0x1F:  { uint8_t c = spriteBackground;spriteBackground = 0;return c; }
+        case 0x1E:case 0x1F: {                                                      // Collisions : cleared by reading
+            uint8_t *which = reg == 0x1E ? &spriteSprite : &spriteBackground;
+            uint8_t c = *which;*which = 0;
+            collisionFrames = COLLISION_FRAMES;
+            return c;
+        }
         case 0x40:case 0x41:case 0x42:case 0x43:case 0x44:case 0x45:case 0x46:case 0x47:
             return memory[_DATAddress(reg - 0x40)];
         default:
