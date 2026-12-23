@@ -15,6 +15,7 @@ This is a summary of the improvements made beyond a stock machine.
 | **1MB of expansion RAM** | As the C65's RAM expansion card would give it ("1024K EXPANSION RAM" at start up, BANK 8-15 in BASIC). On the board it is in the PSRAM. |
 | **Disk images, not disks** | The drives take D81 disk images (800K, as a 1581's) from the SD card (or, built with `USESDCARD` 0, a USB key). DIR, DLOAD, DSAVE and the rest work on them as on real disks; what is written is in the file at once. Two drives. |
 | **The disk menu** | Print Screen opens it, over the C65's screen : choose the disk in drive 0 or 1 from the SD card, take one out, switch flat out on and off, reset the C65 (R), or reset it and run the demo disk's menu (Backspace). The C65 stops while it is open. |
+| **C64 mode's CPU** | A 6510, with the undocumented instructions that C64 games use and the C65's 4510 hasn't got. `-4510` for only the 4510. |
 | **Turbo** | `POKE 0,65`, as on a MEGA65 : only the CPU is faster, up to 40MHz on a PC. `POKE 0,64` stops it. |
 | **Flat out** | Runs as fast as it can, rather than at the C65's speed : about 1.6 times on the board, 20 times or more on a PC. From the disk menu (F), `-fast`, or a program (`POKE $D6FF,1`). |
 | **A PC keyboard** | Mapped to the C65's by position, so it types as the C65's keyboard would; the C65's extra keys are on the PC's (ESC, TAB, ALT, HELP, RUN/STOP and RESTORE on Escape, Tab, Right Alt, Page Up, End and Page Down). |

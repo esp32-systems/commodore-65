@@ -64,6 +64,7 @@ This is the emulator as it is now. Each part's own notes (`documents/components`
 
 - The debugger has one breakpoint, works on the CPU's 64K view of memory (not physical addresses), and can't stop on a memory read or write.
 - While the debugger is showing, or the disk menu is open, the C65 stops.
+- **C64 mode** runs programs on a 6510, which a real C65 doesn't have (`-4510`, or $D6FF bit 1, for only the 4510). It works a line at a time, not a cycle, so programs that change the VIC in the middle of a line, or need exact cycle timing, may not look right.
 - Turbo (`POKE 0,65`) is the MEGA65's only in making the CPU faster : nothing else of the MEGA65's is there, and on the board it is well short of 40MHz (9 to 20MHz).
 - Flat out, the sound plays at the speed the program runs, and the display is drawn 50 times a second, so most of what a fast program draws isn't seen.
 - `control.py` sends a command between frames, so what it reads (the screen, memory, registers) is as the C65 was at the end of a frame.

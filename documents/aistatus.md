@@ -16,6 +16,7 @@ The owner is Paul Robson. The repository is https://codeberg.org/paulscottrobson
 
 - Branch `cpu65c02`, pushed to Codeberg, and not yet merged to `main`. Its first two commits (`b8a6e28`, `dd66ff6`) add a WDC 65C02 core, for a possible Commander X16. **Only the CPU and its tests exist** : nothing in the C65 uses it, and there is no X16 machine (no VERA, no ROM).
 - On top of that, also pushed : the reorganisation of the directories (below), the debugger's keys and its cycles this frame, the log by core, the hammer demo, the disk image fix in `control.py`, the VIC-III's output on core 1, faster drawing, DMA and CPU, frames skipped to keep up, and turbo (`POKE 0,65`).
+- Then, also pushed : a **6510** for programs in C64 mode (`cpu6510_execute.h`), the drives' routines clearing I there, and `changes.md`. Turrican (two disks, undocumented instructions) plays on the board ; Rainbow Islands still does.
 
 ### The reorganisation
 
@@ -66,7 +67,7 @@ run/c65.sh [options]                         run it (build/c65 --help)
 make                                         compile everything for the board (about a minute each)
 make -C source/c65 upload                    build, and write to the board (/dev/ttyACM0)
 make -C source/c65 serial                    the board's log (interactive : picocom)
-make -C source/components/cpu4510/test       4510 against xemu's, 800,000 instructions
+make -C source/components/cpu4510/test       4510 against xemu's, and the 6510 (every opcode, about 186,000 tests)
 make -C source/components/cpu65c02/test      65C02, Klaus Dormann's tests
 make -C source/demos                         the demo disk, build/default.d81
 ```

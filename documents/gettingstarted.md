@@ -37,6 +37,7 @@ Options go after `ARGS=`, in quotes if there is more than one : `make run ARGS="
 | `-run` | Type RUN |
 | `-fast` | Run flat out |
 | `-go64` | Start in C64 mode (it types GO64, and Y). Loading and typing wait for the C64's READY; a C64 program loads at $0801 |
+| `-4510` | C64 mode without the 6510, as on a real C65 (see "C64 mode") |
 | `-debug` | Start in the debugger, stopped before the first instruction |
 | `-control` | Let `control.py` control it, on TCP port 6565 (this computer only) |
 | `-uart` | Connect the C65's UART (RS-232) to TCP port 6511 (this computer only) |
@@ -125,6 +126,12 @@ Any of a gamepad's buttons is fire. The mouse is a Commodore 1351, as the C65 ex
 ### Flat out
 
 The emulator normally runs at the C65's own speed. **Flat out**, it runs as fast as it can, and draws the screen 50 times a second : for long calculations, assembling, or loading. How much faster depends on the computer : on the board, about twice the C65's speed (it spends about half its time running the C65); on a PC, typically 20 times or more. (A BASIC FOR loop of 20,000 took 14 seconds normally, 8.5 seconds flat out on the board, and 0.7 seconds on a desktop PC.) The C65's clock (TI, TI$) counts its own time, so it runs fast too. Turn it on and off with F in the disk menu, `-fast` on the PC, or from a program, with bit 0 of $D6FF (`POKE $D6FF,1` on, 0 off). $D6FF is in the UART's space, past its registers; a real C65 would ignore it.
+
+### C64 mode
+
+`GO64` starts it. A C64 disk goes in unit 8 (Print Screen), then `LOAD"*",8,1` and `RUN`. If a game asks for its other disk, put that in unit 8 from the same menu.
+
+A real C65 runs C64 programs on its 4510, which has other instructions in place of the 6502's undocumented ones, so programs that use those crash. Here, programs in C64 mode are run by a **6510**, which has them. To have only the 4510, as a real C65, use `-4510` on the PC, or `POKE DEC("D6FF"),2` before `GO64`.
 
 ### Turbo
 
