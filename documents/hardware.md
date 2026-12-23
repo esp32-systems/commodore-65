@@ -1,6 +1,6 @@
 # The Hardware, and How the Library Uses It
 
-The emulator runs on an Olimex ESP32-P4-PC (Rev D). This document describes the parts of the board the library uses, how each is set up, and why. The board's manual is documents/ESP32-P4-PC-user-manual.pdf ; the schematic, BOM and Olimex's demo code are on GitHub (https://github.com/OLIMEX/ESP32-P4-PC), where the pin assignments below come from (SOFTWARE/ESP-IDF/p4_board_demo).
+The emulator runs on an Olimex ESP32-P4-PC (Rev D). This document describes the parts of the board the library uses, how each is set up, and why. The board's manual is documents/reference/ESP32-P4-PC-user-manual.pdf ; the schematic, BOM and Olimex's demo code are on GitHub (https://github.com/OLIMEX/ESP32-P4-PC), where the pin assignments below come from (SOFTWARE/ESP-IDF/p4_board_demo).
 
 ## The Board
 

@@ -49,7 +49,7 @@ add_compile_options(-Wall -Wno-unused-variable -Wno-unused-function -Werror -Wno
 #       Include directories : the runtime's, and each part's.
 #
 include_directories(include)
-set(LIBDIR ${ROOTDIR}/library)
+set(LIBDIR ${ROOTDIR}/components)
 include_directories(${LIBDIR}/include)
 foreach(part common display usb keyboard hid sound storage cpu4510 cpu65c02 cia dma vic3 sid c65 control)
     include_directories(${LIBDIR}/${part}/include)

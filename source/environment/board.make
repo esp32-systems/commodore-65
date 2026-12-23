@@ -35,7 +35,7 @@ SDKCONFIG = $(BUILDENVDIR)board/sdkconfig.p4
 #       library's CMakeLists.txt reads it from the environment.
 #
 DEBUGGERSETTING = $(if $(filter 1,$(CPU_DEBUGGER)),ON,OFF)
-LIBRARYSTATE = $(DEBUGGERSETTING) $(shell cd $(ROOTDIR)library ; find . -name '*.[csS]' -o -name CMakeLists.txt -o -name idf_component.yml | sort | xargs ls -l --time-style=+%s | md5sum)
+LIBRARYSTATE = $(DEBUGGERSETTING) $(shell cd $(ROOTDIR)components ; find . -name '*.[csS]' -o -name CMakeLists.txt -o -name idf_component.yml | sort | xargs ls -l --time-style=+%s | md5sum)
 
 PIOENV = APPNAME=$(APPNAME) CPU_DEBUGGER=$(DEBUGGERSETTING) PLATFORMIO_SRC_DIR=$(CURDIR) PLATFORMIO_BUILD_DIR=$(BOARDBUILD)
 PIOPROJECT = -d $(BUILDENVDIR)board

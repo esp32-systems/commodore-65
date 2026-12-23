@@ -10,7 +10,7 @@
 # *******************************************************************************************
 # *******************************************************************************************
 #
-#       It talks to the control part (library/control) over the board's USB-C port, or the
+#       It talks to the control part (components/control) over the board's USB-C port, or the
 #       runtime's TCP port (make run ARGS=-control). The board's log is off while it does.
 #
 #       Files on the storage (SD card) can be listed, copied, renamed and deleted ; so can

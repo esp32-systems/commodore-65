@@ -59,7 +59,7 @@ The emulator is one set of library code. On the board the C65 runs on one of the
 
 ## Documents
 
-`documents/install.md` is how to set up the board and build it, `documents/gettingstarted.md` how to use it (on the board and on the PC, the debugger, `control.py`), `documents/limits.md` what it doesn't do, `documents/rompatch.md` the fixes made to the ROM's bugs, and `documents/scripts` the Python scripts in `source/scripts` (`control.py`, `basic.py` for writing BASIC on the PC, `makedisk.py`, `bin2c.py`).
+`documents/install.md` is how to set up the board and build it, `documents/gettingstarted.md` how to use it (on the board and on the PC, the debugger, `control.py`), `documents/limits.md` what it doesn't do, `documents/rompatch.md` the fixes made to the ROM's bugs, and `documents/scripts` the Python scripts in `source/scripts` (`control.py`, `basic.py` for writing BASIC on the PC, `makedisk.py`, `bin2c.py`). `documents/components` describes each part in `source/components`, `documents/reference` has the C65 specification, the ROM and the board's manual, and `documents/aistatus.md` is where the project is, for an AI (or a person) picking it up.
 
 ## Acknowledgements
 

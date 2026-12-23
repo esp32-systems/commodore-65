@@ -13,11 +13,11 @@ What isn't emulated, or not exactly, is in `limits.md`.
 
 - The source, and the build tools for it (PlatformIO for the board; CMake, a C compiler and SDL3 for the PC). `source/environment` has the makefiles.
 - Python 3, and for `control.py` on the board, pyserial (`pip install pyserial`).
-- The C65 ROM, `documents/c65-system.rom` (version 911210), is built into the emulator. To use another (there were several versions), put it on the SD card as `c65.rom`, in the top directory (on the PC, in `source/runtime/storage`, or name it with `-rom`). It must be 128K. The log says which ROM is used, and a file that isn't 128K is ignored.
+- The C65 ROM, `documents/reference/c65-system.rom` (version 911210), is built into the emulator. To use another (there were several versions), put it on the SD card as `c65.rom`, in the top directory (on the PC, in `source/runtime/storage`, or name it with `-rom`). It must be 128K. The log says which ROM is used, and a file that isn't 128K is ignored.
 
 ## Running it on the PC
 
-In `source/apps/c65` :
+In `source/c65` :
 
 ```
 make run
@@ -56,7 +56,7 @@ The PC's "storage" is the directory `source/runtime/storage` : what is on the SD
 
 ### Running it without make
 
-`make emulator` in `source/apps/c65` builds it as `build/c65` (at the top level) without running it ; `make emulators` at the top builds every application. It can be run from anywhere : its storage (the SD card) is the current directory, or the directory `-storage <dir>` gives. File names can have directories in them (`games/name`), and a full path on the PC is used as it is. `--help` lists the options.
+`make emulator` in `source/c65` builds it as `build/c65` (at the top level) without running it ; `make emulators` at the top builds every application. It can be run from anywhere : its storage (the SD card) is the current directory, or the directory `-storage <dir>` gives. File names can have directories in them (`games/name`), and a full path on the PC is used as it is. `--help` lists the options.
 
 The scripts in `run/` show how. `run/c65.sh` runs it in `source/runtime/storage`, passing its options on ; `run/disk.sh <image>` puts a disk image from the storage in drive 0 and types DIR (`run/disk.sh default.d81`).
 
@@ -69,7 +69,7 @@ build/c65 -storage source/runtime/storage
 ## Running it on the board
 
 1. Put a FAT formatted SD card in the board, with `default.d81` (from `source/runtime/storage`) in its top directory. Without it, the C65 starts with no disk.
-2. Connect the board's USB-C port to the PC, and in `source/apps/c65` :
+2. Connect the board's USB-C port to the PC, and in `source/c65` :
 
     ```
     make upload
