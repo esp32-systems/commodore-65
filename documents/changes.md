@@ -11,6 +11,7 @@ What has changed, newest first, from the commits (their ids are in brackets) ; `
 - **An interrupt waits for one more instruction** on the 6510. Turrican's menu stuck without it.
 - Turrican plays. It uses both disks, one after the other, in unit 8.
 - The log said "Turbo" for a disk's flat out loading.
+- **Smooth scrolling across** : XSCROLL (`$D016` bits 0-2) moves the picture, and the 38 column and 24 row borders are drawn. Before, scrolling games jumped 8 pixels at a time (Armalyte, Turrican).
 
 ### Speed
 

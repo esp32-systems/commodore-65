@@ -34,6 +34,7 @@
 #define FIRST_BADLINE   (0x30)                                                      // Rows can start from here to here
 #define LAST_BADLINE    (0xF7)                                                      // (as the C64's bad lines).
 #define BLINK_FRAMES    (25)
+#define DISPLAY_WIDTH   (SCREEN_WIDTH - LEFT_BORDER - RIGHT_BORDER)
 
 static VICACCESS access;
 static uint8_t *memory;                                                             // RAM, then ROM (the DAT registers, the character ROM)
@@ -182,56 +183,71 @@ static uint8_t fgExpand2[256][16];                                              
         for (int _w = 0;_w < 2*(W);_w++) { *pixel++ = _c;*fgPixel++ = _v >> 1; } \
     }
 
+//
+//      The sides of a line. The C64's modes are moved right by XSCROLL ($D016 bits 0-2), with
+//      background to the left ; what goes past the right is covered by the border. Not in 80
+//      columns, where the ROM leaves it at 1, nor the bitplanes.
+//
+static inline void _LeftSide(bool scrolls) {
+    _Fill(REG_COLOUR(0x20),LEFT_BORDER);
+    if (scrolls) _Fill(REG_COLOUR(0x21),(registers[0x16] & 7) * 2);
+}
+
+static inline void _RightSide(void) {
+    pixel = line + LEFT_BORDER + DISPLAY_WIDTH;fgPixel = foreground + LEFT_BORDER + DISPLAY_WIDTH;
+    _Fill(REG_COLOUR(0x20),RIGHT_BORDER);
+}
+
 #define TEXT_RENDERER(name,COLS,W,MATRIX) \
 static void name(void) { \
     uint8_t *vp = MATRIX + videoCounter,*cp = COLOUR_RAM + videoCounter,*cg = charGen + rowCounter; \
     uint32_t bg = REG_COLOUR(0x21); \
-    _Fill(REG_COLOUR(0x20),LEFT_BORDER); \
+    _LeftSide((COLS) == 40); \
     for (int i = 0;i < COLS;i++) { \
         uint8_t data = cg[(*vp++) << 3],colour = *cp++; \
         _Attributes(&colour,&data); \
         uint32_t fg = palette[colour]; \
         PLOT8(W,data,fg,bg); \
     } \
-    _Fill(REG_COLOUR(0x20),RIGHT_BORDER); \
+    _RightSide(); \
 }
 
 #define ECM_RENDERER(name,COLS,W,MATRIX) \
 static void name(void) { \
     uint8_t *vp = MATRIX + videoCounter,*cp = COLOUR_RAM + videoCounter,*cg = charGen + rowCounter; \
     uint32_t bg[4] = { REG_COLOUR(0x21),REG_COLOUR(0x22),REG_COLOUR(0x23),REG_COLOUR(0x24) }; \
-    _Fill(REG_COLOUR(0x20),LEFT_BORDER); \
+    _LeftSide((COLS) == 40); \
     for (int i = 0;i < COLS;i++) { \
         uint8_t ch = *vp++,data = cg[(ch & 63) << 3]; \
         uint32_t fg = palette[*cp++ & 15]; \
         PLOT8(W,data,fg,bg[ch >> 6]); \
     } \
-    _Fill(REG_COLOUR(0x20),RIGHT_BORDER); \
+    _RightSide(); \
 }
 
 #define MCM_RENDERER(name,COLS,W,MATRIX) \
 static void name(void) { \
     uint8_t *vp = MATRIX + videoCounter,*cp = COLOUR_RAM + videoCounter,*cg = charGen + rowCounter; \
     uint32_t colours[4] = { REG_COLOUR(0x21),REG_COLOUR(0x22),REG_COLOUR(0x23),0 }; \
-    _Fill(REG_COLOUR(0x20),LEFT_BORDER); \
+    _LeftSide((COLS) == 40); \
     for (int i = 0;i < COLS;i++) { \
         uint8_t data = cg[(*vp++) << 3],colour = *cp++; \
         colours[3] = palette[colour & 7]; \
         if (colour & 8) { PLOT4(W,data,colours); } else { PLOT8(W,data,colours[3],colours[0]); } \
     } \
-    _Fill(REG_COLOUR(0x20),RIGHT_BORDER); \
+    _RightSide(); \
 }
 
 #define BITMAP_RENDERER(name,COLS,W,MATRIX,BITMAP) \
 static void name(void) { \
     uint8_t *vp = MATRIX + videoCounter,*bp = BITMAP + (videoCounter << 3) + rowCounter; \
-    _Fill(REG_COLOUR(0x20),LEFT_BORDER); \
+    _LeftSide((COLS) == 40); \
     for (int i = 0;i < COLS;i++) { \
         uint8_t c = *vp++; \
         PLOT8(W,*bp,palette[c >> 4],palette[c & 15]); \
         bp += 8; \
     } \
-    _Fill(REG_COLOUR(0x20),RIGHT_BORDER); \
+    _RightSide(); \
 }
 
 #define MCMBITMAP_RENDERER(name,COLS,W,MATRIX,BITMAP) \
@@ -239,14 +255,14 @@ static void name(void) { \
     uint8_t *vp = MATRIX + videoCounter,*bp = BITMAP + (videoCounter << 3) + rowCounter,*cp = COLOUR_RAM + videoCounter; \
     uint32_t colours[4]; \
     colours[0] = REG_COLOUR(0x21); \
-    _Fill(REG_COLOUR(0x20),LEFT_BORDER); \
+    _LeftSide((COLS) == 40); \
     for (int i = 0;i < COLS;i++) { \
         uint8_t c = *vp++; \
         colours[1] = palette[c >> 4];colours[2] = palette[c & 15];colours[3] = palette[*cp++ & 15]; \
         PLOT4(W,*bp,colours); \
         bp += 8; \
     } \
-    _Fill(REG_COLOUR(0x20),RIGHT_BORDER); \
+    _RightSide(); \
 }
 
 //
@@ -644,6 +660,11 @@ static bool _PaintLine(int slot) {
     uint64_t t0 = timingScale ? COMClockMicroseconds() : 0;
     _RenderSprites(wide,slot >= SCREEN_HEIGHT);
     if (timingScale) vicTimeSprites += (COMClockMicroseconds() - t0) * timingScale;
+    if (!(registers[0x16] & 8) && !wide) {                                          // 38 columns : the border covers 7
+        uint32_t c = REG_COLOUR(0x20),*p = line + LEFT_BORDER;                      // (of 320) pixels of the left, and 9
+        for (int i = 0;i < 7 * 2;i++) p[i] = c;                                     // of the right, sprites and all.
+        for (int i = DISPLAY_WIDTH - 9 * 2;i < DISPLAY_WIDTH;i++) p[i] = c;
+    }
     return wide;
 }
 
@@ -699,7 +720,9 @@ bool VICRenderScanline(void) {
     if (counting && (scanline & 7) == (registers[0x11] & 7)) rowCounter = 0;        // 3 bits are YSCROLL, as the C64's.
     if (scanline >= 50 - TOP_BORDER && scanline < 250 + BOTTOM_BORDER) {
         int y = scanline - (50 - TOP_BORDER);
-        bool display = scanline >= FIRST_LINE && scanline < FIRST_LINE + 200;
+        int cover = (registers[0x11] & 8) ? 0 : 4;                                  // 24 rows : the border covers 4
+        bool display = scanline >= FIRST_LINE + cover &&                            // lines at each end.
+                                scanline < FIRST_LINE + 200 - cover;
         if (!frameSkip && !speedSkip) {
             if (!display && IS_H1280) {                                             // (As wide as the lines.)
                 _NewLine();
@@ -707,6 +730,7 @@ bool VICRenderScanline(void) {
                 _OutputLine(true,y,y * 3,3);
                 lineKeyed[y] = false;
             } else if (!display) {
+                lineValid[SCREEN_HEIGHT + y] = false;                               // (An odd line may have been here.)
                 if (!_SameLine(true,y,3)) {
                     _NewLine();
                     pixel = line;fgPixel = foreground;
