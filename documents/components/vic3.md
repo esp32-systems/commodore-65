@@ -27,6 +27,8 @@ The screen, 640 by 200 with a border (704 by 232), is scaled by 1.5 across and 3
 
 Each line is drawn into a line buffer, and copied to the display only if it is not what is there already (a hash of each line is kept), which saves most of the copying on the board.
 
+On the board, that (the hash, scaling the line and copying it) is done by a task on core 1, `vic3_output.c`, while core 0 carries on with the C65. `vic3.c` draws each line into one of a ring of 8 buffers, and waits only if they are all full. What is on the display is worked out by core 0, and goes with each line, so the cores share nothing else. `DSPGetFrameBuffer()` (the debugger, the disk menu, `control.py shot`) waits for the lines queued. On the PC it is done at once.
+
 Before that, a line is not drawn at all if it is drawn from the same as last frame : a key (a hash) of all it is drawn from is kept for each line : the mode and its registers, the memory it uses, the palette (and a count of writes to it), the row, and for each column the screen, colour and character (or bitmap) bytes it shows. That reads 40 or 80 columns of bytes, not 640 pixels drawn and hashed, so a still screen costs almost nothing : on the board the VIC-III's share of a C65 BASIC screen went from 41% to 10%. Lines with a sprite showing are always drawn (sprites are drawn, and collide, every time), as are the bitplanes and H1280.
 
 The pixels are drawn without branches (the board's RISC-V has no conditional move) : each is the background, with the difference to the foreground masked in, and the foreground flags of a byte are copied from a table.
@@ -51,3 +53,5 @@ As xemu's :
 | --- | --- |
 | `include/vic3_module.h` | The interface |
 | `src/vic3.c` | The emulation |
+| `src/vic3_output.c` | Lines to the display, on the board by core 1 |
+| `include/vic3_module_local.h` | What the two share |

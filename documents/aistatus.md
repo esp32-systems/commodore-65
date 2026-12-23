@@ -15,7 +15,7 @@ The owner is Paul Robson. The repository is https://codeberg.org/paulscottrobson
 ## Where it is now
 
 - Branch `cpu65c02`, two commits ahead of `main` (`b8a6e28`, `dd66ff6`), pushed. They add a WDC 65C02 core, for a possible Commander X16. **Only the CPU and its tests exist** : nothing in the C65 uses it, and there is no X16 machine (no VERA, no ROM).
-- **On top of that, a reorganisation of the directories is in the working tree and NOT committed** (below). Don't discard it : no `git checkout .`, `git stash` or `git clean`. The owner decides when it is committed. `git add -A` would also add `disks/`, which shouldn't go in (below).
+- On top of that, committed and not pushed : the reorganisation of the directories (below), the debugger's keys, the log by core, the hammer demo, the disk image fix in `control.py`, and the VIC-III's output on core 1.
 
 ### The reorganisation
 
@@ -100,7 +100,7 @@ pkill -x c65
 
 Nothing here has been started, and the owner hasn't chosen what is next : ask.
 
-1. Commit the reorganisation, and merge `cpu65c02` through a pull request.
+1. Push, and merge `cpu65c02` through a pull request.
 2. Perhaps the X16 : the core takes about 40% of one of the board's cores at 8MHz, measured on the board (`components/cpu65c02.md`).
 3. From `limits.md` :
     - VIC-III : register changes in the middle of a line (FLI) ; sprites in the top and bottom borders.
@@ -112,6 +112,7 @@ Nothing here has been started, and the owner hasn't chosen what is next : ask.
 Loose ends :
 
 - `disks/` is not tracked : C64 games, used for testing. Don't commit them. It isn't in `.gitignore`.
+- **The board can't always keep up.** Measured 23rd December 2026, with the VIC-III's output on core 1 : BASIC 50 frames a second (35% of core 0), the multiplex demo 33 (25 before), hammer 12 to 13 (8 before). In multiplex core 1 is the limit : 79% of it is the output, about 100us a line, which looks slow for what it does. The log (`make serial`) shows it.
 - `limits.md` says the C65 takes about 65% of a core. That is from before `d0e7f76`, which measured a busy BASIC loop at 49%.
 - `components/c65.md` calls the ROM version 911203. That is its DOS's date, which picks the DMA controller's revision ; everywhere else it is the 911210 ROM.
 - Two comments name documents that aren't here : `gamepad.md` (`hid/src/gamepad/generic.c`) and `debugspec.md` (`cpu4510/debugger/debugger.c`, from another project).

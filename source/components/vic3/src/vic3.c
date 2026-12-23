@@ -28,23 +28,11 @@
 #include <stdlib.h>
 #include <string.h>
 #include "vic3_module.h"
-#include "display_module.h"
+#include "vic3_module_local.h"
 
-#define LEFT_BORDER     (32)                                                        // Screen, in 640 pixel units
-#define RIGHT_BORDER    (32)
 #define FIRST_LINE      (51)                                                        // The display's first line (25 rows)
 #define FIRST_BADLINE   (0x30)                                                      // Rows can start from here to here
 #define LAST_BADLINE    (0xF7)                                                      // (as the C64's bad lines).
-#define TOP_BORDER      (16)
-#define BOTTOM_BORDER   (16)
-#define SCREEN_WIDTH    (640 + LEFT_BORDER + RIGHT_BORDER)
-#define SCREEN_HEIGHT   (200 + TOP_BORDER + BOTTOM_BORDER)
-
-#define OUT_WIDTH       (SCREEN_WIDTH * 3 / 2)                                      // On the display
-#define OUT_HEIGHT      (SCREEN_HEIGHT * 3)
-#define OUT_X           ((DSP_WIDTH - OUT_WIDTH) / 2)
-#define OUT_Y           ((DSP_HEIGHT - OUT_HEIGHT) / 2)
-
 #define BLINK_FRAMES    (25)
 
 static VICACCESS access;
@@ -72,14 +60,16 @@ static int bitplane320[8],bitplane640[8];                                       
 static int bitplane320Odd[8],bitplane640Odd[8];                                     // and the odd ones (V400)
 static int *planes320,*planes640;                                                   // Those used for this line
 
-static uint32_t line[SCREEN_WIDTH];                                                 // The line being drawn
+static uint32_t *line;                                                              // The line being drawn (a buffer from
+                                                                                    // VICOutputBuffer())
 static uint8_t foreground[SCREEN_WIDTH];                                            // Its foreground pixels (not background)
 static uint32_t *pixel;
 static uint8_t *fgPixel;                                                            // Moves with pixel
 static uint8_t spriteSprite,spriteBackground;                                       // Collisions ($D01E, $D01F)
-static uint32_t wideLine[SCREEN_WIDTH * 2];                                         // The line being drawn, H1280
-static uint32_t lineHash[SCREEN_HEIGHT * 2];                                        // What is on the display (V400's odd
-static bool lineValid[SCREEN_HEIGHT * 2];                                           // lines after the others)
+static uint32_t *wideLine;                                                          // The same, H1280 (twice as long)
+static bool lineValid[SCREEN_HEIGHT * 2];                                           // The display has it, or will when what is
+                                                                                    // queued is done (V400's odd lines after
+                                                                                    // the others).
 static uint32_t lineKey[SCREEN_HEIGHT * 2];                                         // What each was drawn from (_LineKey),
 static bool lineKeyed[SCREEN_HEIGHT * 2];                                           // if it was.
 static uint8_t rowsWide[SCREEN_HEIGHT];                                             // Drawn H1280 (WIDE_NOW), and which of
@@ -455,62 +445,38 @@ static void _RenderSprites(int y,bool wide) {
 //
 // *******************************************************************************************
 
-/**
- * @brief      Copy a line to the display, if it has changed : normally 2 pixels to 3
- *             across, in the middle; a wide (H1280) line 1 to 1 across the whole display,
- *             without the side borders.
- *
- * @param      source  The line : SCREEN_WIDTH pixels, or twice that if wide
- * @param[in]  wide    An H1280 line
- * @param[in]  slot    Its place in lineHash[]
- * @param[in]  row     The first display row (of OUT_HEIGHT)
- * @param[in]  rows    How many rows high
- */
-uint64_t vicTimeOutput;                                                             // Microseconds in _OutputLine (the log),
-uint64_t vicTimeSprites;                                                            // and drawing sprites.
-static int timingScale;                                                             // Timed this frame : how many frames it
-                                                                                    // stands for (0 : not timed).
-void VICSetTiming(bool timed,int frames) {
+uint64_t vicTimeOutput;                                                             // Microseconds in _OutputLine and _NewLine
+uint64_t vicTimeSprites;                                                            // (waiting for core 1, or on the PC doing
+static int timingScale;                                                             // its work), and drawing sprites : the log.
+                                                                                    // Timed this frame : how many frames it
+void VICSetTiming(bool timed,int frames) {                                          // stands for (0 : not timed).
     timingScale = timed ? frames : 0;
 }
 
-static void _OutputLineTimed(uint32_t *source,bool wide,int slot,int row,int rows);
-static void _OutputLine(uint32_t *source,bool wide,int slot,int row,int rows) {
-    if (timingScale == 0) { _OutputLineTimed(source,wide,slot,row,rows);return; }
-    uint64_t t0 = COMClockMicroseconds();
-    _OutputLineTimed(source,wide,slot,row,rows);
-    vicTimeOutput += (COMClockMicroseconds() - t0) * timingScale;
+/**
+ * @brief      Get a buffer to draw the next line in. It must then go to _OutputLine().
+ */
+static void _NewLine(void) {
+    uint64_t t0 = timingScale ? COMClockMicroseconds() : 0;
+    line = wideLine = VICOutputBuffer();
+    if (timingScale) vicTimeOutput += (COMClockMicroseconds() - t0) * timingScale;
 }
 
-static void _OutputLineTimed(uint32_t *source,bool wide,int slot,int row,int rows) {
-    int count = wide ? SCREEN_WIDTH * 2 : SCREEN_WIDTH;
-    if (IS_MONO) {                                                                  // No colour : grey.
-        for (int i = 0;i < count;i++) {
-            uint32_t c = source[i];
-            uint32_t g = (((c >> 16) & 0xFF) * 77 + ((c >> 8) & 0xFF) * 150 + (c & 0xFF) * 29) >> 8;
-            source[i] = g * 0x010101;
-        }
-    }
-    uint32_t h1 = 2166136261u ^ (wide ? 1 : 0) ^ (rows << 1),h2 = 0x811C9DC5u ^ 0x5A5A; // FNV-1a, and how it is drawn :
-    for (int i = 0;i < count;i += 2) {                                              // two halves (even and odd pixels),
-        h1 = (h1 ^ source[i]) * 16777619u;                                          // so the multiplies overlap.
-        h2 = (h2 ^ source[i+1]) * 16777619u;
-    }
-    uint32_t hash = h1 ^ (h2 * 0x9E3779B1u);
-    if (lineValid[slot] && lineHash[slot] == hash) return;
-    lineValid[slot] = true;lineHash[slot] = hash;
-    uint8_t *out = DSPRowBuffer();                                                  // Built here (internal RAM), then copied
-    uint8_t *start = out;                                                           // to its rows (on the board, by core 1).
+/**
+ * @brief      Give the line drawn to the output (vic3_output.c), which copies it to the
+ *             display if it has changed. All that is known here about what is on the display
+ *             is worked out here : on the board the output is on the other core.
+ *
+ * @param[in]  wide    An H1280 line (SCREEN_WIDTH * 2 pixels)
+ * @param[in]  slot    Its place in lineValid[]
+ * @param[in]  row     The first display row (of OUT_HEIGHT)
+ * @param[in]  rows    How many rows high
+ */
+static void _OutputLine(bool wide,int slot,int row,int rows) {
+    uint64_t t0 = timingScale ? COMClockMicroseconds() : 0;
     int y = row / 3;
-    bool wholeWidth = wide;
+    bool clearSides = false;
     if (wide) {
-        uint8_t *p = start;
-        uint32_t *s = source + (SCREEN_WIDTH * 2 - DSP_WIDTH) / 2;                  // (The middle 1280.)
-        for (int i = 0;i < DSP_WIDTH;i++) {
-            uint32_t a = *s++;
-            p[0] = a;p[1] = a >> 8;p[2] = a >> 16;
-            p += 3;
-        }
         rowsWide[y] = WIDE_NOW;
     } else {
         if (rowsWide[y] & WIDE_NOW) {                                               // Was wide : both slots' rows need
@@ -518,24 +484,18 @@ static void _OutputLineTimed(uint32_t *source,bool wide,int slot,int row,int row
             lineValid[y] = lineValid[SCREEN_HEIGHT + y] = false;
         }
         int sides = slot < SCREEN_HEIGHT ? WIDE_EVEN : WIDE_ODD;
-        if (rowsWide[y] & sides) {                                                  // This one : black sides, and the
-            rowsWide[y] &= ~sides;                                                  // whole width output.
-            memset(out,0,OUT_X * DSP_BYTES_PER_PIXEL);
-            memset(out + (OUT_X + OUT_WIDTH) * DSP_BYTES_PER_PIXEL,0,(DSP_WIDTH - OUT_X - OUT_WIDTH) * DSP_BYTES_PER_PIXEL);
-            wholeWidth = true;
-        }
-        uint8_t *p = start + OUT_X * DSP_BYTES_PER_PIXEL;
-        for (int i = 0;i < SCREEN_WIDTH;i += 2) {                                   // 2 pixels to 3
-            uint32_t a = source[i],b = source[i+1];
-            p[0] = a;p[1] = a >> 8;p[2] = a >> 16;
-            p[3] = a;p[4] = a >> 8;p[5] = a >> 16;
-            p[6] = b;p[7] = b >> 8;p[8] = b >> 16;
-            p += 9;
+        if (rowsWide[y] & sides) {                                                  // This one.
+            rowsWide[y] &= ~sides;
+            clearSides = true;
         }
     }
-    int width = wholeWidth ? DSP_STRIDE : OUT_WIDTH * DSP_BYTES_PER_PIXEL;
-    int from = wholeWidth ? 0 : OUT_X * DSP_BYTES_PER_PIXEL;
-    DSPRowOutput(out,from,width,OUT_Y + row,rows);
+    VICOUTPUT out = {
+        .slot = slot,.row = row,.rows = rows,.wide = wide,.mono = IS_MONO != 0,
+        .clearSides = clearSides,.always = !lineValid[slot]
+    };
+    lineValid[slot] = true;
+    VICOutputLine(&out);
+    if (timingScale) vicTimeOutput += (COMClockMicroseconds() - t0) * timingScale;
 }
 
 //
@@ -612,13 +572,14 @@ static void _DrawLine(int y,int slot,int row,int rows) {
     } else if (_SameLine(false,slot,rows)) {
         return;
     }
+    _NewLine();
     pixel = line;fgPixel = foreground;
     bool wide = IS_H1280;
     if (wide) _RenderBitplane1280(); else renderer();
     uint64_t t0 = timingScale ? COMClockMicroseconds() : 0;
     _RenderSprites(y,wide);
     if (timingScale) vicTimeSprites += (COMClockMicroseconds() - t0) * timingScale;
-    _OutputLine(wide ? wideLine : line,wide,slot,row,rows);
+    _OutputLine(wide,slot,row,rows);
 }
 
 /**
@@ -651,14 +612,16 @@ bool VICRenderScanline(void) {
         bool display = scanline >= FIRST_LINE && scanline < FIRST_LINE + 200;
         if (!frameSkip && !speedSkip) {
             if (!display && IS_H1280) {                                             // (As wide as the lines.)
+                _NewLine();
                 for (int i = 0;i < SCREEN_WIDTH * 2;i++) wideLine[i] = REG_COLOUR(0x20);
-                _OutputLine(wideLine,true,y,y * 3,3);
+                _OutputLine(true,y,y * 3,3);
                 lineKeyed[y] = false;
             } else if (!display) {
                 if (!_SameLine(true,y,3)) {
+                    _NewLine();
                     pixel = line;fgPixel = foreground;
                     _RenderBorder();
-                    _OutputLine(line,false,y,y * 3,3);
+                    _OutputLine(false,y,y * 3,3);
                 }
             } else if (IS_V400) {                                                   // 400 lines : the even one, 2 rows
                 planes320 = bitplane320;planes640 = bitplane640;                    // high, then the odd one, 1 row.
@@ -946,6 +909,7 @@ void VICInitialise(const VICACCESS *acc,uint8_t *mem) {
             fgExpand1[b][k] = f;fgExpand2[b][k * 2] = fgExpand2[b][k * 2 + 1] = f;
         }
     }
+    VICOutputInitialise();
     VICReset();
 }
 

@@ -55,7 +55,7 @@ You can, of course, use the PC based emulator as well. The primary difference is
 
 ### PC Based Emulator
 
-The emulator is one set of library code. On the board the C65 runs on one of the ESP32-P4's two cores (the other looks after USB and makes the sound); on a PC the same code runs in an SDL window, with the same debugger, the same disk menu and the same `control.py`, the SD card being a directory (the current directory, or `-storage <dir>` ; `make run` uses `source/runtime/storage`). `build/c65 --help` lists the options, and `run/` has scripts that show how to run it. A program can be written and tested on the PC, then run on the board unchanged.
+The emulator is one set of library code. On the board the C65 runs on one of the ESP32-P4's two cores (the other looks after USB, makes the sound, and copies the C65's display out); on a PC the same code runs in an SDL window, with the same debugger, the same disk menu and the same `control.py`, the SD card being a directory (the current directory, or `-storage <dir>` ; `make run` uses `source/runtime/storage`). `build/c65 --help` lists the options, and `run/` has scripts that show how to run it. A program can be written and tested on the PC, then run on the board unchanged.
 
 ## Documents
 

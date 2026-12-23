@@ -179,8 +179,8 @@ static void _Go64(void) {
 
 /**
  * @brief      Log what each core has been doing, as percentages of its time : core 0 runs
- *             the C65 (all of it but the sound), core 1 the tasks for the sound (the SIDs) and
- *             USB. On the PC, only the first (it is one thread, on any core).
+ *             the C65 (all of it but the sound), core 1 the tasks for the sound (the SIDs),
+ *             USB, and the VIC-III's output. On the PC, only the first (it is one thread, on any core).
  *
  *             The C65's parts are timed one frame in 8, so they are not exact. More than 100%
  *             is not possible : if the C65 can't keep up, the frames a second are below 50.
@@ -195,13 +195,13 @@ static void _Go64(void) {
 static void _LogTimes(uint64_t all,uint64_t busy,uint32_t frames) {
     static COMTASKTIME tasks[24];
     static const struct { const char *task,*name; } names[] = {
-        { "sound","SIDs and sound" },{ "usb","USB" },{ "IDLE0","idle" },{ "IDLE1","idle" }
+        { "sound","SIDs and sound" },{ "usb","USB" },{ "vic","VIC-III output" },{ "IDLE0","idle" },{ "IDLE1","idle" }
     };
     unsigned fps = (unsigned)((frames * 10000000ULL / all + 5) / 10);
     LOG("%u frames a second, %uK of on chip memory free",fps,(unsigned)(COMGetFreeSystemMemory() / 1024));
     LOG("Core 0 : C65 %u.%u%%, of which CPU %u.%u%%, DMA %u.%u%%, VIC-III %u.%u%%, CIAs and UART %u.%u%%",
         TENTHS(busy),TENTHS(c65TimeCPU),TENTHS(c65TimeDMA),TENTHS(c65TimeVIC),TENTHS(c65TimeOther));
-    LOG("Core 0 : VIC-III's sprites %u.%u%%, output to the display %u.%u%%, the rest drawing lines",
+    LOG("Core 0 : VIC-III's sprites %u.%u%%, waiting for core 1 %u.%u%%, the rest drawing lines",
         TENTHS(vicTimeSprites),TENTHS(vicTimeOutput));
     int count = COMGetTaskTimes(tasks,24);
     for (int core = 0;core < 2;core++) {                                            // The tasks. Core 0's main task is

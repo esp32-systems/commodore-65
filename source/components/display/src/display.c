@@ -67,6 +67,16 @@ static void _StartRowCopier(void) {
     }
 }
 
+static void (*waitForRows)(void) = NULL;
+
+/**
+ * @brief      Set what DSPGetFrameBuffer() calls first : it should wait until any rows still
+ *             to be output (by another task) have been.
+ */
+void DSPSetWait(void (*wait)(void)) {
+    waitForRows = wait;
+}
+
 /**
  * @return     A row to build (DSP_STRIDE bytes, internal RAM), for DSPRowOutput() : waits
  *             for one to be free.
@@ -172,6 +182,7 @@ void DSPInitialise(void) {
  *             (blue, green, red).
  */
 uint8_t *DSPGetFrameBuffer(void) {
+    if (waitForRows != NULL) waitForRows();                                         // Those not given to the DMA yet.
     while (__atomic_load_n(&rowsWaiting,__ATOMIC_SEQ_CST) != 0) vTaskDelay(1);        // Rows first : they would draw over.
     if (cacheStale) {                                                               // The DMA wrote : what the cache has
         cacheStale = false;                                                         // of it is old.

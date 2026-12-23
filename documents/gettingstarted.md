@@ -75,7 +75,7 @@ build/c65 -storage source/runtime/storage
     make upload
     ```
 
-   This builds it, writes it to the board and restarts it. (`make serial` then shows its log, with what each core is doing every 5 seconds, as percentages of its time : core 0 the C65, core 1 the sound and USB; Ctrl+A Ctrl+X leaves.)
+   This builds it, writes it to the board and restarts it. (`make serial` then shows its log, with what each core is doing every 5 seconds, as percentages of its time : core 0 the C65, core 1 the sound, USB and copying the display out; Ctrl+A Ctrl+X leaves.)
 
 3. The C65 appears on the HDMI monitor. The keyboard, and the mouse and gamepads if you have them (they are optional), go in the board's USB sockets.
 
@@ -162,7 +162,7 @@ Units 8, 9, 10 and 11 are drives that work as an **SD2IEC** does : each uses a *
 | multiplex | 24 balls bouncing round three bands, from 8 sprites moved down the screen by raster interrupts |
 | music | A tune on both SIDs, all six voices, each voice's note and level |
 | blitter | The DMA controller : fills, chained jobs, copies forwards and backwards, a window drawn by modulo (rectangle) jobs, and how much faster a fill is than the CPU |
-| hammer | Everything at once, as hard as it will go : 1280 x 400, 32 sprites, DMA, the CPU and both SIDs, with the frames a second it manages, and keys 1, 2 and 3 to turn the sprites, DMA and SIDs off and on. 50 is a C65's : on the board it is about 8 |
+| hammer | Everything at once, as hard as it will go : 1280 x 400, 32 sprites, DMA, the CPU and both SIDs, with the frames a second it manages, and keys 1, 2 and 3 to turn the sprites, DMA and SIDs off and on. 50 is a C65's : on the board it is about 13 |
 | hello | A BASIC program |
 | helloworld | Prints HELLO WORLD with the Kernal's CHROUT : a skeleton to start from |
 

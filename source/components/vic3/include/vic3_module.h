@@ -40,7 +40,7 @@ bool VICIsNewMode(void);                                                        
 uint8_t VICRegister(int reg);                                                       // A register as written.
 bool VICRenderScanline(void);                                                       // The next line : true at a frame's start
 void VICSetTiming(bool timed,int frames);                                           // Time this frame's output (standing for frames)
-extern uint64_t vicTimeOutput,vicTimeSprites;                                       // Microseconds copying lines out, and
+extern uint64_t vicTimeOutput,vicTimeSprites;                                       // Microseconds giving lines out, and
                                                                                     // drawing sprites (the log)
 void VICCheckRasterInterrupt(void);
 void VICSetFrameSkip(bool skip);
