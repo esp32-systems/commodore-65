@@ -118,6 +118,7 @@ Loose ends :
 
 ## Traps already found
 
+- **The debugger is always there** (Scroll Lock stops the C65 ; Scroll Lock, F5 or Escape runs it). While the C65 runs it must take no other key, or programs lose it. It runs when the key is released, so the C65 doesn't see an Escape. While stopped, `control.py` gets no answer.
 - **`control.py` turns the board's log off** while it is connected, and it comes back when it finishes. Only one program can use the port, so close `make serial` first.
 - **A stale CMake cache.** If a PC build fails with "C compiler is not able to compile a simple test program", or complains of a different source directory, remove that application's `build/emulator` and build again. It happened here after a system update removed `/usr/bin/gmake`.
 - **An old executable.** `make emulators` stops at the first failure and leaves the older files in `build/`. Check it succeeded, and the file's date, before trusting a test.

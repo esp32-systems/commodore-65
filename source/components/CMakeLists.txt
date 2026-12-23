@@ -31,7 +31,7 @@ endforeach()
 #       host sources are built as part of the library. usb/include/tusb_config.h sets it up.
 #
 #
-#       The 4510 debugger (F6), only in applications that ask for it : CPU_DEBUGGER = 1 in the
+#       The 4510 debugger (Scroll Lock), only in applications that ask for it : CPU_DEBUGGER = 1 in the
 #       application's Makefile, which board.make passes in the environment.
 #
 set(CPU_DEBUGGER "$ENV{CPU_DEBUGGER}")

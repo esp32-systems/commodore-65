@@ -10,7 +10,7 @@
 // *******************************************************************************************
 // *******************************************************************************************
 //
-//      The Windows key (or CTRL SHIFT ALT) turns the debugger on, then F6 stops the
+//      Scroll Lock (which is always the debugger's) stops the
 //      program (or start the runtime with make run ARGS=-debug). The CPU runs at 3.5MHz,
 //      as the C65's.
 //
@@ -117,7 +117,7 @@ int MAINPROGRAM(void) {
         if (target > cyclesDone + CPU_HZ / 10) cyclesDone = target - CPU_HZ / 10;    // (Not more than 1/10s behind.)
         if (cyclesDone < target) {
             uint64_t t0 = COMClockMicroseconds();
-            while (cyclesDone < target) cyclesDone += CPUExecute(1000);             // Slices of 1000 cycles, for F6.
+            while (cyclesDone < target) cyclesDone += CPUExecute(1000);             // Slices of 1000 cycles, for the debugger.
             busyUs += COMClockMicroseconds() - t0;
         }
         if (now >= nextFrame) {

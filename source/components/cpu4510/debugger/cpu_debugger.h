@@ -14,9 +14,8 @@
 //      CPUExecute() to call DBGExecute(), which runs it at full speed. The 4510 has no spare
 //      opcode, so breakpoints are CLV ($B8) patched into memory : the emulator stops on a
 //      CLV at a break address (cpu4510.breakAddress[]), and anywhere else it is a CLV. It
-//      starts off : the function keys do nothing until it is turned on, by the Windows key,
-//      or by holding CTRL, SHIFT and ALT together. Then F6 stops it. The runtime's -debug option starts it on
-//      and stopped. See documents/components/cpu4510.md
+//      is always there : Scroll Lock stops the program, and until then the other keys are the
+//      program's. The runtime's -debug option starts it stopped. See documents/components/cpu4510.md
 //
 //      The screen is drawn in the middle of the display's frame buffer, over what is there,
 //      which is put back when it goes. While it shows, the application should not draw
@@ -31,8 +30,8 @@
 #define DBG_BREAK_OPCODE    (0xB8)                                                  // CLV, which stops at a break address.
 
 void DBGStartStopped(void);                                                         // Start in the debugger (-debug)
-void DBGEnable(void);                                                               // Turn it on : the function keys work.
 int DBGExecute(int cycles);                                                         // CPUExecute(), under the debugger
+bool DBGIsStopped(void);                                                            // Stopped : the keys are the debugger's.
 bool DBGIsShowing(void);                                                            // The debugger's screen is on the display.
 int DBGDisassemble(uint16_t address,char *buffer);                                  // One instruction, returns its length.
 int DBGStepOverAddress(uint16_t address);                                           // After a JSR/BSR there, else -1.

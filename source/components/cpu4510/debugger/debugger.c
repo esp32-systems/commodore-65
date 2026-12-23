@@ -13,18 +13,16 @@
 //      the board and in the runtime. Running, the CPU runs at full speed : the breakpoint
 //      and the step over address have CLV ($B8) written over them (the bytes are put back
 //      when it stops), and their addresses put in cpu4510.breakAddress[], so the CPU stops
-//      on a CLV there (cpu4510.breakHit). F6 is checked between calls of CPUExecute().
+//      on a CLV there (cpu4510.breakHit). The keys are checked between calls of CPUExecute().
 //
-//      It starts off : the function keys do nothing (so a program can have them) until it
-//      is turned on, by the Windows key (either), or by CTRL, SHIFT and ALT (either of each)
-//      held down together (the PC's desktop may keep the Windows key for itself), with a
-//      short 220Hz beep. It stays on until the board is reset. While stopped, CPUExecute()
-//      waits here (keeping the display, USB and keys going) until it is told to step or run.
+//      It is always there. While the program runs, Scroll Lock (which stops it) is the only
+//      key it takes, so the program can have the others ; stopped, they are all the
+//      debugger's. While stopped, CPUExecute() waits here (keeping the display, USB and keys
+//      going) until it is told to step or run.
 //
 
 #include "common_module.h"
 #include "keyboard_module.h"
-#include "sound_module.h"
 #include "usb_keycodes.h"
 #include "cpu_module.h"
 #include "cpu_debugger.h"
@@ -37,7 +35,6 @@ DEBUGGERSTATE dbg = {
 };
 
 static bool startStopped = false,started = false;
-static bool enabled = false;                                                        // The function keys work.
 static bool stepRequest = false,resetRequest = false;
 static uint32_t lastKeyCheck,lastDraw;
 
@@ -46,19 +43,6 @@ static uint32_t lastKeyCheck,lastDraw;
  */
 void DBGStartStopped(void) {
     startStopped = true;
-    enabled = true;
-}
-
-/**
- * @brief      Turn the debugger on : F6 stops the program, and the other keys work.
- */
-void DBGEnable(void) {
-    if (!enabled) {
-        LOG("4510 debugger on : F6 stops the program.");
-        SNDBeep(220,150);                                                           // A short beep to say so.
-    }
-    enabled = true;
-    cpu4510.breakEnabled = true;                                                    // A CLV at a break address now stops.
 }
 
 // *******************************************************************************************
@@ -120,6 +104,13 @@ bool DBGIsShowing(void) {
 }
 
 /**
+ * @return     true if the program is stopped, so the keys are the debugger's.
+ */
+bool DBGIsStopped(void) {
+    return !dbg.running;
+}
+
+/**
  * @brief      Stop : the breakpoints out of memory, sound off, the screen showing the PC.
  */
 static void Stop(void) {
@@ -145,7 +136,7 @@ static int StepOne(void) {
 }
 
 /**
- * @brief      Start running (F5, or stepping over a call). If the PC is on a breakpoint,
+ * @brief      Start running (F5, ESC, Scroll Lock, or stepping over a call). If the PC is on a breakpoint,
  *             that instruction is run first, then the breakpoints are patched in.
  *
  * @return     Cycles run getting off the breakpoint.
@@ -174,6 +165,7 @@ static const uint8_t hexKeys[16] = {
 };
 static bool wasDown[256];
 static bool runRequest = false;
+static bool runOnRelease = false;                                                   // Run when the key that asked is up.
 
 /**
  * @brief      Check the keys (at most once a millisecond), acting on those that have gone
@@ -187,16 +179,8 @@ static void Keys(void) {
     for (int i = 0;i < 256;i++) keys[i] = KBDIsUSBKeyDown(i);
     #define PRESSED(k)  (keys[k] && !wasDown[k])
     bool changed = false;
-    if (!enabled) {                                                                 // Off : only the Windows key, or
-        if (keys[KEY_LEFTMETA] || keys[KEY_RIGHTMETA] ||                            // CTRL SHIFT ALT, which turn it on.
-            ((keys[KEY_LEFTCTRL] || keys[KEY_RIGHTCTRL]) &&
-             (keys[KEY_LEFTSHIFT] || keys[KEY_RIGHTSHIFT]) &&
-             (keys[KEY_LEFTALT] || keys[KEY_RIGHTALT]))) DBGEnable();
-        for (int i = 0;i < 256;i++) wasDown[i] = keys[i];
-        return;
-    }
-    if (PRESSED(KEY_F1)) resetRequest = true;                                       // F1 : reset
     if (!dbg.running) {
+        if (PRESSED(KEY_F1)) resetRequest = true;                                   // F1 : reset
         for (int i = 0;i < 16;i++) {                                                // Hex digits into the code address,
             if (PRESSED(hexKeys[i])) {                                              // with SHIFT or CTRL the data address.
                 bool data = KBDIsKeyDown(KBD_MODIFIER);
@@ -206,7 +190,10 @@ static void Keys(void) {
             }
         }
         if (PRESSED(KEY_F2)) { dbg.codeAddress = cpu4510.pc;changed = true; }       // F2 : back to the PC
-        if (PRESSED(KEY_F5)) runRequest = true;                                     // F5 : run
+        if (PRESSED(KEY_F5) || PRESSED(KEY_ESC) || PRESSED(KEY_SCROLLLOCK)) runOnRelease = true;
+        if (runOnRelease && !keys[KEY_F5] && !keys[KEY_ESC] && !keys[KEY_SCROLLLOCK]) {
+            runOnRelease = false;runRequest = true;                                 // F5, ESC, Scroll Lock : run, once it
+        }                                                                           // is up, so the program doesn't see it.
         if (PRESSED(KEY_F7)) stepRequest = true;                                    // F7 : step
         if (PRESSED(KEY_F8)) {                                                      // F8 : step over a call
             dbg.stepBreakpoint = DBGStepOverAddress(cpu4510.pc);
@@ -219,7 +206,7 @@ static void Keys(void) {
         bool showing = !keys[KEY_TAB];                                              // TAB held : the display.
         if (showing != dbg.showing) { dbg.showing = showing;changed = true; }
     } else {
-        if (PRESSED(KEY_F6)) Stop();                                                // F6 : stop
+        if (PRESSED(KEY_SCROLLLOCK)) Stop();                                        // Scroll Lock : stop
     }
     for (int i = 0;i < 256;i++) wasDown[i] = keys[i];
     if (changed) Redraw();
@@ -242,7 +229,7 @@ static void Keys(void) {
 int DBGExecute(int cycles) {
     if (!started) {                                                                 // First time : set up, stopping if -debug.
         started = true;
-        cpu4510.breakEnabled = enabled;                                             // Off : CLV is always CLV.
+        cpu4510.breakEnabled = true;                                                // A CLV at a break address stops.
         cpu4510.breakAddress[0] = cpu4510.breakAddress[1] = -1;
         DBGPlatformStart();
         if (startStopped) Stop();
@@ -259,7 +246,7 @@ int DBGExecute(int cycles) {
             if (wasRunning) { Patch(dbg.breakpoint); } else Redraw();
         }
         if (dbg.running) break;
-        if (runRequest) {                                                           // F5, F8 on a call
+        if (runRequest) {                                                           // F5 etc., F8 on a call
             runRequest = false;
             done += Run();
             break;
