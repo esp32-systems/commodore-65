@@ -14,8 +14,8 @@ The owner is Paul Robson. The repository is https://codeberg.org/paulscottrobson
 
 ## Where it is now
 
-- Branch `cpu65c02`, two commits ahead of `main` (`b8a6e28`, `dd66ff6`), pushed. They add a WDC 65C02 core, for a possible Commander X16. **Only the CPU and its tests exist** : nothing in the C65 uses it, and there is no X16 machine (no VERA, no ROM).
-- On top of that, committed and not pushed : the reorganisation of the directories (below), the debugger's keys, the log by core, the hammer demo, the disk image fix in `control.py`, and the VIC-III's output on core 1.
+- Branch `cpu65c02`, pushed to Codeberg, and not yet merged to `main`. Its first two commits (`b8a6e28`, `dd66ff6`) add a WDC 65C02 core, for a possible Commander X16. **Only the CPU and its tests exist** : nothing in the C65 uses it, and there is no X16 machine (no VERA, no ROM).
+- On top of that, also pushed : the reorganisation of the directories (below), the debugger's keys and its cycles this frame, the log by core, the hammer demo, the disk image fix in `control.py`, the VIC-III's output on core 1, faster drawing, DMA and CPU, frames skipped to keep up, and turbo (`POKE 0,65`).
 
 ### The reorganisation
 
@@ -100,7 +100,7 @@ pkill -x c65
 
 Nothing here has been started, and the owner hasn't chosen what is next : ask.
 
-1. Push, and merge `cpu65c02` through a pull request.
+1. Merge `cpu65c02` through a pull request.
 2. Perhaps the X16 : the core takes about 40% of one of the board's cores at 8MHz, measured on the board (`components/cpu65c02.md`).
 3. From `limits.md` :
     - VIC-III : register changes in the middle of a line (FLI) ; sprites in the top and bottom borders.
