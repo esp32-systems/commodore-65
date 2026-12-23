@@ -34,7 +34,8 @@ typedef struct _DMAAccess {
     void (*writeMemory)(uint32_t address,uint8_t data);
     uint8_t (*readIO)(uint32_t address);
     void (*writeIO)(uint32_t address,uint8_t data);
-} DMAACCESS;
+    uint8_t *(*memory)(uint32_t address,int count,bool write);                      // Where that many bytes are, if all are
+} DMAACCESS;                                                                        // plain memory in one piece, or NULL.
 
 void DMAInitialise(const DMAACCESS *access,const uint8_t *rom);                     // The ROM picks the revision.
 void DMAReset(void);

@@ -128,7 +128,7 @@ void VICOutputLine(const VICOUTPUT *out) {
 #define OUTPUT_CORE     (1)
 #define OUTPUT_PRIORITY (3)                                                         // Below the sound's and USB's : they
                                                                                     // are short, and can't wait.
-#define LINES           (8)                                                         // In the ring (a power of 2)
+#define LINES           (16)                                                       // In the ring (a power of 2)
 
 static uint32_t buffers[LINES][SCREEN_WIDTH * 2];
 static VICOUTPUT outputs[LINES];

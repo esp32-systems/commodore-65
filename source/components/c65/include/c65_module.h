@@ -28,6 +28,7 @@
 bool C65Initialise(const uint8_t *rom);                                             // The machine, reset.
 void C65Reset(void);
 bool C65RunScanline(void);                                                          // true at the end of a frame
+extern uint64_t c65Cycles;                                                          // The CPU's cycles run, ever
 extern uint64_t c65TimeCPU,c65TimeDMA,c65TimeVIC,c65TimeOther;                      // Microseconds in each (C65RunScanline)
 bool C65RunFrame(bool late);                                                        // A frame (not drawn, if late) : true if drawn
 uint8_t C65ReadPhysical(uint32_t address);                                          // 20 bit address

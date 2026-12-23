@@ -9,8 +9,9 @@
 //      Adapted from xemu's (targets/c65/dma65.c), by LGB (Gabor Lenart),
 //      https://github.com/lgblgblgb/xemu, GPL v2 or later. As xemu's : COPY and FILL as
 //      specified, MIX and SWAP as best guessed, no interrupt, and the timing is
-//      approximate. The CPU is stopped while a job runs, which is done a byte at a time, so
-//      the rest of the machine (the display) carries on.
+//      approximate. The CPU is stopped while a job runs, which is done a byte at a time (or,
+//      copying or filling plain memory, a line's worth at a time), so the rest of the machine
+//      (the display) carries on.
 //
 //      Modulo (rectangular) addressing is as the C65 specification (4.3, 4.5.2) describes it,
 //      which xemu (where it is an option) and the MEGA65 (which ignores it) don't follow :
@@ -237,12 +238,74 @@ static int _DMAStep(void) {
 }
 
 /**
+ * @brief      Do as much as there are cycles for of a copy or a fill in one go, if it is all
+ *             plain memory : much quicker than a byte at a time, and the same otherwise. The
+ *             last byte of the job, or of a row, is always left for _DMAStep().
+ *
+ * @param[in]  cycles  Bytes are started until more than this have been used
+ *
+ * @return     Cycles taken : 0 if it can't be done like this.
+ */
+static uint32_t _RunStart(CHANNEL *c,int *count) {                                  // The lowest address of a run ; it is
+    int n = *count,at = c->addr & 0xFFFF;                                           // cut short where the address wraps.
+    if (c->step > 0 && n > 0x10000 - at) n = 0x10000 - at;
+    if (c->step < 0 && n > at + 1) n = at + 1;
+    *count = n;
+    return c->base | at;
+}
+
+static uint8_t *_RunMemory(CHANNEL *c,uint32_t first,int count,bool write) {        // Where its first byte is
+    if (c->step == 0) return mem.memory(first,1,write);
+    if (c->step > 0) return mem.memory(first,count,write);
+    uint8_t *p = mem.memory(first - (count - 1),count,write);
+    return p == NULL ? NULL : p + count - 1;
+}
+
+static int _DMARunOf(int cycles) {
+    if (command < 0 || target.isIO) return 0;
+    bool copy = operation == OP_COPY;
+    if (!copy && operation != OP_FILL) return 0;
+    if (copy && source.isIO) return 0;
+    int cost = copy ? 2 : 1;                                                        // (As _DMAStep.)
+    int count = cycles / cost + 1;
+    int left = (moduloJob ? columns - column : length) - 1;
+    if (count > left) count = left;
+    if (count < 4) return 0;                                                        // (Not worth it.)
+    uint32_t to = _RunStart(&target,&count),from = copy ? _RunStart(&source,&count) : 0;
+    if (count < 4) return 0;
+    uint8_t *t = _RunMemory(&target,to,count,true),*s = NULL;
+    if (t == NULL) return 0;
+    if (copy) {
+        s = _RunMemory(&source,from,count,false);
+        if (s == NULL) return 0;
+        if (source.step == 1 && target.step == 1 && (t <= s || t >= s + count)) {   // Apart, or each read before it is
+            memmove(t,s,count);                                                     // written over.
+        } else if (source.step == -1 && target.step == -1 && (t >= s || t <= s - count)) {
+            memmove(t - (count - 1),s - (count - 1),count);
+        } else {                                                                    // In order : an overlap repeats.
+            int ss = source.step,ts = target.step;
+            for (int i = 0;i < count;i++) { *t = *s;s += ss;t += ts; }
+        }
+    } else if (target.step == 0) {
+        *t = filler;
+    } else {
+        memset(target.step > 0 ? t : t - (count - 1),filler,count);
+    }
+    source.addr += source.step * count;target.addr += target.step * count;
+    if (moduloJob) column += count; else length -= count;
+    return count * cost;
+}
+
+/**
  * @brief      Run the controller, while it is busy, for about that many cycles.
  *
  * @return     Cycles run.
  */
 int DMARun(int cycles) {
     int done = 0;
-    while (status != 0 && done <= cycles) done += _DMAStep();
+    while (status != 0 && done <= cycles) {
+        int run = _DMARunOf(cycles - done);
+        done += run != 0 ? run : _DMAStep();
+    }
     return done;
 }

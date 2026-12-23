@@ -28,7 +28,7 @@ This is a summary of the improvements made beyond a stock machine.
 | | |
 | :-: | --- |
 | **The debugger** | On the board and the PC : Scroll Lock stops the C65 (and starts it again) and shows the CPU's registers, the code (disassembled), the MAP settings and memory. Step, step over, run to a breakpoint, reset; Tab shows the C65's screen meanwhile. |
-| **The log** | On the board's USB-C port (`make serial`) : what it starts with, the ROM and disks, and every 5 seconds what each core is doing (the CPU, DMA, VIC-III and the rest on core 0 ; the SIDs and USB on core 1), the frames a second, and how much memory is free. |
+| **The log** | On the board's USB-C port (`make serial`) : what it starts with, the ROM and disks, and every 5 seconds what each core is doing (the CPU, DMA, VIC-III and the rest on core 0 ; the SIDs and USB on core 1), the frames a second and how many are drawn, the CPU's speed in MHz if it is flat out, and how much memory is free. |
 
 ### Controlling it from the PC (Cross Development)
 

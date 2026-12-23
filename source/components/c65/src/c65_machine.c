@@ -363,6 +363,21 @@ static void _DMAWriteMemory(uint32_t a,uint8_t d) {
     else if (a <= 0xFFFFF) C65WritePhysical(a,d);                                   // (Not above 1MB : nothing there.)
 }
 
+//
+//      Where count bytes from a are, if the two above would just read (or write) them there :
+//      not $00 and $01 (the CPU port) or the ROM, to write. Else NULL.
+//
+static uint8_t *_DMAMemory(uint32_t a,int count,bool write) {
+    uint32_t last = a + count - 1;
+    if (last < (write ? C65_RAM_SIZE : MEMORY_SIZE)) return (write && a < 2) ? NULL : c65Memory + a;
+    if (IS_DMA_EXPANSION(a) && IS_DMA_EXPANSION(last)) {
+        uint32_t offset = (a - DMA_EXPANSION) % C65_EXPANSION_SIZE;
+        return offset + count <= C65_EXPANSION_SIZE ? c65Expansion + offset : NULL;
+    }
+    if (IS_EXPANSION(a) && IS_EXPANSION(last)) return &EXPANSION(a);
+    return NULL;
+}
+
 // *******************************************************************************************
 //
 //                                      Set up and run
@@ -400,7 +415,7 @@ bool C65Initialise(const uint8_t *rom) {
     VICInitialise(&vic,c65Memory);
     CIAInitialise(&c65CIA1,NULL,NULL,_CIA1InA,_CIA1InB,_CIA1Interrupt);
     CIAInitialise(&c65CIA2,_CIA2OutA,NULL,_CIA2InA,_CIA2InB,_CIA2Interrupt);
-    static const DMAACCESS dma = { _DMAReadMemory,_DMAWriteMemory,_DMAReadIO,_DMAWriteIO };
+    static const DMAACCESS dma = { _DMAReadMemory,_DMAWriteMemory,_DMAReadIO,_DMAWriteIO,_DMAMemory };
     DMAInitialise(&dma,rom);
     SIDInitialise(&c65SID[0],SNDGetSampleFrequency());
     SIDInitialise(&c65SID[1],SNDGetSampleFrequency());
@@ -442,6 +457,7 @@ void C65Reset(void) {
  * @return     true at the end of a frame.
  */
 uint64_t c65TimeCPU,c65TimeDMA,c65TimeVIC,c65TimeOther;                             // Microseconds in each, for the log
+uint64_t c65Cycles;                                                                 // The CPU's cycles, ever (the DMA's too)
 static bool timing;                                                                 // Timed : one frame in TIMED_FRAMES,
 #define TIMED_FRAMES    (8)                                                         // counted that many times (reading
                                                                                     // the clock costs, on the board).
@@ -484,6 +500,7 @@ bool C65RunScanline(void) {
         }
     }
     cyclesOver -= cyclesPerLine;
+    c65Cycles += cyclesPerLine;
     if (!timing) { C65UartUpdate();return endFrame; }
     uint64_t t2 = COMClockMicroseconds();
     C65UartUpdate();
@@ -513,12 +530,8 @@ bool C65RunFrame(bool late) {
     skipped = draw ? 0 : skipped + 1;
     if (draw) { lastDrawn = COMClock();c65FramesDrawn++; }
     VICSkipDrawing(!draw);
-    static uint32_t frame = 0,timedFrame = 0,random = 1;                            // One of each TIMED_FRAMES, at random :
-    if (frame % TIMED_FRAMES == 0) {                                                // else it could be in step with which are
-        random = random * 1103515245u + 12345u;                                     // drawn.
-        timedFrame = (random >> 16) % TIMED_FRAMES;
-    }
-    timing = (frame++ % TIMED_FRAMES) == timedFrame;
+    static uint32_t count[2] = { 0,0 };                                             // One in TIMED_FRAMES of those drawn, and
+    timing = (count[draw ? 1 : 0]++ % TIMED_FRAMES) == 0;                           // of those not : they are very different.
     VICSetTiming(timing,TIMED_FRAMES);
     while (!C65RunScanline()) {}
     C65KeyboardUpdate();

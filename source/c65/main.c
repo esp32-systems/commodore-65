@@ -177,6 +177,8 @@ static void _Go64(void) {
     if (go64Stage == 2 && ready) go64 = false;                                      // (The C64's READY : carry on.)
 }
 
+static struct { uint64_t us,cycles;uint32_t frames; } flatOut;                      // The frames run flat out (since the log)
+
 /**
  * @brief      Log what each core has been doing, as percentages of its time : core 0 runs
  *             the C65 (all of it but the sound), core 1 the tasks for the sound (the SIDs),
@@ -213,6 +215,11 @@ static void _LogTimes(uint64_t all,uint64_t busy,uint32_t frames,uint32_t drawn)
             if (tasks[i].us * 1000ULL / all > 0) LOG("Core %d : %s %u.%u%%",core,name,TENTHS(tasks[i].us * 1ULL));
         }
     }
+    if (flatOut.us > 0) {                                                           // Cycles a microsecond is MHz.
+        unsigned mhz = (unsigned)(flatOut.cycles * 100 / flatOut.us),times = (unsigned)(flatOut.frames * FRAME_US * 100ULL / flatOut.us);
+        LOG("Flat out : the C65's CPU at %u.%02uMHz, %u.%02u times its speed",mhz / 100,mhz % 100,times / 100,times % 100);
+    }
+    memset(&flatOut,0,sizeof(flatOut));
     c65TimeCPU = c65TimeDMA = c65TimeVIC = c65TimeOther = vicTimeOutput = vicTimeSprites = 0;
 }
 
@@ -249,6 +256,10 @@ int MAINPROGRAM(void) {
         if (C65IsRunningFast()) next = now;                                         // Flat out : no waiting.
         if (now >= next && !CTLIsPaused() && !menu) {
             if (now - next > 10 * FRAME_US) next = now;                             // Too far behind : catch up.
+            static uint64_t lastFrame = 0,lastCycles = 0;                           // From one frame's start to the next's :
+            static bool lastFast = false;                                           // was that one flat out ?
+            if (lastFast) { flatOut.us += now - lastFrame;flatOut.cycles += c65Cycles - lastCycles;flatOut.frames++; }
+            lastFrame = now;lastCycles = c65Cycles;lastFast = C65IsRunningFast();
             bool late = now - next >= FRAME_US;                                     // A frame behind : don't draw this one.
             next += FRAME_US;
             if (C65RunFrame(late)) drawn++;
