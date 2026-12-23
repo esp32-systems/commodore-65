@@ -263,7 +263,8 @@ class D81:
         while sectors:
             first = sectors.pop(0)
             count = 1
-            while sectors and sectors[0] == first + count and count < CHUNK // 256:
+            while (sectors and sectors[0] == first + count                      # (A run stops at the end of its
+                    and sectors[0] % (CHUNK // 256) != 0):                      # block : the next is another's.)
                 sectors.pop(0)
                 count += 1
             offset = first * 256
