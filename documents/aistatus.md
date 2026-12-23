@@ -14,9 +14,9 @@ The owner is Paul Robson. The repository is https://codeberg.org/paulscottrobson
 
 ## Where it is now
 
-- Branch `cpu65c02`, pushed to Codeberg, and not yet merged to `main`. Its first two commits (`b8a6e28`, `dd66ff6`) add a WDC 65C02 core, for a possible Commander X16. **Only the CPU and its tests exist** : nothing in the C65 uses it, and there is no X16 machine (no VERA, no ROM).
+- Branch `cpu65c02` was merged to `main` on 23rd December 2026. Its first two commits (`b8a6e28`, `dd66ff6`) add a WDC 65C02 core, for a possible Commander X16. **Only the CPU and its tests exist** : nothing in the C65 uses it, and there is no X16 machine (no VERA, no ROM).
 - On top of that, also pushed : the reorganisation of the directories (below), the debugger's keys and its cycles this frame, the log by core, the hammer demo, the disk image fix in `control.py`, the VIC-III's output on core 1, faster drawing, DMA and CPU, frames skipped to keep up, and turbo (`POKE 0,65`).
-- Then, also pushed : a **6510** for programs in C64 mode (`cpu6510_execute.h`), the drives' routines clearing I there, and `changes.md`. Turrican (two disks, undocumented instructions) plays on the board ; Rainbow Islands still does.
+- Then, also pushed : a **6510** for programs in C64 mode (`cpu6510_execute.h`), the drives' routines clearing I there, `changes.md`, and smooth scrolling across (XSCROLL, 38 columns, 24 rows). Rainbow Islands, Turrican, Bubble Bobble and Armalyte play on the board.
 
 ### The reorganisation
 
@@ -92,7 +92,7 @@ pkill -x c65
 
 ## Working rules
 
-- Changes go through a pull request : branch, commit, push, and open it at `https://codeberg.org/paulscottrobson/c65-emulator/compare/main...<branch>` (or ask the owner to). Never commit or push to `main`. Commit or push only when asked.
+- Work on a branch, and merge it to `main` when the owner asks (no pull request is needed). Commit, push or merge only when asked.
 - Commit messages : `Part : what changed`, then why.
 - Source files start with the boxed header (Name, Purpose, Date, Author). Follow the file you are in : comments aligned in a column, `/** @brief */` on functions.
 - Documents are in short plain sentences, with " : " before an explanation. If something the user can see changes, change its document : `limits.md`, `gettingstarted.md`, `components/<part>.md`, `README.md`.
@@ -101,9 +101,8 @@ pkill -x c65
 
 Nothing here has been started, and the owner hasn't chosen what is next : ask.
 
-1. Merge `cpu65c02` through a pull request.
-2. Perhaps the X16 : the core takes about 40% of one of the board's cores at 8MHz, measured on the board (`components/cpu65c02.md`).
-3. From `limits.md` :
+1. Perhaps the X16 : the core takes about 40% of one of the board's cores at 8MHz, measured on the board (`components/cpu65c02.md`).
+2. From `limits.md` :
     - VIC-III : register changes in the middle of a line (FLI) ; sprites in the top and bottom borders.
     - SID : the ADSR bug, combined waveforms, volume register digis ; changes are heard up to 20ms late.
     - DMA : XY_MOD, and the interrupt. MIX and SWAP are best guesses.
