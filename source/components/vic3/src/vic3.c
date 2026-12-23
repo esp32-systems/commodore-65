@@ -159,7 +159,8 @@ static inline void _Attributes(uint8_t *colour,uint8_t *pixels) {
 //      move) : each pixel is the background, or with the difference masked in ; the foreground
 //      flags are copied from a table of each byte's.
 //
-static uint8_t fgExpand1[256][8],fgExpand2[256][16];                                // A byte's foreground flags, W = 1 and 2
+static uint8_t fgExpand1[256][8] __attribute__((aligned(4)));                       // A byte's bits, a byte each (its
+static uint8_t fgExpand2[256][16];                                                  // foreground flags), W = 1 and 2
 
 #define PLOT8(W,data,fg,bg) { \
         uint32_t _d = (data),_b = (bg),_x = (fg) ^ _b; \
@@ -246,23 +247,63 @@ static void name(void) { \
     _Fill(REG_COLOUR(0x20),RIGHT_BORDER); \
 }
 
+//
+//      The bitplanes, 8 pixels at a time : fgExpand1 has a byte's 8 bits as 8 bytes, which are
+//      two words, so each plane's are shifted to its place and ORed in, and the two words are
+//      then the 8 pixels' colour numbers. Disabled planes are not read. The foreground is
+//      plane 2.
+//
+typedef struct {
+    int count;                                                                      // Planes enabled :
+    int address[8],shift[8];                                                        // where each is, and its bit,
+    uint32_t complement;                                                            // Register $3B, for 4 pixels
+    int fgAddress;                                                                  // Plane 2 (if enabled),
+    uint8_t fgEnable,fgComplement;                                                  // $FF or 0
+} PLANES;
+
+static void _GetPlanes(PLANES *s,int *addresses,uint8_t enable) {
+    s->count = 0;
+    for (int p = 0;p < 8;p++) {
+        if (enable & (1 << p)) { s->address[s->count] = addresses[p];s->shift[s->count++] = p; }
+    }
+    s->complement = registers[0x3B] * 0x01010101u;
+    s->fgEnable = (enable & 4) ? 0xFF : 0;
+    s->fgAddress = s->fgEnable ? addresses[2] : 0;
+    s->fgComplement = (registers[0x3B] & 4) ? 0xFF : 0;
+}
+
+static inline uint8_t _FetchPlanes(const PLANES *s,const uint8_t *bp,uint32_t *first,uint32_t *second) {
+    uint32_t a = 0,b = 0;
+    for (int p = 0;p < s->count;p++) {
+        const uint32_t *bits = (const uint32_t *)fgExpand1[bp[s->address[p]]];
+        a |= bits[0] << s->shift[p];b |= bits[1] << s->shift[p];
+    }
+    *first = a ^ s->complement;*second = b ^ s->complement;
+    return (bp[s->fgAddress] & s->fgEnable) ^ s->fgComplement;                      // The foreground's 8 bits
+}
+
+#define PLOT_INDEX4(W,index) \
+    for (int _k = 0;_k < 32;_k += 8) { \
+        uint32_t _c = colours[((index) >> _k) & 0xFF]; \
+        for (int _w = 0;_w < (W);_w++) *out++ = _c; \
+    }
+
 #define BITPLANE_RENDERER(name,COLS,W,ADDRESSES,ENABLE) \
 static void name(void) { \
     uint8_t *bp = ram + (videoCounter << 3) + rowCounter; \
-    uint8_t enable = ENABLE,complement = registers[0x3B]; \
+    PLANES planes;_GetPlanes(&planes,ADDRESSES,ENABLE); \
     _Fill(REG_COLOUR(0x20),LEFT_BORDER); \
+    const uint32_t *colours = palette; \
+    uint32_t *out = pixel; \
+    uint8_t *fg = fgPixel; \
     for (int i = 0;i < COLS;i++) { \
-        uint8_t fetch[8]; \
-        for (int p = 0;p < 8;p++) fetch[p] = bp[ADDRESSES[p]]; \
-        for (int bit = 0x80;bit != 0;bit >>= 1) { \
-            int index = 0; \
-            for (int p = 0;p < 8;p++) if (fetch[p] & bit) index |= (1 << p); \
-            index = (index & enable) ^ complement; \
-            uint32_t c = palette[index]; \
-            for (int w = 0;w < W;w++) { *pixel++ = c;*fgPixel++ = (index >> 2) & 1; } \
-        } \
+        uint32_t first,second; \
+        uint8_t f = _FetchPlanes(&planes,bp,&first,&second); \
+        PLOT_INDEX4(W,first);PLOT_INDEX4(W,second); \
+        memcpy(fg,(W) == 1 ? fgExpand1[f] : fgExpand2[f],8 * (W));fg += 8 * (W); \
         bp += 8; \
     } \
+    pixel = out;fgPixel = fg; \
     _Fill(REG_COLOUR(0x20),RIGHT_BORDER); \
 }
 
@@ -286,23 +327,24 @@ BITPLANE_RENDERER(_RenderBitplane640,80,1,planes640,registers[0x32] & 15)       
  */
 static void _RenderBitplane1280(void) {
     uint8_t *bp = ram + (videoCounter << 3) + rowCounter;
-    uint8_t enable = registers[0x32] & 15,complement = registers[0x3B];
+    PLANES planes;_GetPlanes(&planes,planes640,registers[0x32] & 15);
+    const uint32_t *colours = palette;
     uint32_t *wide = wideLine;
     uint32_t border = REG_COLOUR(0x20);
     for (int i = 0;i < LEFT_BORDER * 2;i++) *wide++ = border;
-    memset(foreground,0,SCREEN_WIDTH);
+    memset(foreground,0,LEFT_BORDER);memset(foreground + LEFT_BORDER + 640,0,RIGHT_BORDER);
     uint8_t *fg = foreground + LEFT_BORDER;
     for (int i = 0;i < 80;i++) {
-        uint8_t fetch[4];
-        for (int p = 0;p < 4;p++) fetch[p] = bp[planes640[p]];
-        for (int bit = 0x80;bit != 0;bit >>= 1) {
-            int index = 0;
-            for (int p = 0;p < 4;p++) if (fetch[p] & bit) index |= (1 << p);
-            index = (index & enable) ^ complement;
-            *wide++ = palette[index & 0x7F];
-            *wide++ = palette[index | 0x80];
-            *fg++ = (index >> 2) & 1;
+        uint32_t index[2];
+        uint8_t f = _FetchPlanes(&planes,bp,&index[0],&index[1]);
+        for (int h = 0;h < 2;h++) {
+            uint32_t n = index[h] & 0x7F7F7F7F;
+            for (int k = 0;k < 4;k++) {
+                wide[0] = colours[n & 0xFF];wide[1] = colours[(n & 0xFF) + 0x80];
+                wide += 2;n >>= 8;
+            }
         }
+        memcpy(fg,fgExpand1[f],8);fg += 8;
         bp += 8;
     }
     for (int i = 0;i < RIGHT_BORDER * 2;i++) *wide++ = border;
@@ -317,9 +359,17 @@ static void _RenderBitplane1280(void) {
 #define SPRITE_X_START  (24)
 #define SPRITE_Y_START  (50)
 
-static uint32_t spriteColour[640];                                                  // The front sprite's colour,
-static uint8_t spriteFront[640];                                                    // its number,
-static uint8_t spriteMask[640];                                                     // and all the sprites, at each pixel
+//
+//      What the sprites show on a line, before it is known what is behind them. Sprites' pixels
+//      are 2 of the 640 (or more), and start on an even one, so these are 320 across.
+//
+#define SPRITE_WIDTH    (320)
+
+static uint32_t spriteColour[SPRITE_WIDTH];                                         // The front sprite's colour,
+static uint8_t spriteBehind[SPRITE_WIDTH];                                          // whether it is behind the foreground,
+static uint8_t spriteMask[SPRITE_WIDTH];                                            // and all the sprites, at each pixel
+static int spriteLeft,spriteRight;                                                  // Where there are any (left to right-1)
+static uint8_t spriteTouching;                                                      // Those on another sprite
 
 static bool spriteOn[8];                                                            // Being shown (its DMA),
 static int spriteRow[8];                                                            // the row (0-20),
@@ -352,91 +402,109 @@ static void _AdvanceSprites(void) {
     }
 }
 
-static inline void _SpritePixels(int n,int x,int count,uint32_t colour) {
-    for (int i = 0;i < count;i++,x++) {
-        if (x < 0 || x >= 640) continue;
-        if (spriteMask[x] == 0) { spriteFront[x] = n;spriteColour[x] = colour; }    // (Lower numbers are drawn first.)
-        spriteMask[x] |= (1 << n);
-    }
+static inline void _SpritePixels(int x,int count,uint8_t bit,uint8_t behind,uint32_t colour) {
+    do {
+        uint8_t m = spriteMask[x];
+        if (m == 0) {                                                               // (Lower numbers are drawn first.)
+            spriteColour[x] = colour;spriteBehind[x] = behind;
+        } else {
+            spriteTouching |= m | bit;                                              // Two or more : they collide.
+        }
+        spriteMask[x++] = m | bit;
+    } while (--count != 0);
 }
 
 /**
- * @brief      Draw the sprites on a line of the 200 line display : in front of or behind
- *             the foreground (register $1B), and the collisions.
- *
- * @param[in]  y     The line, 0-199
+ * @brief      Work out what the sprites show on this line : spriteMask and the rest.
  */
-static void _RenderSprites(int y,bool wide) {
-    bool showing = false;
-    for (int n = 0;n < 8;n++) showing |= spriteOn[n];
-    if (!showing) return;
+static void _BuildSprites(void) {
     uint8_t *pointers,*bank;
-    if (IS_BPM) {                                                                   // (As xemu : a guess.)
-        pointers = ram + 0x07F8;bank = ram;
+    if (IS_BPM) {                                                                   // Bitplanes : the pointers, and the
+        pointers = ram + 0x07F8;bank = ram;                                         // sprites, are in bank 0.
     } else {
         pointers = IS_H640 ? videoMatrix80 + 0x7F8 : videoMatrix40 + 0x3F8;
         bank = bank16K;
     }
-    bool any = false;
-    int left = 640,right = 0;
-    for (int n = 0;n < 8;n++) {                                                     // Sprite 0 first : it is in front.
-        int mask = 1 << n;
+    memset(spriteMask,0,sizeof(spriteMask));
+    spriteLeft = SPRITE_WIDTH;spriteRight = 0;spriteTouching = 0;
+    for (int n = 0;n < 8;n++) {
         if (!spriteOn[n]) continue;
-        bool expandX = (registers[0x1D] & mask) != 0;
-        int row = spriteRow[n];
-        if (!any) { memset(spriteMask,0,sizeof(spriteMask));any = true; }
-        uint8_t *data = bank + (pointers[n] << 6) + row * 3;
-        int x = ((registers[n * 2] | ((registers[0x10] & mask) ? 0x100 : 0)) - SPRITE_X_START) * 2;
-        if (x < left) left = x;
+        uint8_t bit = 1 << n;
+        uint8_t *data = bank + (pointers[n] << 6) + spriteRow[n] * 3;
+        uint32_t bits = (data[0] << 24) | (data[1] << 16) | (data[2] << 8);
+        if (bits == 0) continue;
+        bool multi = (registers[0x1C] & bit) != 0;
+        int step = multi ? 2 : 1;                                                   // Bits a pixel, and
+        int w = (registers[0x1D] & bit) ? step * 2 : step;                          // how wide it is.
+        int x = (registers[n * 2] | ((registers[0x10] & bit) ? 0x100 : 0)) - SPRITE_X_START;
+        int end = x + 24 / step * w;
+        if (x >= SPRITE_WIDTH || end <= 0) continue;
+        if (x < spriteLeft) spriteLeft = x;
+        if (end > spriteRight) spriteRight = end;
+        bool inside = x >= 0 && end <= SPRITE_WIDTH;
+        uint8_t behind = registers[0x1B] & bit;
         uint32_t colours[4] = { 0,REG_COLOUR(0x25),REG_COLOUR(0x27 + n),REG_COLOUR(0x26) };
-        if (registers[0x1C] & mask) {                                               // Multicolour : 2 bit pixels
-            int w = expandX ? 8 : 4;
-            for (int b = 0;b < 3;b++) {
-                for (int s = 6;s >= 0;s -= 2) {
-                    int c = (data[b] >> s) & 3;
-                    if (c != 0) _SpritePixels(n,x,w,colours[c]);
-                    x += w;
-                }
-            }
-        } else {
-            int w = expandX ? 4 : 2;
-            for (int b = 0;b < 3;b++) {
-                for (int m = 0x80;m != 0;m >>= 1) {
-                    if (data[b] & m) _SpritePixels(n,x,w,colours[2]);
-                    x += w;
-                }
+        for (;bits != 0;bits <<= step,x += w) {                                     // (To its last pixel.)
+            int c = multi ? bits >> 30 : (bits >> 31) << 1;
+            if (c == 0) continue;
+            if (inside) {
+                _SpritePixels(x,w,bit,behind,colours[c]);
+            } else {
+                int from = x < 0 ? 0 : x,to = x + w > SPRITE_WIDTH ? SPRITE_WIDTH : x + w;
+                if (from < to) _SpritePixels(from,to - from,bit,behind,colours[c]);
             }
         }
-        if (x > right) right = x;
     }
-    if (!any) return;
-    if (left < 0) left = 0;
-    if (right > 640) right = 640;
-    uint8_t ss = 0,sb = 0;
-    uint32_t *p = line + LEFT_BORDER;
-    uint8_t *fg = foreground + LEFT_BORDER;
-    for (int x = left;x < right;x++) {                                              // Put them on the line.
+    if (spriteLeft < 0) spriteLeft = 0;
+    if (spriteRight > SPRITE_WIDTH) spriteRight = SPRITE_WIDTH;
+}
+
+/**
+ * @brief      Draw the sprites on a line of the display : in front of or behind the
+ *             foreground (register $1B), and the collisions.
+ *
+ * @param[in]  wide    The line is H1280
+ * @param[in]  second  The second (V400) of a line's two : the sprites are the same as on the
+ *                     first, just drawn, so need not be worked out again.
+ */
+static void _RenderSprites(bool wide,bool second) {
+    bool showing = false;
+    for (int n = 0;n < 8;n++) showing |= spriteOn[n];
+    if (!showing) return;
+    if (!second) _BuildSprites();
+    uint8_t sb = 0;
+    uint8_t *fg = foreground + LEFT_BORDER + spriteLeft * 2;
+    uint32_t *p = wide ? wideLine + (LEFT_BORDER + spriteLeft * 2) * 2 : line + LEFT_BORDER + spriteLeft * 2;
+    int step = wide ? 4 : 2;
+    for (int x = spriteLeft;x < spriteRight;x++,fg += 2,p += step) {
         uint8_t m = spriteMask[x];
         if (m == 0) continue;
-        if (m & (m - 1)) ss |= m;                                                   // More than one : collide.
-        if (fg[x]) sb |= m;                                                         // On the foreground : collide.
-        if (!fg[x] || !(registers[0x1B] & (1 << spriteFront[x]))) {
-            if (wide) {
-                wideLine[(LEFT_BORDER + x) * 2] = wideLine[(LEFT_BORDER + x) * 2 + 1] = spriteColour[x];
-            } else {
-                p[x] = spriteColour[x];
+        uint32_t c = spriteColour[x];
+        if (fg[0] | fg[1]) {                                                        // On the foreground : collide.
+            sb |= m;
+            if (spriteBehind[x]) {                                                  // Behind it : only where it isn't.
+                if (wide) {
+                    if (!fg[0]) p[0] = p[1] = c;
+                    if (!fg[1]) p[2] = p[3] = c;
+                } else {
+                    if (!fg[0]) p[0] = c;
+                    if (!fg[1]) p[1] = c;
+                }
+                continue;
             }
         }
+        p[0] = p[1] = c;
+        if (wide) p[2] = p[3] = c;
     }
-    if (ss != 0) {                                                                  // The first collision interrupts.
+    if (spriteTouching != 0) {                                                      // Collisions : an interrupt on the first
         if (spriteSprite == 0) interruptStatus |= 4;
-        spriteSprite |= ss;
+        spriteSprite |= spriteTouching;
     }
     if (sb != 0) {
         if (spriteBackground == 0) interruptStatus |= 2;
         spriteBackground |= sb;
     }
-    if ((ss | sb) != 0) _VICCheckInterrupt();
+    if ((spriteTouching | sb) != 0) _VICCheckInterrupt();
 }
 
 // *******************************************************************************************
@@ -566,7 +634,7 @@ static bool _SpritesShowing(void) {
 //      Draw a line of the display : the renderer, then the sprites. Not if it is drawn from
 //      the same as it was (and has no sprites : they are drawn, and collide, every time).
 //
-static void _DrawLine(int y,int slot,int row,int rows) {
+static void _DrawLine(int slot,int row,int rows) {
     if (_SpritesShowing()) {
         lineKeyed[slot] = false;
     } else if (_SameLine(false,slot,rows)) {
@@ -577,7 +645,7 @@ static void _DrawLine(int y,int slot,int row,int rows) {
     bool wide = IS_H1280;
     if (wide) _RenderBitplane1280(); else renderer();
     uint64_t t0 = timingScale ? COMClockMicroseconds() : 0;
-    _RenderSprites(y,wide);
+    _RenderSprites(wide,slot >= SCREEN_HEIGHT);
     if (timingScale) vicTimeSprites += (COMClockMicroseconds() - t0) * timingScale;
     _OutputLine(wide,slot,row,rows);
 }
@@ -625,12 +693,12 @@ bool VICRenderScanline(void) {
                 }
             } else if (IS_V400) {                                                   // 400 lines : the even one, 2 rows
                 planes320 = bitplane320;planes640 = bitplane640;                    // high, then the odd one, 1 row.
-                _DrawLine(scanline - 50,y,y * 3,2);
+                _DrawLine(y,y * 3,2);
                 planes320 = bitplane320Odd;planes640 = bitplane640Odd;
-                _DrawLine(scanline - 50,SCREEN_HEIGHT + y,y * 3 + 2,1);
+                _DrawLine(SCREEN_HEIGHT + y,y * 3 + 2,1);
             } else {
                 planes320 = bitplane320;planes640 = bitplane640;
-                _DrawLine(scanline - 50,y,y * 3,3);
+                _DrawLine(y,y * 3,3);
                 lineValid[SCREEN_HEIGHT + y] = false;                               // (Its odd line is gone.)
             }
         }
