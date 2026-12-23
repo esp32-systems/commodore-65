@@ -4,6 +4,7 @@
   -type <text>     type something : \n or {return} is RETURN ; {stop}, {f1} etc. are keys
   -run             type RUN
   -go64            start in C64 mode (a C64 program loads at $0801)
+  -4510            C64 mode without the 6510 : only a real C65's CPU
   -fast            run flat out
   -rom <file>      use another ROM (128K), rather than the built in one or c65.rom
 

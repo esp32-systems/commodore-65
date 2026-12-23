@@ -101,7 +101,7 @@ KEEPINRAM(void C65IOWrite(uint32_t address,uint8_t data)) {
         return;
     }
     if (page >= 0x08) { c65Memory[COLOUR_RAM_IO + addr] = data;return; }
-    if ((addr & 0xFF8) == 0x6F0) { C65DriveTrapRequest(addr & 7);return; }         // The drives' patches (both modes)
+    if (addr >= 0x6F0 && addr <= 0x6F9) { C65DriveTrapRequest(addr & 15);return; }  // The ROM's patches (both modes)
     if (!VICIsNewMode()) {
         if (page < 4) VICWrite(addr & 0x3F,data); else _WriteSID(addr,data);
         return;
@@ -121,7 +121,7 @@ KEEPINRAM(void C65IOWrite(uint32_t address,uint8_t data)) {
         case 0x06:
             if (addr <= 0x606) C65UartWrite(addr & 7,data);
             if (addr == 0x607) c65PortD607 = data;
-            if (addr == 0x6FF) C65SetFast(data & 1);                                // The emulator's : flat out
+            if (addr == 0x6FF) { C65SetFast(data & 1);C65SetOnly4510(data & 2); }   // The emulator's : flat out, no 6510
             break;
         case 0x07:
             DMAWrite(addr & 15,data);

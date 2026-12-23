@@ -313,6 +313,34 @@ static const uint8_t driveOriginal[2][8][4] = {
       { 0xFF,0xC0,0x09,0x20 },{ 0xFF,0xC0,0x09,0x20 },{ 0xFF,0xC0,0x09,0x20 },{ 0xFF,0xC0,0x09,0x20 } }
 };
 
+//
+//      C64 mode or C65 mode, for the 6510 (c65_machine.c). The reset vector's routine ($E4B8)
+//      looks for a C64 cartridge, then starts C65 mode ; GO64 and cartridges use the C64's own
+//      ($FCE2). A JSR in each goes by way of six bytes in unused space at $FB97, that write
+//      to $D6F8 or $D6F9 : STA $D6Fn : JMP where the JSR went.
+//
+static const struct { uint16_t at;uint8_t original[3]; } modeCalls[2] = {
+    { 0xE4B8,{ 0x20,0x02,0xFD } },                                                  // C65 mode
+    { 0xFCF2,{ 0x20,0xA6,0xF7 } }                                                   // C64 mode
+};
+
+static void _PatchModes(uint8_t *rom) {
+    for (int i = 0;i < 12;i++) {
+        uint8_t b = rom[C65_MODE_CODE + i];
+        if (b != rom[C65_MODE_CODE] || memcmp(rom + modeCalls[i / 6].at,modeCalls[i / 6].original,3) != 0) {
+            LOG("C64 mode : not this ROM, no 6510");
+            return;
+        }
+    }
+    for (int i = 0;i < 2;i++) {
+        uint16_t to = C65_MODE_CODE + i * 6;
+        const uint8_t *was = modeCalls[i].original;
+        const uint8_t code[6] = { 0x8D,0xF0 + C65_TRAP_C65MODE + i,0xD6,0x4C,was[1],was[2] };
+        memcpy(rom + to,code,6);
+        rom[modeCalls[i].at + 1] = to & 0xFF;rom[modeCalls[i].at + 2] = to >> 8;
+    }
+}
+
 /**
  * @brief      Send the kernal's serial bus routines to the drives, if it is the ROM the
  *             patches are for.
@@ -337,6 +365,7 @@ bool C65PatchDrives(uint8_t *rom) {
             p[0] = 0x8D;p[1] = 0xF0 + f;p[2] = 0xD6;p[3] = 0x60;                    // STA $D6Fn : RTS
         }
     }
+    _PatchModes(rom);
     for (int f = 0;f < 8;f++) {
         uint8_t *p = rom + c64Serial[f];
         p[0] = 0x4C;p[1] = c65DriveTraps[1][f] & 0xFF;p[2] = c65DriveTraps[1][f] >> 8; // JMP to it

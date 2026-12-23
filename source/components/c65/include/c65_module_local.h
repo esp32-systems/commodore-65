@@ -48,7 +48,12 @@ void C65FDCInitialise(void);
 void C65DriveTrap(int function,bool c64);                                           // A patched kernal serial routine
 void C65DriveReset(void);
 void C65DriveBusy(void);                                                            // Flat out for a while
-void C65DriveTrapRequest(int function);                                             // ($D6F0-$D6F7 written)
+void C65DriveTrapRequest(int function);                                             // ($D6F0-$D6F9 written)
+#define C65_TRAP_C65MODE    (8)                                                     // $D6F8 : the C65's reset is running
+#define C65_TRAP_C64MODE    (9)                                                     // $D6F9 : the C64 kernal's is
+#define C65_MODE_CODE       (0xFB97)                                                // Where the patches that write them are
+uint8_t C65FetchCPU(uint16_t address);                                              // For the 6510 core (c65_6510.c)
+void C65WriteCPUTwice(uint16_t address,uint8_t old,uint8_t data);
 extern const uint16_t c65DriveTraps[2][8];                                          // The patched routines : C65, C64
 void C65FDCReset(void);
 uint8_t C65FDCRead(int reg);

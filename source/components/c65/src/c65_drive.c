@@ -913,6 +913,8 @@ void C65DriveTrap(int function,bool c64) {
             break;
     }
     if (st != 0) C65WriteCPU(zp | 0x90,C65ReadCPU(zp | 0x90) | st);
+    if (c64) cpu4510.p &= ~CPU_P_I;                                                 // The C64's all end with CLI, and
+                                                                                    // programs rely on it (Turrican).
     cpu4510.a = a;                                                                  // As if the routine ended with LDA :
     cpu4510.p &= ~(CPU_P_C | CPU_P_N | CPU_P_Z);                                    // callers test the byte by the flags.
     if (a == 0) cpu4510.p |= CPU_P_Z;

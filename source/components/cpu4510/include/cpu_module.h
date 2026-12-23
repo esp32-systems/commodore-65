@@ -39,6 +39,10 @@ typedef struct _CPU4510State {
     bool breakEnabled;                                                              // Debugger : CLV at a break address stops,
     int32_t breakAddress[2];                                                        // (the breakpoint, the step over address, -1 none)
     bool breakHit;                                                                  // and sets this, the PC on the CLV.
+    bool is6510;                                                                    // Code in RAM is the 6510's (CPUSet6510()),
+    uint8_t linesSeen;                                                              // The 6510's : lines it has run an
+                                                                                    // instruction since.
+    bool jammed;                                                                    // and one of its JAMs has stopped it.
     volatile uint8_t lines;                                                         // Interrupt lines, CPU_LINE_xxx
     uint64_t totalCycles;                                                           // Cycles run since the reset.
     uint64_t frameStart;                                                            // It, when the display's frame began : the
@@ -65,11 +69,15 @@ void CPUSetIRQ(bool asserted);                                                  
 void CPUNMI(void);                                                                  // Pulse NMI (edge)
 void CPUSetSlow(bool slow);                                                         // 1MHz (6502 cycles) or 3.5MHz (65CE02 cycles)
 void CPUStopExecution(void);                                                        // End CPUExecute() after this instruction.
+void CPUSet6510(bool is6510);                                                       // Run code in RAM as a 6510 (a reset ends it)
+bool CPUIs6510(uint16_t address);                                                   // Is the code there for the 6510 ?
+int CPU6510Execute(int cycles);                                                     // cpu6510_execute.h : used by CPUExecute()
 
 //
 //      Disassembly (src/cpu_disassemble.c).
 //
 int CPUDisassemble(uint16_t address,uint8_t (*read)(uint16_t),char *buffer);        // Returns the length.
+int CPUDisassemble6510(uint16_t address,uint8_t (*read)(uint16_t),char *buffer);
 
 //
 //      These two are in cpu_execute.h, which one C file of the application includes after

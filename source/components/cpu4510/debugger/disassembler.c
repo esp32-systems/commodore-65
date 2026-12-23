@@ -25,7 +25,7 @@
  * @return     The instruction's length
  */
 int DBGDisassemble(uint16_t address,char *buffer) {
-    return CPUDisassemble(address,CPUPeek,buffer);
+    return CPUIs6510(address) ? CPUDisassemble6510(address,CPUPeek,buffer) : CPUDisassemble(address,CPUPeek,buffer);
 }
 
 /**
@@ -38,6 +38,7 @@ int DBGDisassemble(uint16_t address,char *buffer) {
  */
 int DBGStepOverAddress(uint16_t address) {
     uint8_t op = CPUPeek(address);
+    if (CPUIs6510(address) && op != 0x20) return -1;                                // (The 6510's only call.)
     if (op == 0x20 || op == 0x22 || op == 0x23 || op == 0x63) return (address + 3) & 0xFFFF;
     return -1;
 }

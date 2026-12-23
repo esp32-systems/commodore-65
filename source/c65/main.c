@@ -28,6 +28,7 @@
 //          -run                Type RUN
 //          -fast               Run flat out
 //          -go64               Go to C64 mode (GO64, then Y), before loading and typing
+//          -4510               C64 mode without the 6510 (as a real C65 : see limits.md)
 //
 //      A 128K file c65.rom in the top directory of the SD card (the runtime's storage) is the
 //      ROM, if it is there and there is no -rom. Otherwise it is documents/reference/c65-system.rom,
@@ -67,6 +68,7 @@ static void _Options(void) {
         if (strcmp(option,"-fast") == 0) fastOption = true;
         if (strcmp(option,"-run") == 0) runProgram = true;
         if (strcmp(option,"-go64") == 0) go64 = true;
+        if (strcmp(option,"-4510") == 0) C65SetOnly4510(true);
         if (value == NULL) continue;
         if (strcmp(option,"-disk") == 0) disks[0] = value;
         for (int d = 1;d < C65_UNITS;d++) {
@@ -219,7 +221,7 @@ static void _LogTimes(uint64_t all,uint64_t busy,uint32_t frames,uint32_t drawn)
     if (faster.us > 0) {                                                            // Cycles a microsecond is MHz.
         unsigned mhz = (unsigned)(faster.cycles * 100 / faster.us);
         unsigned times = (unsigned)(faster.cycles * 100 * FRAME_US / (faster.us * VIC_LINES_PER_FRAME * VIC_FAST_CYCLES));
-        LOG("%s : the C65's CPU at %u.%02uMHz, %u.%02u times its speed",C65IsRunningFast() ? "Flat out" : "Turbo",
+        LOG("%s : the C65's CPU at %u.%02uMHz, %u.%02u times its speed",C65IsTurbo() ? "Turbo" : "Flat out",
             mhz / 100,mhz % 100,times / 100,times % 100);
     }
     memset(&faster,0,sizeof(faster));

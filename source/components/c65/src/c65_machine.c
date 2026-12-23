@@ -178,7 +178,34 @@ static void _Map(uint8_t a,uint8_t x,uint8_t y,uint8_t z) {
 #define CPU_POINTER(a)          _Pointer(a)
 #define CPU_CODE(a)             _Code(a)
 #define CPU_MAP(a,x,y,z)        _Map(a,x,y,z)
+#define CPU_HAS_6510                                                                // (c65_6510.c, for C64 mode)
+#define CPU_IS_ROM(a)           (readMap[(a) >> 12] + (a) - C65_RAM_SIZE < C65_ROM_SIZE)
 #include "cpu_execute.h"
+
+//
+//      The same for the 6510 core, which is slower and in flash.
+//
+uint8_t C65FetchCPU(uint16_t address) {
+    return *_Pointer(address);
+}
+
+void C65WriteCPUTwice(uint16_t address,uint8_t old,uint8_t data) {
+    _WriteRMW(address,old,data);
+}
+
+//
+//      In C64 mode, code in RAM is run by the 6510, unless it has been asked not to be
+//      ($D6FF bit 1, or -4510) : a real C65 has only the 4510. Two of the ROM's routines are
+//      patched (c65_patches.c) to say which mode it is : the C64 kernal's reset, and the C65's.
+//
+static bool c64Mode = false,only4510 = false;
+
+void C65SetOnly4510(bool only) {
+    if (only == only4510) return;
+    only4510 = only;
+    CPUSet6510(c64Mode && !only4510);
+    CPUStopExecution();
+}
 
 /**
  * @brief      Write a physical address : the CPU port at 0 and 1, RAM, and not the ROM.
@@ -540,7 +567,7 @@ void C65Reset(void) {
     c65PortD607 = 0xFF;
     irqCIA = irqVIC = false;nmiLevel = 0;
     cpu4510.lines = 0;
-    turbo = false;
+    turbo = false;c64Mode = false;
     _SpeedChanged(true);
     cyclesOver = 0;
     C65KeyboardUpdate();
@@ -577,6 +604,12 @@ static void _DriveTrap(void) {
     int f = trapFunction;
     trapFunction = -1;
     uint16_t at = cpu4510.pc - 3;
+    if (f >= C65_TRAP_C65MODE) {                                                    // Not a drive's : C65 or C64 mode.
+        if (at != C65_MODE_CODE + (f - C65_TRAP_C65MODE) * 6) return;
+        c64Mode = (f == C65_TRAP_C64MODE);
+        CPUSet6510(c64Mode && !only4510);
+        return;
+    }
     if (at == c65DriveTraps[0][f]) C65DriveTrap(f,false);
     else if (at == c65DriveTraps[1][f]) C65DriveTrap(f,true);
 }

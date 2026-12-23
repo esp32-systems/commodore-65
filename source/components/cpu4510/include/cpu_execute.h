@@ -47,6 +47,11 @@
 //      that keeps time by the CPU's clock (e.g. the CIAs' timers). An access sees the count
 //      at the end of the instruction it is in.
 //
+//      With CPU_HAS_6510 defined, the application also has the 6510 core (cpu6510_execute.h, in
+//      another file), and CPU_IS_ROM(address) says if code there is in ROM. After CPUSet6510(true)
+//      code that isn't in ROM is run by the 6510, for a C64's programs, and the ROM by this,
+//      one instruction at a time : the C65's C64 mode ROM has some of the 4510's instructions.
+//
 //      With CPU_DEBUGGER defined (the library defines it), CPUExecute() goes through the
 //      debugger (debugger/cpu_debugger.h). It reads memory for its display with CPU_FETCH,
 //      and needs CPU_POINTER(address) : a pointer to the byte CPU_FETCH reads there, for
@@ -112,6 +117,7 @@ void CPUReset(void) {
     cpu4510.lastCycles = 0;
     cpu4510.lines = 0;
     cpu4510.breakHit = false;
+    cpu4510.is6510 = cpu4510.jammed = false;
     cpu4510.totalCycles = cpu4510.frameStart = 0;
     #ifdef CPU_TRACK_CYCLES
     _cpuCycleEnd = 0;_cpuCyclesLeft = 0;
@@ -308,10 +314,20 @@ void CPUReset(void) {
 #ifndef CPU_POINTER                                                                 // CPUExecute() (at the end) goes through
 #error "Define CPU_POINTER(address) (where CPU_FETCH reads it) for the debugger"   // the debugger.
 #endif
-_CPU_JUMPTABLE KEEPINRAM(int CPUExecuteInstructions(int cycles)) {
+#define _CPU_RUN        CPUExecuteInstructions
 #else
-_CPU_JUMPTABLE KEEPINRAM(int CPUExecute(int cycles)) {
+#define _CPU_RUN        CPUExecute
 #endif
+
+#ifdef CPU_HAS_6510
+#define _CPU_RUN4510    _CPU4510Execute                                             // (_CPU_RUN picks between them, below.)
+#else
+#define _CPU_RUN4510    _CPU_RUN
+#endif
+#ifdef CPU_HAS_6510
+static
+#endif
+_CPU_JUMPTABLE KEEPINRAM(int _CPU_RUN4510(int cycles)) {
     int requested = cycles;
     uint32_t a = cpu4510.a,x = cpu4510.x,y = cpu4510.y,z = cpu4510.z;              // Registers into locals.
     uint32_t s = cpu4510.s,sph = cpu4510.sph,bp = cpu4510.b << 8;
@@ -680,6 +696,33 @@ stopped:
 #undef INTERRUPT
 #undef _CPU_TRACK
 #undef _CPU_JUMPTABLE
+
+/**
+ * @brief      Is the code at an address for the 6510 ? (Always false without one.)
+ */
+bool CPUIs6510(uint16_t address) {
+    #ifdef CPU_HAS_6510
+    return cpu4510.is6510 && !CPU_IS_ROM(address);
+    #else
+    return false;
+    #endif
+}
+
+#ifdef CPU_HAS_6510
+/**
+ * @brief      Run the 4510, or whichever of it and the 6510 the code is for.
+ */
+KEEPINRAM(int _CPU_RUN(int cycles)) {
+    if (__builtin_expect(!cpu4510.is6510,1)) return _CPU4510Execute(cycles);
+    int done = 0;
+    cpu4510.lines &= ~CPU_LINE_STOP;
+    while (done < cycles && cpu4510.is6510) {
+        done += CPUIs6510(cpu4510.pc) ? CPU6510Execute(cycles - done) : _CPU4510Execute(1);
+        if (cpu4510.breakHit || (cpu4510.lines & CPU_LINE_STOP)) break;             // (The next call clears the stop.)
+    }
+    return done;
+}
+#endif
 
 #ifdef CPU_DEBUGGER
 /**

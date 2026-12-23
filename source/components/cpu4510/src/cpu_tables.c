@@ -64,3 +64,10 @@ const uint8_t cpuCyclesSlow[256] = {
     2,6,2,8,3,3,5,5,2,2,2,2,4,4,6,6,
     2,5,5,8,4,4,6,6,2,4,2,7,4,4,7,7,
 };
+
+//
+//      The 6510's undocumented opcodes, a bit each.
+//
+const uint32_t cpu6510Undocumented[8] = {
+    0x9C9C989C,0x9C9C888C,0x9C9C889C,0x9C9C889C,0xD88C8A8D,0x888C8888,0x9C9C888C,0x9C9C888C
+};

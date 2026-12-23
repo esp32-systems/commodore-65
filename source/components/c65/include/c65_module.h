@@ -43,6 +43,7 @@ bool C65DiskMenuUpdate(void);
 void C65SetFast(bool fast);                                                         // Flat out (also $D6FF bit 0)
 bool C65IsFast(void);
 bool C65IsTurbo(void);                                                              // POKE 0,65 : only the CPU is faster
+void C65SetOnly4510(bool only);                                                     // No 6510 in C64 mode (also $D6FF bit 1)
 bool C65IsRunningFast(void);                                                        // Flat out, or the drives busy
 bool C65IsReady(void);                                                              // The screen says READY.
 void C65ResetAndType(const char *text);                                             // Reset, then type when READY.                                                       // Print Screen : the disk menu (true : open)
