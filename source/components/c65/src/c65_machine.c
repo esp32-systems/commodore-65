@@ -41,6 +41,8 @@ uint8_t c65ExpansionControl = 0;
 #define DMA_EXPANSION   (0x400000)
 #define IS_DMA_EXPANSION(p) ((p) - DMA_EXPANSION < DMA_EXPANSION && c65Expansion != NULL)
 
+static void _SetPages(bool all);
+
 /**
  * @brief      Write the RAM expansion controller's register ($D0A0).
  *
@@ -48,6 +50,7 @@ uint8_t c65ExpansionControl = 0;
  */
 void C65SetExpansionControl(uint8_t data) {
     c65ExpansionControl = data & 15;
+    _SetPages(true);                                                                // (Which half the CPU sees.)
     if (c65Expansion == NULL || !(data & 4)) { VICSelectRAM(NULL);return; }
     VICSelectRAM(c65Expansion + ((data & 1) ? CPU_WINDOW : 0) + 0x40000 + ((data & 2) ? 0x20000 : 0));
 }
@@ -68,47 +71,95 @@ static int nmiLevel;                                                            
 //
 // *******************************************************************************************
 
-static uint8_t _ReadOther(uint32_t p) {
+//
+//      Most memory is reached through readPage and writePage : for each 4K, where address 0
+//      would be if all of it were like that 4K, so an address is just added. They are NULL if
+//      the 4K isn't all plain memory (I/O, or ROM to write) ; that goes by readMap and
+//      writeMap. $00 and $01 are never written directly, as they may be the CPU port.
+//
+static uint8_t *readPage[16],*writePage[16];
+
+static __attribute__((noinline)) KEEPINRAM(uint8_t _ReadOther(uint16_t a)) {
+    uint32_t p = readMap[a >> 12] + a;
+    if (p < MEMORY_SIZE) return c65Memory[p];
     if (p >= IO_START) return C65IORead(p);
-    p &= 0xFFFFF;
-    return C65ReadPhysical(p);
+    return C65ReadPhysical(p & 0xFFFFF);
 }
 
 static inline __attribute__((always_inline)) uint8_t _Read(uint16_t a) {
-    uint32_t p = readMap[a >> 12] + a;
-    if (__builtin_expect(p < MEMORY_SIZE,1)) return c65Memory[p];
-    return _ReadOther(p);
+    const uint8_t *page = readPage[a >> 12];
+    return __builtin_expect(page != NULL,1) ? page[a] : _ReadOther(a);
 }
 
-static void _WriteOther(uint32_t p,uint8_t d) {
-    if (p >= IO_START) C65IOWrite(p,d); else C65WritePhysical(p & 0xFFFFF,d);
+static __attribute__((noinline)) KEEPINRAM(void _WriteOther(uint16_t a,uint8_t d)) {
+    uint32_t p = writeMap[a >> 12] + a;
+    if (p >= 2 && p < C65_RAM_SIZE) c65Memory[p] = d;
+    else if (p >= IO_START) C65IOWrite(p,d);
+    else C65WritePhysical(p & 0xFFFFF,d);
 }
 
 static inline __attribute__((always_inline)) void _Write(uint16_t a,uint8_t d) {
-    uint32_t p = writeMap[a >> 12] + a;
-    if (__builtin_expect(p >= 2 && p < C65_RAM_SIZE,1)) c65Memory[p] = d; else _WriteOther(p,d);
+    uint8_t *page = writePage[a >> 12];
+    if (__builtin_expect(page != NULL && a >= 2,1)) page[a] = d; else _WriteOther(a,d);
 }
 
 //
 //      A read-modify-write writes I/O twice, the old value then the new (as xemu, and the
 //      6502 : some programs rely on it).
 //
-static void _WriteRMW(uint16_t a,uint8_t old,uint8_t d) {
+static __attribute__((noinline)) KEEPINRAM(void _WriteRMWOther(uint16_t a,uint8_t old,uint8_t d)) {
     uint32_t p = writeMap[a >> 12] + a;
     if (p >= IO_START) C65IOWrite(p,old);
-    _Write(a,d);
+    _WriteOther(a,d);
+}
+
+static inline __attribute__((always_inline)) void _WriteRMW(uint16_t a,uint8_t old,uint8_t d) {
+    uint8_t *page = writePage[a >> 12];
+    if (__builtin_expect(page != NULL && a >= 2,1)) page[a] = d; else _WriteRMWOther(a,old,d);
 }
 
 //
 //      Where the CPU reads an address, for the debugger (and its instructions : I/O is
 //      never run, so the debugger reads it without the side effects of reading I/O).
 //
-static inline __attribute__((always_inline)) uint8_t *_Pointer(uint16_t a) {
+static __attribute__((noinline)) uint8_t *_Pointer(uint16_t a) {
     uint32_t p = readMap[a >> 12] + a;
-    if (__builtin_expect(p < MEMORY_SIZE,1)) return c65Memory + p;
+    if (p < MEMORY_SIZE) return c65Memory + p;
     if (IS_EXPANSION(p)) return &EXPANSION(p);                                      // (Code can run there.)
     notMemory = 0xFF;
     return &notMemory;
+}
+
+//
+//      An instruction's 3 bytes, if they are all in one plain 4K (else NULL).
+//
+static inline __attribute__((always_inline)) const uint8_t *_Code(uint16_t a) {
+    const uint8_t *page = readPage[a >> 12];
+    return __builtin_expect(page != NULL && (a & 0xFFF) <= 0xFFD,1) ? page + a : NULL;
+}
+
+/**
+ * @brief      Work out readPage and writePage from readMap and writeMap.
+ *
+ * @param[in]  all  All of them, not just those whose map has changed
+ */
+static uint8_t *_FindPage(int n,uint32_t offset,uint32_t limit) {
+    uint32_t first = offset + (n << 12),last = first + 0xFFF;                       // (MAP moves by 256s, so it can be
+    if (last < limit) return c65Memory + offset;                                    // part one thing, part another.)
+    if (first >= C65_EXPANSION_START && last <= 0xFFFFF && c65Expansion != NULL) return &EXPANSION(first) - (n << 12);
+    return NULL;
+}
+
+static KEEPINRAM(void _SetPages(bool all)) {
+    static uint32_t readWas[16],writeWas[16];
+    for (int n = 0;n < 16;n++) {
+        if (all || readMap[n] != readWas[n]) {
+            readWas[n] = readMap[n];readPage[n] = _FindPage(n,readMap[n],MEMORY_SIZE);
+        }
+        if (all || writeMap[n] != writeWas[n]) {
+            writeWas[n] = writeMap[n];writePage[n] = _FindPage(n,writeMap[n],C65_RAM_SIZE);
+        }
+    }
 }
 
 static void _Map(uint8_t a,uint8_t x,uint8_t y,uint8_t z) {
@@ -123,6 +174,7 @@ static void _Map(uint8_t a,uint8_t x,uint8_t y,uint8_t z) {
 #define CPU_WRITE_RMW(a,o,d)    _WriteRMW(a,o,d)
 #define CPU_FETCH(a)            (*_Pointer(a))
 #define CPU_POINTER(a)          _Pointer(a)
+#define CPU_CODE(a)             _Code(a)
 #define CPU_MAP(a,x,y,z)        _Map(a,x,y,z)
 #include "cpu_execute.h"
 
@@ -277,6 +329,7 @@ void C65ApplyMemoryConfig(void) {
         if ((cp & 3) > 1) readMap[14] = readMap[15] = 0x20000;
     }
     #undef SET
+    _SetPages(false);
 }
 
 // *******************************************************************************************
@@ -482,7 +535,7 @@ static void _DriveTrap(void) {
     else if (at == c65DriveTraps[1][f]) C65DriveTrap(f,true);
 }
 
-bool C65RunScanline(void) {
+KEEPINRAM(bool C65RunScanline(void)) {
     uint64_t t0 = timing ? COMClockMicroseconds() : 0;
     bool endFrame = VICRenderScanline();
     uint64_t t1 = timing ? COMClockMicroseconds() : 0,dma = 0;

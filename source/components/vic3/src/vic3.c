@@ -875,7 +875,7 @@ static int _DATAddress(int plane) {
  * @param[in]  reg   $00-$7F
  * @param[in]  data  The value
  */
-void VICWrite(int reg,uint8_t data) {
+KEEPINRAM(void VICWrite(int reg,uint8_t data)) {
     reg &= 0x7F;
     if (reg == 0x2F) {                                                              // Writing $A5,$96 unlocks the VIC-III.
         if (!newMode && data == 0x96 && registers[0x2F] == 0xA5) newMode = true;
@@ -942,7 +942,7 @@ void VICWrite(int reg,uint8_t data) {
  *
  * @param[in]  reg   $00-$7F
  */
-uint8_t VICRead(int reg) {
+KEEPINRAM(uint8_t VICRead(int reg)) {
     reg &= 0x7F;
     if (!newMode && reg > 0x2F) return 0xFF;
     switch (reg) {

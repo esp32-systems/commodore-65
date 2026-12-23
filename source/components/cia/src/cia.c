@@ -77,7 +77,7 @@ void CIAReset(CIASTATE *cia) {
  *
  * @return     Its value. Reading the interrupt flags clears them.
  */
-uint8_t CIARead(CIASTATE *cia,int reg) {
+KEEPINRAM(uint8_t CIARead(CIASTATE *cia,int reg)) {
     uint8_t temp;
     switch (reg & 15) {
         case 0:     return cia->inA();
@@ -110,7 +110,7 @@ uint8_t CIARead(CIASTATE *cia,int reg) {
  * @param[in]  reg   Register (0-15)
  * @param[in]  data  The value
  */
-void CIAWrite(CIASTATE *cia,int reg,uint8_t data) {
+KEEPINRAM(void CIAWrite(CIASTATE *cia,int reg,uint8_t data)) {
     switch (reg & 15) {
         case 0:     cia->pra = data;cia->outA(data);break;
         case 1:     cia->prb = data;cia->outB(data);break;
@@ -184,7 +184,7 @@ static int _CountDown(int32_t *timer,int latch,int count,bool oneShot) {
  * @param      cia     The CIA
  * @param[in]  cycles  Cycles (of the 1MHz clock) passed
  */
-void CIATick(CIASTATE *cia,int cycles) {
+KEEPINRAM(void CIATick(CIASTATE *cia,int cycles)) {
     int underflowsA = 0;
     if (cia->cra & 1) {                                                             // Timer A
         underflowsA = _CountDown(&cia->timerA,cia->latchAL | (cia->latchAH << 8),cycles,(cia->cra & 8) != 0);

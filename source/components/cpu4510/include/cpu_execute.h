@@ -26,6 +26,10 @@
 //      operands). It defaults to CPU_READ. If code never runs from I/O, it can be a plain
 //      read of memory, which saves the I/O test on every instruction byte.
 //
+//      CPU_CODE(address) is a pointer to the 3 bytes there, if they are together in plain
+//      memory, else NULL (then CPU_FETCH reads them). An instruction is then fetched with one
+//      look at the memory mapping, not one for each byte.
+//
 //      CPU_WRITE_RMW(address,old,new) is the write of a read-modify-write instruction (the
 //      shifts and rotates, and INC/DEC absolute), which writes the old value back before the
 //      new one. It defaults to CPU_WRITE(address,new) ; only I/O can see the difference.
@@ -122,8 +126,13 @@ void CPUReset(void) {
 #define WR(ad,d)        CPU_WRITE((uint16_t)(ad),(uint8_t)(d))
 #define WRMW(ad,o,d)    CPU_WRITE_RMW((uint16_t)(ad),(uint8_t)(o),(uint8_t)(d))
 #define RD16(ad)        _CPURead16((uint16_t)(ad))
-#define FETCH(ad)       ((uint32_t)CPU_FETCH((uint16_t)(ad)))                       // Instruction bytes
+#ifdef CPU_CODE                                                                     // Instruction bytes : from where this
+#define FETCH(ad)       ((uint32_t)code[(uint16_t)((ad) - start)])                  // one (at start) is, in memory.
+#define FETCH16(ad)     (FETCH(ad) | (FETCH((ad) + 1) << 8))
+#else
+#define FETCH(ad)       ((uint32_t)CPU_FETCH((uint16_t)(ad)))
 #define FETCH16(ad)     _CPUFetch16((uint16_t)(ad))
+#endif
 
 //
 //      Flags are held separately and the P register made when needed. N is bit 7 of fN, Z
@@ -310,6 +319,9 @@ _CPU_JUMPTABLE KEEPINRAM(int CPUExecute(int cycles)) {
     bool inhibit = cpu4510.mapInhibit;
     const uint8_t *cycleTable = cpu4510.slow ? cpuCyclesSlow : cpuCyclesFast;
     uint32_t op,ea,m,o,opCycles;
+    #ifdef CPU_CODE
+    uint8_t codeBytes[3];
+    #endif
     _CPU_TRACK(cycles);
     #ifdef CPU_TRACK_CYCLES
     _cpuCycleEnd = cpu4510.totalCycles + cycles;
@@ -337,6 +349,17 @@ _CPU_JUMPTABLE KEEPINRAM(int CPUExecute(int cycles)) {
         }
 
 execute:
+        ;
+        #ifdef CPU_CODE
+        const uint16_t start = pc;
+        const uint8_t *code = CPU_CODE(start);
+        if (__builtin_expect(code == NULL,0)) {                                     // I/O, or the end of a block.
+            codeBytes[0] = CPU_FETCH(start);
+            codeBytes[1] = CPU_FETCH((uint16_t)(start + 1));
+            codeBytes[2] = CPU_FETCH((uint16_t)(start + 2));
+            code = codeBytes;
+        }
+        #endif
         op = FETCH(pc);pc++;
         opCycles = cycleTable[op];
 

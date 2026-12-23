@@ -35,13 +35,13 @@ uint8_t c65PortD607 = 0xFF;
 
 #define COLOUR_RAM_AT_DC00  (VICRegister(0x30) & 1)
 
-static uint8_t _ReadSID(int addr) {                                                 // Bit 6 : which SID
+static KEEPINRAM(uint8_t _ReadSID(int addr)) {                                                 // Bit 6 : which SID
     int reg = addr & 31;
     if (reg == 0x19 || reg == 0x1A) return C65MousePot(reg - 0x19);                 // The paddles : the mouse
     return SIDRead(&c65SID[(addr >> 6) & 1],reg);
 }
 
-static void _WriteSID(int addr,uint8_t data) {
+static KEEPINRAM(void _WriteSID(int addr,uint8_t data)) {
     SIDWrite(&c65SID[(addr >> 6) & 1],addr & 31,data);
 }
 
@@ -50,7 +50,7 @@ static void _WriteSID(int addr,uint8_t data) {
  *
  * @param[in]  address  The address : the low 12 bits are $D000-$DFFF.
  */
-uint8_t C65IORead(uint32_t address) {
+KEEPINRAM(uint8_t C65IORead(uint32_t address)) {
     int addr = address & 0xFFF;
     int page = addr >> 8;
     if (page >= 0x0C) {                                                             // CIAs, or colour RAM
@@ -91,7 +91,7 @@ uint8_t C65IORead(uint32_t address) {
  * @param[in]  address  The address : the low 12 bits are $D000-$DFFF.
  * @param[in]  data     The value
  */
-void C65IOWrite(uint32_t address,uint8_t data) {
+KEEPINRAM(void C65IOWrite(uint32_t address,uint8_t data)) {
     int addr = address & 0xFFF;
     int page = addr >> 8;
     if (page >= 0x0C) {

@@ -49,6 +49,7 @@ static void _Log(ACTIVITY *act,uint16_t address,uint8_t data) {
 #define CPU_READ(a)             (memory[a])
 #define CPU_WRITE(a,d)          { memory[a] = (d);_Log(&ours,(a),(d)); }
 #define CPU_WRITE_RMW(a,o,d)    { _Log(&ours,(a),(o));memory[a] = (d);_Log(&ours,(a),(d)); }
+#define CPU_CODE(a)             (((a) & 0xFFF) <= 0xFFD ? memory + (a) : NULL)          // (As the C65's.)
 #define CPU_MAP(a,x,y,z)        { ours.maps++;ours.map = ((a) << 24) | ((x) << 16) | ((y) << 8) | (z); }
 #include "cpu_execute.h"
 
