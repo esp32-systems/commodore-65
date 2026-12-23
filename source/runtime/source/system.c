@@ -10,6 +10,9 @@
 // *******************************************************************************************
 
 #include <runtime.h>
+#ifdef CPU_DEBUGGER
+#include "cpu_debugger.h"
+#endif
 
 static SDL_Window *mainWindow = NULL;
 static SDL_Surface *mainSurface = NULL;
@@ -79,6 +82,9 @@ int SYSPollUpdate(void) {
     while (SDL_PollEvent(&event)) {                                                 // While events in event queue.
         if (event.type == SDL_EVENT_KEY_DOWN && event.key.key == SDLK_ESCAPE) {      // Exit if ESC/Ctrl+ESC pressed tbc,
             int ctrl = ((SDL_GetModState() & SDL_KMOD_LCTRL) != 0);                 // If control pressed
+            #ifdef CPU_DEBUGGER
+            if (DBGIsStopped()) ctrl = 1;                                           // In the debugger, ESC runs.
+            #endif
             if (ctrl == 0) isRunning = 0;                                           // Exit
         }
         if (event.type == SDL_EVENT_KEY_DOWN || event.type == SDL_EVENT_KEY_UP) {   // Handle other keys, which may go up or down.

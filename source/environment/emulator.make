@@ -18,9 +18,9 @@
 #       "make run" does that, then runs it in $(ROOTDIR)runtime/storage, so files are read
 #       from and written to there.
 #
-#       An application can set RUNDEPS (made first) and RUNARGS (the runtime's options, such
-#       as -load <file> -run <address>) before including this ; ARGS adds more on the make
-#       command line, e.g. make run ARGS=-debug.
+#       An application can set RUNDEPS (made first, by emulator and run) and RUNARGS (the
+#       runtime's options, such as -load <file> -run <address>) before including this ; ARGS
+#       adds more on the make command line, e.g. make run ARGS=-debug.
 #
 EMULATOR_BUILD = $(CURDIR)/build/emulator
 #
@@ -36,7 +36,7 @@ CMAKEGENERATOR =
 EXESUFFIX =
 endif
 
-emulator:
+emulator: $(RUNDEPS)
 	cmake $(CMAKEGENERATOR) -S $(call CMAKEPATH,$(ROOTDIR)runtime) -B $(call CMAKEPATH,$(EMULATOR_BUILD)) -DROOTDIR=$(call CMAKEPATH,$(ROOTDIR)) -DAPPDIR=$(call CMAKEPATH,$(CURDIR)) -DBACKSLASH=$(BACKSLASH) -DCPU_DEBUGGER=$(if $(filter 1,$(CPU_DEBUGGER)),ON,OFF)
 	$(MAKE) -C $(EMULATOR_BUILD) -j10
 	mkdir -p $(ROOTDIR)../build

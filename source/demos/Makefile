@@ -21,7 +21,7 @@
 # *******************************************************************************************
 # *******************************************************************************************
 
-DEMOS = start hello keyboard sound joystick mouse modes sprites multiplex music blitter helloworld
+DEMOS = start hello keyboard sound joystick mouse modes sprites multiplex music blitter hammer helloworld
 SCRIPTS = ../scripts
 PYTHON = python3
 

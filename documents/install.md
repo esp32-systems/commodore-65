@@ -70,7 +70,7 @@ git clone <the repository> c65-emulator
 cd c65-emulator/source
 ```
 
-The C65's ROM is in `documents/c65-system.rom`. It is built into the emulator, so nothing else is needed.
+The C65's ROM is in `documents/reference/c65-system.rom`. It is built into the emulator, so nothing else is needed.
 
 ## Setting up the board
 
@@ -82,7 +82,7 @@ The C65's ROM is in `documents/c65-system.rom`. It is built into the emulator, s
 
 ## Building and installing
 
-In `source/apps/c65` :
+In `source/c65` :
 
 ```
 make upload
@@ -107,7 +107,7 @@ The emulator stays in the board's flash : from then on, the board starts the C65
 
 ## The PC version
 
-In `source/apps/c65` :
+In `source/c65` :
 
 ```
 make run

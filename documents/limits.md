@@ -2,7 +2,7 @@
 
 The C65 was never finished : a few hundred prototypes were made, and they differ from each other and from the specification. This emulator follows xemu's C65 emulator (by LGB), which follows the prototypes and the ROM, so it runs what the ROM and BASIC 10 do. Software that relied on exact hardware timing, or on parts that are missing here, may not work.
 
-This is the emulator as it is now. Each part's own notes (`documents/library`) have the details.
+This is the emulator as it is now. Each part's own notes (`documents/components`) have the details.
 
 ## The machine
 
@@ -46,7 +46,7 @@ This is the emulator as it is now. Each part's own notes (`documents/library`) h
 ## DMA controller
 
 - COPY and FILL work. MIX and SWAP are best guesses, as nothing is known to use them.
-- Modulo (rectangles) is done as the C65 specification describes it; neither xemu nor the MEGA65 does it (see `library/dma.md`). XY_MOD mode (bitplane rectangles, and the barrel shifter) isn't done, nor the DMA interrupt.
+- Modulo (rectangles) is done as the C65 specification describes it; neither xemu nor the MEGA65 does it (see `components/dma.md`). XY_MOD mode (bitplane rectangles, and the barrel shifter) isn't done, nor the DMA interrupt.
 - The timing is approximate.
 
 ## CIAs
@@ -64,6 +64,8 @@ This is the emulator as it is now. Each part's own notes (`documents/library`) h
 
 - The debugger has one breakpoint, works on the CPU's 64K view of memory (not physical addresses), and can't stop on a memory read or write.
 - While the debugger is showing, or the disk menu is open, the C65 stops.
+- **C64 mode** runs programs on a 6510, which a real C65 doesn't have (`-4510`, or $D6FF bit 1, for only the 4510). It works a line at a time, not a cycle, so programs that change the VIC in the middle of a line, or need exact cycle timing, may not look right.
+- Turbo (`POKE 0,65`) is the MEGA65's only in making the CPU faster : nothing else of the MEGA65's is there, and on the board it is well short of 40MHz (9 to 20MHz).
 - Flat out, the sound plays at the speed the program runs, and the display is drawn 50 times a second, so most of what a fast program draws isn't seen.
 - `control.py` sends a command between frames, so what it reads (the screen, memory, registers) is as the C65 was at the end of a frame.
 - `control.py`'s disk commands understand D81 disks with ordinary files (PRG, SEQ, USR) : not partitions or sub directories in the disk, or relative (REL) files.

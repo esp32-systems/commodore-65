@@ -49,9 +49,9 @@ add_compile_options(-Wall -Wno-unused-variable -Wno-unused-function -Werror -Wno
 #       Include directories : the runtime's, and each part's.
 #
 include_directories(include)
-set(LIBDIR ${ROOTDIR}/library)
+set(LIBDIR ${ROOTDIR}/components)
 include_directories(${LIBDIR}/include)
-foreach(part common display usb keyboard hid sound storage cpu4510 cia dma vic3 sid c65 control)
+foreach(part common display usb keyboard hid sound storage cpu4510 cpu65c02 cia dma vic3 sid c65 control)
     include_directories(${LIBDIR}/${part}/include)
 endforeach()
 
@@ -63,6 +63,14 @@ file(GLOB_RECURSE RUNTIME_SOURCES "source/*.c")
 file(GLOB APP_TOP_SOURCES "${APPDIR}/*.[csS]")
 file(GLOB_RECURSE APP_SOURCES "${APPDIR}/app/*.[csS]")
 include_directories(${APPDIR}/include)
+#
+#       An application that needs more than its own directory (as its CMakeLists.txt does on
+#       the board) has a runtime.cmake, which adds them to APP_SOURCES and include_directories.
+#       LIBDIR is the library.
+#
+if (EXISTS ${APPDIR}/runtime.cmake)
+    include(${APPDIR}/runtime.cmake)
+endif()
 #
 #       --help : the runtime's options, then the application's, from help.txt in its directory
 #       (if it has one), made into apphelp.h. Changing help.txt runs CMake again.
@@ -85,6 +93,7 @@ file(GLOB_RECURSE SHARED_LIB
     "${LIBDIR}/keyboard/src/*.c"
     "${LIBDIR}/hid/src/*.c"
     "${LIBDIR}/cpu4510/src/*.c"
+    "${LIBDIR}/cpu65c02/src/*.c"
     "${LIBDIR}/cia/src/*.c"
     "${LIBDIR}/dma/src/*.c"
     "${LIBDIR}/vic3/src/*.c"

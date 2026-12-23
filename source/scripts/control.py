@@ -10,7 +10,7 @@
 # *******************************************************************************************
 # *******************************************************************************************
 #
-#       It talks to the control part (library/control) over the board's USB-C port, or the
+#       It talks to the control part (components/control) over the board's USB-C port, or the
 #       runtime's TCP port (make run ARGS=-control). The board's log is off while it does.
 #
 #       Files on the storage (SD card) can be listed, copied, renamed and deleted ; so can
@@ -263,7 +263,8 @@ class D81:
         while sectors:
             first = sectors.pop(0)
             count = 1
-            while sectors and sectors[0] == first + count and count < CHUNK // 256:
+            while (sectors and sectors[0] == first + count                      # (A run stops at the end of its
+                    and sectors[0] % (CHUNK // 256) != 0):                      # block : the next is another's.)
                 sectors.pop(0)
                 count += 1
             offset = first * 256

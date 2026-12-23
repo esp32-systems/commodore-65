@@ -11,7 +11,7 @@ See the GNU General Public License below for more details.
 
 Parts of it are adapted from xemu (https://github.com/lgblgblgb/xemu), by LGB (Gabor
 Lenart), GPL v2 or later ; those files say so. Other files have their own licences, which
-allow this, and say so : the LT8912B driver (source/library/display, Apache 2.0, so the
+allow this, and say so : the LT8912B driver (source/components/display, Apache 2.0, so the
 board's firmware as a whole is under GPL v3) and the debugger's font (from the Neo6502
 emulator, MIT).
 

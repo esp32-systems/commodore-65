@@ -19,7 +19,7 @@
 #
 #       make            build build/helloworld.prg
 #       make runtime    build it, load it into the PC emulator and run it. The emulator
-#                       must be running with -control (in source/apps/c65 :
+#                       must be running with -control (in source/c65 :
 #                       make run ARGS=-control).
 #       make board      the same, on the board, over its USB-C cable.
 #       make clean      remove build.

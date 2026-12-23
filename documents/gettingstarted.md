@@ -13,11 +13,11 @@ What isn't emulated, or not exactly, is in `limits.md`.
 
 - The source, and the build tools for it (PlatformIO for the board; CMake, a C compiler and SDL3 for the PC). `source/environment` has the makefiles.
 - Python 3, and for `control.py` on the board, pyserial (`pip install pyserial`).
-- The C65 ROM, `documents/c65-system.rom` (version 911210), is built into the emulator. To use another (there were several versions), put it on the SD card as `c65.rom`, in the top directory (on the PC, in `source/runtime/storage`, or name it with `-rom`). It must be 128K. The log says which ROM is used, and a file that isn't 128K is ignored.
+- The C65 ROM, `documents/reference/c65-system.rom` (version 911210), is built into the emulator. To use another (there were several versions), put it on the SD card as `c65.rom`, in the top directory (on the PC, in `source/runtime/storage`, or name it with `-rom`). It must be 128K. The log says which ROM is used, and a file that isn't 128K is ignored.
 
 ## Running it on the PC
 
-In `source/apps/c65` :
+In `source/c65` :
 
 ```
 make run
@@ -37,6 +37,7 @@ Options go after `ARGS=`, in quotes if there is more than one : `make run ARGS="
 | `-run` | Type RUN |
 | `-fast` | Run flat out |
 | `-go64` | Start in C64 mode (it types GO64, and Y). Loading and typing wait for the C64's READY; a C64 program loads at $0801 |
+| `-4510` | C64 mode without the 6510, as on a real C65 (see "C64 mode") |
 | `-debug` | Start in the debugger, stopped before the first instruction |
 | `-control` | Let `control.py` control it, on TCP port 6565 (this computer only) |
 | `-uart` | Connect the C65's UART (RS-232) to TCP port 6511 (this computer only) |
@@ -50,13 +51,13 @@ make run ARGS="-load ../../demos/keyboard/build/keyboard.prg -run"
 
 `-debug` and `-headless` can't go together, as the debugger couldn't be seen.
 
-The **Escape** key closes the window. **Ctrl+Escape** is the C65's ESC key.
+The **Escape** key closes the window (unless the debugger is showing, when it runs the C65). **Ctrl+Escape** is the C65's ESC key.
 
 The PC's "storage" is the directory `source/runtime/storage` : what is on the SD card on the board. `default.d81` there is the disk in drive 0 at the start.
 
 ### Running it without make
 
-`make emulator` in `source/apps/c65` builds it as `build/c65` (at the top level) without running it ; `make emulators` at the top builds every application. It can be run from anywhere : its storage (the SD card) is the current directory, or the directory `-storage <dir>` gives. File names can have directories in them (`games/name`), and a full path on the PC is used as it is. `--help` lists the options.
+`make emulator` in `source/c65` builds it as `build/c65` (at the top level) without running it ; `make emulators` at the top builds every application. It can be run from anywhere : its storage (the SD card) is the current directory, or the directory `-storage <dir>` gives. File names can have directories in them (`games/name`), and a full path on the PC is used as it is. `--help` lists the options.
 
 The scripts in `run/` show how. `run/c65.sh` runs it in `source/runtime/storage`, passing its options on ; `run/disk.sh <image>` puts a disk image from the storage in drive 0 and types DIR (`run/disk.sh default.d81`).
 
@@ -69,13 +70,13 @@ build/c65 -storage source/runtime/storage
 ## Running it on the board
 
 1. Put a FAT formatted SD card in the board, with `default.d81` (from `source/runtime/storage`) in its top directory. Without it, the C65 starts with no disk.
-2. Connect the board's USB-C port to the PC, and in `source/apps/c65` :
+2. Connect the board's USB-C port to the PC, and in `source/c65` :
 
     ```
     make upload
     ```
 
-   This builds it, writes it to the board and restarts it. (`make serial` then shows its log, with how busy it is every 5 seconds; Ctrl+A Ctrl+X leaves.)
+   This builds it, writes it to the board and restarts it. (`make serial` then shows its log, with what each core is doing every 5 seconds, as percentages of its time : core 0 the C65, core 1 the sound, USB and copying the display out; Ctrl+A Ctrl+X leaves.)
 
 3. The C65 appears on the HDMI monitor. The keyboard, and the mouse and gamepads if you have them (they are optional), go in the board's USB sockets.
 
@@ -126,6 +127,20 @@ Any of a gamepad's buttons is fire. The mouse is a Commodore 1351, as the C65 ex
 
 The emulator normally runs at the C65's own speed. **Flat out**, it runs as fast as it can, and draws the screen 50 times a second : for long calculations, assembling, or loading. How much faster depends on the computer : on the board, about twice the C65's speed (it spends about half its time running the C65); on a PC, typically 20 times or more. (A BASIC FOR loop of 20,000 took 14 seconds normally, 8.5 seconds flat out on the board, and 0.7 seconds on a desktop PC.) The C65's clock (TI, TI$) counts its own time, so it runs fast too. Turn it on and off with F in the disk menu, `-fast` on the PC, or from a program, with bit 0 of $D6FF (`POKE $D6FF,1` on, 0 off). $D6FF is in the UART's space, past its registers; a real C65 would ignore it.
 
+### C64 mode
+
+`GO64` starts it. A C64 disk goes in unit 8 (Print Screen), then `LOAD"*",8,1` and `RUN`. If a game asks for its other disk, put that in unit 8 from the same menu.
+
+A real C65 runs C64 programs on its 4510, which has other instructions in place of the 6502's undocumented ones, so programs that use those crash. Here, programs in C64 mode are run by a **6510**, which has them. To have only the 4510, as a real C65, use `-4510` on the PC, or `POKE DEC("D6FF"),2` before `GO64`.
+
+### Turbo
+
+`POKE 0,65` makes only the CPU (and the DMA) faster, as on a MEGA65, and `POKE 0,64` stops it ; so does a reset. The display, the clocks, the timers and the music keep their speed, unlike flat out, so it suits a program that needs more time in each frame. It works in C64 mode too. It is up to 40MHz, as much as the computer has time for : a PC should manage it all, the board does what it can. Neither value changes the CPU port's direction register.
+
+### Keeping up
+
+If a program is too much for the board to run and draw 50 times a second, the C65 still runs at its own speed, and some frames are not drawn : up to 4 in every 5. Only if that isn't enough does it slow down. The log says how many are drawn, and a program can count them with $D6FE, which goes up by 1 (and round from 255 to 0) with each one drawn. The hammer demo shows them.
+
 ### The UART (RS-232)
 
 The C65's own serial port, at $D600, is BASIC's device 2 : `OPEN 128,2,2,CHR$(14)` opens it at 9600 baud, 8 bits, no parity, then `PRINT#128` sends and `GET#128` receives.
@@ -162,6 +177,7 @@ Units 8, 9, 10 and 11 are drives that work as an **SD2IEC** does : each uses a *
 | multiplex | 24 balls bouncing round three bands, from 8 sprites moved down the screen by raster interrupts |
 | music | A tune on both SIDs, all six voices, each voice's note and level |
 | blitter | The DMA controller : fills, chained jobs, copies forwards and backwards, a window drawn by modulo (rectangle) jobs, and how much faster a fill is than the CPU |
+| hammer | Everything at once, as hard as it will go : 1280 x 400, 32 sprites, DMA, the CPU and both SIDs, with the frames a second it manages, and keys 1, 2 and 3 to turn the sprites, DMA and SIDs off and on. 50 is a C65's : the board draws only some of them, to keep up, and it shows how many |
 | hello | A BASIC program |
 | helloworld | Prints HELLO WORLD with the Kernal's CHROUT : a skeleton to start from |
 
@@ -199,12 +215,12 @@ New disks can be made with `control.py newdisk`, or copied onto the SD card on t
 
 The debugger shows the 4510 CPU's registers, the code, and memory, and can stop, step and set a breakpoint. It is there on the board and on the PC.
 
-To start it, press the **Windows key**, or **Ctrl, Shift and Alt** together (the PC's desktop may keep the Windows key for itself). There is a short beep. From then on the function keys belong to the debugger, until the board is reset (or the PC's window closed). `make run ARGS=-debug` starts with it on, stopped.
+It is always there : **Scroll Lock** stops the C65 and shows it, and Scroll Lock again carries on. While the C65 runs, every other key is the C65's ; while it is stopped, they are the debugger's. `make run ARGS=-debug` starts stopped.
 
 | Key | When | Does |
 | --- | --- | --- |
-| F6 | running | Stop, and show the debugger |
-| F5 | stopped | Run |
+| Scroll Lock | running | Stop, and show the debugger |
+| Scroll Lock, F5 or Escape | stopped | Run |
 | F7 | stopped | Step one instruction |
 | F8 | stopped | Step over a subroutine call (JSR, BSR) |
 | F9 | stopped | Set the breakpoint at the code address, or clear it |
@@ -212,12 +228,12 @@ To start it, press the **Windows key**, or **Ctrl, Shift and Alt** together (the
 | 0-9, A-F | stopped | Type a code address, a hex digit at a time |
 | Shift or Ctrl + 0-9, A-F | stopped | Type the memory address |
 | Tab (held) | stopped | Show the C65's screen |
-| F1 | on | Reset the C65 |
+| F1 | stopped | Reset the C65 |
 
 The debugger's screen shows :
 
 - the code around the code address, with the next instruction marked;
-- the registers A X Y Z B SP PC and P, the flags (N V E B D I Z C), and the cycle count;
+- the registers A X Y Z B SP PC and P, the flags (N V E B D I Z C), and the cycles so far this frame (CY, in hex, from raster line 0, DMA included : a whole frame is $114A8 at 3.5MHz);
 - the mapping set by the last MAP instruction (ML and MH : what the lower and upper 32K of the CPU's memory are mapped to);
 - 8 rows of memory from the memory address.
 
