@@ -112,7 +112,7 @@ void CPUReset(void) {
     cpu4510.lastCycles = 0;
     cpu4510.lines = 0;
     cpu4510.breakHit = false;
-    cpu4510.totalCycles = 0;
+    cpu4510.totalCycles = cpu4510.frameStart = 0;
     #ifdef CPU_TRACK_CYCLES
     _cpuCycleEnd = 0;_cpuCyclesLeft = 0;
     #endif

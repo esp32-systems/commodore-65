@@ -584,6 +584,7 @@ static void _DriveTrap(void) {
 KEEPINRAM(bool C65RunScanline(void)) {
     uint64_t t0 = timing ? COMClockMicroseconds() : 0;
     bool endFrame = VICRenderScanline();
+    if (endFrame) cpu4510.frameStart = cpu4510.totalCycles;                         // (Line 0, before its cycles.)
     uint64_t t1 = timing ? COMClockMicroseconds() : 0,dma = 0;
     CIATick(&c65CIA1,VIC_SLOW_CYCLES);                                              // The CIAs run at 1MHz : the line's
     CIATick(&c65CIA2,VIC_SLOW_CYCLES);                                              // ticks before the CPU's, so a timer's
@@ -591,7 +592,9 @@ KEEPINRAM(bool C65RunScanline(void)) {
     while (cyclesOver < cyclesPerLine) {
         if (DMAIsBusy()) {
             uint64_t d0 = timing ? COMClockMicroseconds() : 0;
-            cyclesOver += DMARun(cyclesPerLine - cyclesOver);
+            int cycles = DMARun(cyclesPerLine - cyclesOver);
+            cyclesOver += cycles;
+            cpu4510.frameStart -= cycles;                                           // (In the frame's cycles, not the CPU's.)
             if (timing) dma += COMClockMicroseconds() - d0;
         } else {
             cyclesOver += CPUExecute(cyclesPerLine - cyclesOver);

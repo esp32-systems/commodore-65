@@ -41,6 +41,8 @@ typedef struct _CPU4510State {
     bool breakHit;                                                                  // and sets this, the PC on the CLV.
     volatile uint8_t lines;                                                         // Interrupt lines, CPU_LINE_xxx
     uint64_t totalCycles;                                                           // Cycles run since the reset.
+    uint64_t frameStart;                                                            // It, when the display's frame began : the
+                                                                                    // application sets it, for the debugger.
 } CPU4510STATE;
 
 extern CPU4510STATE cpu4510;

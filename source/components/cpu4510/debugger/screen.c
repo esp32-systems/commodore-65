@@ -101,7 +101,7 @@ void DBGDrawScreen(void) {
     struct { const char *name;uint32_t value;int digits; } regs[] = {               // Registers
         { "A",cpu4510.a,2 },{ "X",cpu4510.x,2 },{ "Y",cpu4510.y,2 },{ "Z",cpu4510.z,2 },
         { "B",cpu4510.b,2 },{ "SP",(cpu4510.sph << 8) | cpu4510.s,4 },{ "PC",cpu4510.pc,4 },
-        { "P",cpu4510.p,2 },{ "CY",(uint32_t)cpu4510.totalCycles,8 }
+        { "P",cpu4510.p,2 },{ "CY",(uint32_t)(cpu4510.totalCycles - cpu4510.frameStart),8 }
     };
     int count = sizeof(regs)/sizeof(regs[0]);
     for (int i = 0;i < count;i++) {

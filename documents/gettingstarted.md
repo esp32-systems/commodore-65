@@ -226,7 +226,7 @@ It is always there : **Scroll Lock** stops the C65 and shows it, and Scroll Lock
 The debugger's screen shows :
 
 - the code around the code address, with the next instruction marked;
-- the registers A X Y Z B SP PC and P, the flags (N V E B D I Z C), and the cycle count;
+- the registers A X Y Z B SP PC and P, the flags (N V E B D I Z C), and the cycles so far this frame (CY, in hex, from raster line 0, DMA included : a whole frame is $114A8 at 3.5MHz);
 - the mapping set by the last MAP instruction (ML and MH : what the lower and upper 32K of the CPU's memory are mapped to);
 - 8 rows of memory from the memory address.
 

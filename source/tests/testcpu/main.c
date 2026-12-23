@@ -122,6 +122,7 @@ int MAINPROGRAM(void) {
         }
         if (now >= nextFrame) {
             nextFrame = now + 20;
+            cpu4510.frameStart = cpu4510.totalCycles;                               // (The debugger shows the cycles since.)
             if (!DBGIsShowing()) DrawScreen();
         }
         if (now >= nextReport) {
