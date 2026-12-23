@@ -66,7 +66,7 @@ This is the emulator as it is now. Each part's own notes (`documents/components`
 - While the debugger is showing, or the disk menu is open, the C65 stops.
 - **C64 mode** runs programs on a 6510, which a real C65 doesn't have (`-4510`, or $D6FF bit 1, for only the 4510). It works a line at a time, not a cycle, so programs that change the VIC in the middle of a line, or need exact cycle timing, may not look right.
 - Turbo (`POKE 0,65`) is the MEGA65's only in making the CPU faster : nothing else of the MEGA65's is there, and on the board it is well short of 40MHz (9 to 20MHz).
-- Flat out, the sound plays at the speed the program runs, and the display is drawn 50 times a second, so most of what a fast program draws isn't seen.
+- Flat out, the sound plays at the speed the program runs, and the display is drawn at most 50 times a second, so most of what a fast program draws isn't seen. If drawing would make it slower than the C65, fewer frames are drawn.
 - `control.py` sends a command between frames, so what it reads (the screen, memory, registers) is as the C65 was at the end of a frame.
 - `control.py`'s disk commands understand D81 disks with ordinary files (PRG, SEQ, USR) : not partitions or sub directories in the disk, or relative (REL) files.
 - On the board, `control.py` copies at about 200K a second reading and 60K a second writing. A new disk (800K) takes about 13 seconds to make.

@@ -258,7 +258,8 @@ int MAINPROGRAM(void) {
         CTLUpdate();                                                                // Commands from the PC
         bool menu = C65DiskMenuUpdate();                                            // The disk menu (Print Screen)
         uint64_t now = COMClockMicroseconds();
-        if (C65IsRunningFast()) next = now;                                         // Flat out : no waiting.
+        if (C65IsRunningFast() && next > now) next = now;                           // Flat out : no waiting, but late if
+                                                                                    // slower than the C65's speed.
         if (now >= next && !CTLIsPaused() && !menu) {
             if (now - next > 10 * FRAME_US) next = now;                             // Too far behind : catch up.
             static uint64_t lastFrame = 0,lastCycles = 0;                           // From one frame's start to the next's :

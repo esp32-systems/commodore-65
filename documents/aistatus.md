@@ -16,7 +16,7 @@ The owner is Paul Robson. The repository is https://codeberg.org/paulscottrobson
 
 - Branch `cpu65c02` was merged to `main` on 23rd December 2026. Its first two commits (`b8a6e28`, `dd66ff6`) add a WDC 65C02 core, for a possible Commander X16. **Only the CPU and its tests exist** : nothing in the C65 uses it, and there is no X16 machine (no VERA, no ROM).
 - On top of that, also pushed : the reorganisation of the directories (below), the debugger's keys and its cycles this frame, the log by core, the hammer demo, the disk image fix in `control.py`, the VIC-III's output on core 1, faster drawing, DMA and CPU, frames skipped to keep up, and turbo (`POKE 0,65`).
-- Then, also pushed : a **6510** for programs in C64 mode (`cpu6510_execute.h`), the drives' routines clearing I there, `changes.md`, and smooth scrolling across (XSCROLL, 38 columns, 24 rows). Rainbow Islands, Turrican, Bubble Bobble and Armalyte play on the board.
+- Then, also pushed : a **6510** for programs in C64 mode (`cpu6510_execute.h`), the drives' routines clearing I there, `changes.md`, and smooth scrolling across (XSCROLL, 38 columns, 24 rows). Rainbow Islands, Turrican, Bubble Bobble, Armalyte and Last Ninja 2 play on the board. Mayhem in Monsterland (the FairLight copy) doesn't : its fast loader runs code in the 1541, and it waits at $C040 for an answer.
 
 ### The reorganisation
 
