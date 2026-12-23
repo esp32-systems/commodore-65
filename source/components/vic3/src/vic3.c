@@ -466,7 +466,8 @@ static void _RenderSprites(int y,bool wide) {
  * @param[in]  row     The first display row (of OUT_HEIGHT)
  * @param[in]  rows    How many rows high
  */
-uint64_t vicTimeOutput;                                                             // Microseconds in _OutputLine (the log)
+uint64_t vicTimeOutput;                                                             // Microseconds in _OutputLine (the log),
+uint64_t vicTimeSprites;                                                            // and drawing sprites.
 static int timingScale;                                                             // Timed this frame : how many frames it
                                                                                     // stands for (0 : not timed).
 void VICSetTiming(bool timed,int frames) {
@@ -614,7 +615,9 @@ static void _DrawLine(int y,int slot,int row,int rows) {
     pixel = line;fgPixel = foreground;
     bool wide = IS_H1280;
     if (wide) _RenderBitplane1280(); else renderer();
+    uint64_t t0 = timingScale ? COMClockMicroseconds() : 0;
     _RenderSprites(y,wide);
+    if (timingScale) vicTimeSprites += (COMClockMicroseconds() - t0) * timingScale;
     _OutputLine(wide ? wideLine : line,wide,slot,row,rows);
 }
 
@@ -669,8 +672,8 @@ bool VICRenderScanline(void) {
             }
         }
     }
-    if (counting) {
-        if (rowCounter == 7) {
+    if (scanline >= FIRST_BADLINE && scanline < FIRST_LINE + 200) {                 // (The last row starts by LAST_BADLINE,
+        if (rowCounter == 7) {                                                      // but goes on to the display's end.)
             rowCounter = 0;videoCounter += videoCounterStep;
         } else {
             rowCounter++;

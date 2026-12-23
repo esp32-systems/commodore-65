@@ -12,8 +12,8 @@
 //      Runs the C65 in real time, a frame every 50th of a second. default.d81, in the top
 //      directory of the SD card (the runtime's storage directory), is put in unit 8 ; units
 //      9-11 use the top directory. The
-//      Windows key (or CTRL SHIFT ALT) turns the debugger on (make run ARGS=-debug starts
-//      it stopped). Print Screen is the disk menu. It can be controlled from the PC with
+//      Scroll Lock key stops the C65, in the debugger (make run ARGS=-debug starts it
+//      stopped). Print Screen is the disk menu. It can be controlled from the PC with
 //      scripts/control.py (in the runtime, make run ARGS=-control).
 //
 //      In the runtime, these options can be given too (as make run ARGS="...") :
@@ -178,6 +178,44 @@ static void _Go64(void) {
 }
 
 /**
+ * @brief      Log what each core has been doing, as percentages of its time : core 0 runs
+ *             the C65 (all of it but the sound), core 1 the tasks for the sound (the SIDs) and
+ *             USB. On the PC, only the first (it is one thread, on any core).
+ *
+ *             The C65's parts are timed one frame in 8, so they are not exact. More than 100%
+ *             is not possible : if the C65 can't keep up, the frames a second are below 50.
+ *
+ * @param[in]  all     Microseconds since the last time
+ * @param[in]  busy    Those running the C65
+ * @param[in]  frames  The C65's frames in it
+ */
+#define LOG_US      (5000000)
+#define TENTHS(t)   (unsigned)((t) * 1000 / all / 10),(unsigned)((t) * 1000 / all % 10)
+
+static void _LogTimes(uint64_t all,uint64_t busy,uint32_t frames) {
+    static COMTASKTIME tasks[24];
+    static const struct { const char *task,*name; } names[] = {
+        { "sound","SIDs and sound" },{ "usb","USB" },{ "IDLE0","idle" },{ "IDLE1","idle" }
+    };
+    unsigned fps = (unsigned)((frames * 10000000ULL / all + 5) / 10);
+    LOG("%u frames a second, %uK of on chip memory free",fps,(unsigned)(COMGetFreeSystemMemory() / 1024));
+    LOG("Core 0 : C65 %u.%u%%, of which CPU %u.%u%%, DMA %u.%u%%, VIC-III %u.%u%%, CIAs and UART %u.%u%%",
+        TENTHS(busy),TENTHS(c65TimeCPU),TENTHS(c65TimeDMA),TENTHS(c65TimeVIC),TENTHS(c65TimeOther));
+    LOG("Core 0 : VIC-III's sprites %u.%u%%, output to the display %u.%u%%, the rest drawing lines",
+        TENTHS(vicTimeSprites),TENTHS(vicTimeOutput));
+    int count = COMGetTaskTimes(tasks,24);
+    for (int core = 0;core < 2;core++) {                                            // The tasks. Core 0's main task is
+        for (int i = 0;i < count;i++) {                                             // the C65, above, and never idle.
+            const char *name = tasks[i].name;
+            if (tasks[i].core != core || strcmp(name,"main") == 0) continue;
+            for (int n = 0;n < sizeof(names) / sizeof(names[0]);n++) if (strcmp(name,names[n].task) == 0) name = names[n].name;
+            if (tasks[i].us * 1000ULL / all > 0) LOG("Core %d : %s %u.%u%%",core,name,TENTHS(tasks[i].us * 1ULL));
+        }
+    }
+    c65TimeCPU = c65TimeDMA = c65TimeVIC = c65TimeOther = vicTimeOutput = vicTimeSprites = 0;
+}
+
+/**
  * @brief      Run the C65.
  *
  * @return     Never returns on the board.
@@ -201,7 +239,7 @@ int MAINPROGRAM(void) {
         if (STGIsAvailable() && disks[d] != NULL) C65InsertDisk(d,disks[d]);        // (Logged if it isn't there.)
     }
     LOG("C65 running at $%04X",cpu4510.pc);
-    uint64_t next = COMClockMicroseconds(),busy = 0;
+    uint64_t next = COMClockMicroseconds(),busy = 0,logged = next;
     uint32_t frames = 0;
     while (COMAppRunning()) {
         CTLUpdate();                                                                // Commands from the PC
@@ -219,13 +257,11 @@ int MAINPROGRAM(void) {
                 if (!started) _Start();
             }
             busy += COMClockMicroseconds() - now;
-            if (++frames == 250) {                                                  // Every 5 seconds, how busy.
-                uint64_t all = 250 * FRAME_US;
-                LOG("%u%% of the time running the C65 (CPU %u%%, VIC-III %u%% of which output %u%%, CIAs %u%%), %uK of on chip memory free",
-                    (unsigned)(busy * 100 / all),(unsigned)(c65TimeCPU * 100 / all),(unsigned)(c65TimeVIC * 100 / all),(unsigned)(vicTimeOutput * 100 / all),
-                    (unsigned)(c65TimeOther * 100 / all),(unsigned)(COMGetFreeSystemMemory() / 1024));
-                frames = 0;busy = 0;c65TimeCPU = c65TimeVIC = c65TimeOther = vicTimeOutput = 0;
-            }
+            frames++;
+        }
+        if (now - logged >= LOG_US) {                                               // Every 5 seconds, how busy.
+            _LogTimes(now - logged,busy,frames);
+            logged = now;busy = 0;frames = 0;
         }
         COMUpdate();
     }

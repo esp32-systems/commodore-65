@@ -19,9 +19,13 @@
 #include "esp_log.h"
 #include "driver/i2c_master.h"
 #include "driver/uart.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
+#include <string.h>
 
 static COMUPDATEFUNCTION updateFunctions[MAX_UPDATE_FUNCS];                         // Update functions
 static uint32_t updateFunctionCount = 0;
+#define MAX_TASKS   (24)                                                            // For COMGetTaskTimes()
 static i2c_master_bus_handle_t i2cBus = NULL;                                       // Created when first wanted.
 
 /**
@@ -272,6 +276,35 @@ void COMUpdate(void) {
  */
 uint32_t COMGetFreeSystemMemory(void) {
     return heap_caps_get_free_size(MALLOC_CAP_INTERNAL);
+}
+
+/**
+ * @brief      What each task has run for since the last call, by FreeRTOS's count. That is
+ *             added to when a task gives way to another, so it is wrong for the main task,
+ *             which hardly does. The idle tasks, IDLE0 and IDLE1, are included.
+ *
+ * @param      times  Filled in
+ * @param[in]  max    How many there is room for
+ *
+ * @return     How many there are.
+ */
+int COMGetTaskTimes(COMTASKTIME *times,int max) {
+    static TaskStatus_t tasks[MAX_TASKS];
+    static struct { UBaseType_t number;uint32_t count; } last[MAX_TASKS],now[MAX_TASKS];
+    int count = uxTaskGetSystemState(tasks,MAX_TASKS,NULL);                         // (0 if there are more than that.)
+    memset(now,0,sizeof(now));
+    for (int i = 0;i < count;i++) {
+        uint32_t before = 0;
+        for (int j = 0;j < MAX_TASKS;j++) if (last[j].number == tasks[i].xTaskNumber) before = last[j].count;
+        now[i].number = tasks[i].xTaskNumber;now[i].count = tasks[i].ulRunTimeCounter;
+        if (i < max) {
+            snprintf(times[i].name,sizeof(times[i].name),"%s",tasks[i].pcTaskName);
+            times[i].core = (tasks[i].xCoreID == 0 || tasks[i].xCoreID == 1) ? tasks[i].xCoreID : -1;
+            times[i].us = now[i].count - before;
+        }
+    }
+    memcpy(last,now,sizeof(last));
+    return (count < max) ? count : max;
 }
 
 /**

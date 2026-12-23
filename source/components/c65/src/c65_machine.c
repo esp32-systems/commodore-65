@@ -440,7 +440,7 @@ void C65Reset(void) {
  *
  * @return     true at the end of a frame.
  */
-uint64_t c65TimeCPU,c65TimeVIC,c65TimeOther;                                        // Microseconds in each, for the log
+uint64_t c65TimeCPU,c65TimeDMA,c65TimeVIC,c65TimeOther;                             // Microseconds in each, for the log
 static bool timing;                                                                 // Timed : one frame in TIMED_FRAMES,
 #define TIMED_FRAMES    (8)                                                         // counted that many times (reading
                                                                                     // the clock costs, on the board).
@@ -468,12 +468,15 @@ static void _DriveTrap(void) {
 bool C65RunScanline(void) {
     uint64_t t0 = timing ? COMClockMicroseconds() : 0;
     bool endFrame = VICRenderScanline();
-    uint64_t t1 = timing ? COMClockMicroseconds() : 0;
+    uint64_t t1 = timing ? COMClockMicroseconds() : 0,dma = 0;
     CIATick(&c65CIA1,VIC_SLOW_CYCLES);                                              // The CIAs run at 1MHz : the line's
     CIATick(&c65CIA2,VIC_SLOW_CYCLES);                                              // ticks before the CPU's, so a timer's
-    while (cyclesOver < cyclesPerLine) {                                            // interrupt is seen in the line it is in.
+    uint64_t c0 = timing ? COMClockMicroseconds() : 0;                              // interrupt is seen in the line it is in.
+    while (cyclesOver < cyclesPerLine) {
         if (DMAIsBusy()) {
+            uint64_t d0 = timing ? COMClockMicroseconds() : 0;
             cyclesOver += DMARun(cyclesPerLine - cyclesOver);
+            if (timing) dma += COMClockMicroseconds() - d0;
         } else {
             cyclesOver += CPUExecute(cyclesPerLine - cyclesOver);
             if (trapFunction >= 0) _DriveTrap();
@@ -484,7 +487,7 @@ bool C65RunScanline(void) {
     uint64_t t2 = COMClockMicroseconds();
     C65UartUpdate();
     uint64_t t3 = COMClockMicroseconds();
-    c65TimeVIC += (t1 - t0) * TIMED_FRAMES;c65TimeCPU += (t2 - t1) * TIMED_FRAMES;c65TimeOther += (t3 - t2) * TIMED_FRAMES;
+    c65TimeVIC += (t1 - t0) * TIMED_FRAMES;c65TimeCPU += (t2 - c0 - dma) * TIMED_FRAMES;c65TimeDMA += dma * TIMED_FRAMES;c65TimeOther += (c0 - t1 + t3 - t2) * TIMED_FRAMES;
     return endFrame;
 }
 

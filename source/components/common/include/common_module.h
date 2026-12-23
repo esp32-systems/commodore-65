@@ -48,6 +48,17 @@ APIX uint64_t COMClockMicroseconds(void);
 APIX uint32_t COMGetFreeSystemMemory(void);
 APIX void COMWait(uint32_t ms);
 
+//
+//      What each task has run for since the last call (the board ; the runtime has none).
+//
+typedef struct {
+    char name[16];
+    int core;                                                                       // 0 or 1, -1 if it can be on either
+    uint32_t us;                                                                    // Microseconds
+} COMTASKTIME;
+
+int COMGetTaskTimes(COMTASKTIME *times,int max);
+
 bool COMAppRunning(void);
 void COMAddUpdateFunction(COMUPDATEFUNCTION updateFunc);
 void COMUpdate(void);
