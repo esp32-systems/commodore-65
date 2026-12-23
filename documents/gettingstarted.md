@@ -126,6 +126,10 @@ Any of a gamepad's buttons is fire. The mouse is a Commodore 1351, as the C65 ex
 
 The emulator normally runs at the C65's own speed. **Flat out**, it runs as fast as it can, and draws the screen 50 times a second : for long calculations, assembling, or loading. How much faster depends on the computer : on the board, about twice the C65's speed (it spends about half its time running the C65); on a PC, typically 20 times or more. (A BASIC FOR loop of 20,000 took 14 seconds normally, 8.5 seconds flat out on the board, and 0.7 seconds on a desktop PC.) The C65's clock (TI, TI$) counts its own time, so it runs fast too. Turn it on and off with F in the disk menu, `-fast` on the PC, or from a program, with bit 0 of $D6FF (`POKE $D6FF,1` on, 0 off). $D6FF is in the UART's space, past its registers; a real C65 would ignore it.
 
+### Turbo
+
+`POKE 0,65` makes only the CPU (and the DMA) faster, as on a MEGA65, and `POKE 0,64` stops it ; so does a reset. The display, the clocks, the timers and the music keep their speed, unlike flat out, so it suits a program that needs more time in each frame. It works in C64 mode too. It is up to 40MHz, as much as the computer has time for : a PC should manage it all, the board does what it can. Neither value changes the CPU port's direction register.
+
 ### Keeping up
 
 If a program is too much for the board to run and draw 50 times a second, the C65 still runs at its own speed, and some frames are not drawn : up to 4 in every 5. Only if that isn't enough does it slow down. The log says how many are drawn, and a program can count them with $D6FE, which goes up by 1 (and round from 255 to 0) with each one drawn. The hammer demo shows them.

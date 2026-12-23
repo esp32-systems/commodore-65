@@ -64,6 +64,7 @@ This is the emulator as it is now. Each part's own notes (`documents/components`
 
 - The debugger has one breakpoint, works on the CPU's 64K view of memory (not physical addresses), and can't stop on a memory read or write.
 - While the debugger is showing, or the disk menu is open, the C65 stops.
+- Turbo (`POKE 0,65`) is the MEGA65's only in making the CPU faster : nothing else of the MEGA65's is there, and on the board it is well short of 40MHz (9 to 20MHz).
 - Flat out, the sound plays at the speed the program runs, and the display is drawn 50 times a second, so most of what a fast program draws isn't seen.
 - `control.py` sends a command between frames, so what it reads (the screen, memory, registers) is as the C65 was at the end of a frame.
 - `control.py`'s disk commands understand D81 disks with ordinary files (PRG, SEQ, USR) : not partitions or sub directories in the disk, or relative (REL) files.

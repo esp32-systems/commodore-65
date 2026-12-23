@@ -42,6 +42,7 @@ uint8_t c65ExpansionControl = 0;
 #define IS_DMA_EXPANSION(p) ((p) - DMA_EXPANSION < DMA_EXPANSION && c65Expansion != NULL)
 
 static void _SetPages(bool all);
+static void _SetTurbo(bool on);
 
 /**
  * @brief      Write the RAM expansion controller's register ($D0A0).
@@ -95,6 +96,7 @@ static __attribute__((noinline)) KEEPINRAM(void _WriteOther(uint16_t a,uint8_t d
     uint32_t p = writeMap[a >> 12] + a;
     if (p >= 2 && p < C65_RAM_SIZE) c65Memory[p] = d;
     else if (p >= IO_START) C65IOWrite(p,d);
+    else if (p == 0 && (d & 0xFE) == 0x40) _SetTurbo(d & 1);                        // As the MEGA65 : 64 or 65, not the port.
     else C65WritePhysical(p & 0xFFFFF,d);
 }
 
@@ -395,9 +397,52 @@ static uint8_t _CIA2InB(void) {                                                 
     return c65CIA2.prb | ~c65CIA2.ddrb;
 }
 
+//
+//      Turbo is the MEGA65's : POKE 0,65 runs only the CPU (and the DMA) faster, POKE 0,64
+//      stops it. It is more cycles in each line, up to 40MHz, so the raster, the CIAs and the
+//      SIDs keep their speed (flat out, everything is faster). It is as many as there is time
+//      for (_AdjustTurbo) : a PC has it for them all, the board doesn't.
+//
+#define TURBO_MAX       (2564)                                                      // Cycles a line : 40MHz
+#ifdef RUNTIME
+#define TURBO_START     (TURBO_MAX)
+#else
+#define TURBO_START     (VIC_FAST_CYCLES * 2)
+#endif
+
+static bool vicFast = true,turbo = false;                                           // Register $31's FAST ; POKE 0,65
+static int turboCycles = TURBO_START;
+
+static void _SetSpeed(void) {
+    cyclesPerLine = turbo ? turboCycles : vicFast ? VIC_FAST_CYCLES : VIC_SLOW_CYCLES;
+    CPUSetSlow(!turbo && !vicFast);
+}
+
 static void _SpeedChanged(bool fast) {
-    cyclesPerLine = fast ? VIC_FAST_CYCLES : VIC_SLOW_CYCLES;
-    CPUSetSlow(!fast);
+    vicFast = fast;
+    _SetSpeed();
+}
+
+static void _SetTurbo(bool on) {
+    turbo = on;
+    _SetSpeed();
+    CPUStopExecution();                                                             // (The rest of the line at this speed.)
+}
+
+bool C65IsTurbo(void) {
+    return turbo;
+}
+
+/**
+ * @brief      Before each frame : a few more cycles if they are being run in time, a lot
+ *             fewer if not. (Late frames aren't drawn, so this settles with most drawn.)
+ */
+static void _AdjustTurbo(bool late) {
+    if (!turbo || C65IsRunningFast()) return;
+    turboCycles += late ? -(turboCycles / 16) : turboCycles / 64;
+    if (turboCycles > TURBO_MAX) turboCycles = TURBO_MAX;
+    if (turboCycles < VIC_FAST_CYCLES) turboCycles = VIC_FAST_CYCLES;
+    _SetSpeed();
 }
 
 //
@@ -495,6 +540,7 @@ void C65Reset(void) {
     c65PortD607 = 0xFF;
     irqCIA = irqVIC = false;nmiLevel = 0;
     cpu4510.lines = 0;
+    turbo = false;
     _SpeedChanged(true);
     cyclesOver = 0;
     C65KeyboardUpdate();
@@ -552,8 +598,10 @@ KEEPINRAM(bool C65RunScanline(void)) {
             if (trapFunction >= 0) _DriveTrap();
         }
     }
+    c65Cycles += cyclesOver;
     cyclesOver -= cyclesPerLine;
-    c65Cycles += cyclesPerLine;
+    if (cyclesOver > VIC_FAST_CYCLES) cyclesOver = 0;                               // (Turbo turned off part way through.)
+    c65Cycles -= cyclesOver;
     if (!timing) { C65UartUpdate();return endFrame; }
     uint64_t t2 = COMClockMicroseconds();
     C65UartUpdate();
@@ -576,6 +624,7 @@ bool C65RunFrame(bool late) {
     #ifdef CPU_DEBUGGER
     VICSetFrameSkip(DBGIsShowing());                                                // Not over the debugger.
     #endif
+    _AdjustTurbo(late);
     static uint32_t lastDrawn = 0;                                                  // Flat out : drawn a 50th of a second
     if (driveBusyFrames > 0) driveBusyFrames--;
     static int skipped = 0;                                                         // apart.
