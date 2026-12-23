@@ -50,7 +50,7 @@ make run ARGS="-load ../../demos/keyboard/build/keyboard.prg -run"
 
 `-debug` and `-headless` can't go together, as the debugger couldn't be seen.
 
-The **Escape** key closes the window. **Ctrl+Escape** is the C65's ESC key.
+The **Escape** key closes the window (unless the debugger is showing, when it runs the C65). **Ctrl+Escape** is the C65's ESC key.
 
 The PC's "storage" is the directory `source/runtime/storage` : what is on the SD card on the board. `default.d81` there is the disk in drive 0 at the start.
 
@@ -75,7 +75,7 @@ build/c65 -storage source/runtime/storage
     make upload
     ```
 
-   This builds it, writes it to the board and restarts it. (`make serial` then shows its log, with how busy it is every 5 seconds; Ctrl+A Ctrl+X leaves.)
+   This builds it, writes it to the board and restarts it. (`make serial` then shows its log, with what each core is doing every 5 seconds, as percentages of its time : core 0 the C65, core 1 the sound and USB; Ctrl+A Ctrl+X leaves.)
 
 3. The C65 appears on the HDMI monitor. The keyboard, and the mouse and gamepads if you have them (they are optional), go in the board's USB sockets.
 
@@ -162,6 +162,7 @@ Units 8, 9, 10 and 11 are drives that work as an **SD2IEC** does : each uses a *
 | multiplex | 24 balls bouncing round three bands, from 8 sprites moved down the screen by raster interrupts |
 | music | A tune on both SIDs, all six voices, each voice's note and level |
 | blitter | The DMA controller : fills, chained jobs, copies forwards and backwards, a window drawn by modulo (rectangle) jobs, and how much faster a fill is than the CPU |
+| hammer | Everything at once, as hard as it will go : 1280 x 400, 32 sprites, DMA, the CPU and both SIDs, with the frames a second it manages, and keys 1, 2 and 3 to turn the sprites, DMA and SIDs off and on. 50 is a C65's : on the board it is about 8 |
 | hello | A BASIC program |
 | helloworld | Prints HELLO WORLD with the Kernal's CHROUT : a skeleton to start from |
 
@@ -199,12 +200,12 @@ New disks can be made with `control.py newdisk`, or copied onto the SD card on t
 
 The debugger shows the 4510 CPU's registers, the code, and memory, and can stop, step and set a breakpoint. It is there on the board and on the PC.
 
-To start it, press the **Windows key**, or **Ctrl, Shift and Alt** together (the PC's desktop may keep the Windows key for itself). There is a short beep. From then on the function keys belong to the debugger, until the board is reset (or the PC's window closed). `make run ARGS=-debug` starts with it on, stopped.
+It is always there : **Scroll Lock** stops the C65 and shows it, and Scroll Lock again carries on. While the C65 runs, every other key is the C65's ; while it is stopped, they are the debugger's. `make run ARGS=-debug` starts stopped.
 
 | Key | When | Does |
 | --- | --- | --- |
-| F6 | running | Stop, and show the debugger |
-| F5 | stopped | Run |
+| Scroll Lock | running | Stop, and show the debugger |
+| Scroll Lock, F5 or Escape | stopped | Run |
 | F7 | stopped | Step one instruction |
 | F8 | stopped | Step over a subroutine call (JSR, BSR) |
 | F9 | stopped | Set the breakpoint at the code address, or clear it |
@@ -212,7 +213,7 @@ To start it, press the **Windows key**, or **Ctrl, Shift and Alt** together (the
 | 0-9, A-F | stopped | Type a code address, a hex digit at a time |
 | Shift or Ctrl + 0-9, A-F | stopped | Type the memory address |
 | Tab (held) | stopped | Show the C65's screen |
-| F1 | on | Reset the C65 |
+| F1 | stopped | Reset the C65 |
 
 The debugger's screen shows :
 

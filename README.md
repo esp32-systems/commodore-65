@@ -27,8 +27,8 @@ This is a summary of the improvements made beyond a stock machine.
 
 | | |
 | :-: | --- |
-| **The debugger** | On the board and the PC : the Windows key (or Ctrl Shift Alt) stops the C65 and shows the CPU's registers, the code (disassembled), the MAP settings and memory. Step, step over, run to a breakpoint, reset; Tab shows the C65's screen meanwhile. |
-| **The log** | On the board's USB-C port (`make serial`) : what it starts with, the ROM and disks, and every 5 seconds how busy it is and how much memory is free. |
+| **The debugger** | On the board and the PC : Scroll Lock stops the C65 (and starts it again) and shows the CPU's registers, the code (disassembled), the MAP settings and memory. Step, step over, run to a breakpoint, reset; Tab shows the C65's screen meanwhile. |
+| **The log** | On the board's USB-C port (`make serial`) : what it starts with, the ROM and disks, and every 5 seconds what each core is doing (the CPU, DMA, VIC-III and the rest on core 0 ; the SIDs and USB on core 1), the frames a second, and how much memory is free. |
 
 ### Controlling it from the PC (Cross Development)
 
@@ -48,7 +48,7 @@ You can, of course, use the PC based emulator as well. The primary difference is
 | :-: | --- |
 | **`basic.py`** | Turns BASIC written in a text file, in any editor, into a PRG : all of BASIC 10's keywords, `{clr}`-style codes for the control characters, lines in any order, and C64 BASIC (`--c64`). |
 | **`makedisk.py`** | Makes a D81 disk image from PRG files. |
-| **The demos** | `source/demos` : eleven programs, each in its own directory with its own Makefile, assembled with 64tass, commented throughout to be read : the keyboard, sound, joysticks, mouse, display modes, sprites, sprite multiplexing, music on both SIDs, and the DMA controller (the "blitter"). `make` there builds them all onto `default.d81`. |
+| **The demos** | `source/demos` : twelve programs, each in its own directory with its own Makefile, assembled with 64tass, commented throughout to be read : the keyboard, sound, joysticks, mouse, display modes, sprites, sprite multiplexing, music on both SIDs, and the DMA controller (the "blitter"), and all of it at once ("hammer"). `make` there builds them all onto `default.d81`. |
 | **The START menu** | On the demo disk : `RUN "START"` lists the demos, and a letter runs one. |
 | **`helloworld`** | The smallest demo, printing with the Kernal's CHROUT, with a Makefile that needs only 64tass : a skeleton to copy and start from. |
 | **The PC's options** | `-load` a program, `-type` text, `-run` it, `-go64` to start in C64 mode, `-disk` and `-disk1` for the drives, `-debug` to start stopped, `-headless` for testing. |
