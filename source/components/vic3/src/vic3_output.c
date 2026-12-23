@@ -27,6 +27,19 @@
 
 static uint32_t lineHash[SCREEN_HEIGHT * 2];                                        // What is on the display.
 
+//
+//      4 pixels ($00RRGGBB) to the display's 3 bytes each (blue, green, red) : 3 whole words,
+//      as a byte at a time is slow.
+//
+#define PACK4(p,a,b,c,d) { \
+    uint32_t _b = (b),_c = (c); \
+    (p)[0] = (a) | (_b << 24); \
+    (p)[1] = (_b >> 8) | (_c << 16); \
+    (p)[2] = (_c >> 16) | ((d) << 8); \
+}
+
+_Static_assert(SCREEN_WIDTH % 8 == 0 && OUT_X % 4 == 0 && DSP_WIDTH % 4 == 0,"Lines are done in whole words");
+
 /**
  * @brief      Copy a line to the display, if it has changed : normally 2 pixels to 3
  *             across, in the middle; a wide (H1280) line 1 to 1 across the whole display,
@@ -54,25 +67,24 @@ static void _Output(uint32_t *source,const VICOUTPUT *o) {
     lineHash[o->slot] = hash;
     uint8_t *out = DSPRowBuffer();                                                  // Built here (internal RAM), then copied
     if (o->wide) {                                                                  // to its rows.
-        uint8_t *p = out;
+        uint32_t *p = (uint32_t *)out;
         uint32_t *s = source + (SCREEN_WIDTH * 2 - DSP_WIDTH) / 2;                  // (The middle 1280.)
-        for (int i = 0;i < DSP_WIDTH;i++) {
-            uint32_t a = *s++;
-            p[0] = a;p[1] = a >> 8;p[2] = a >> 16;
-            p += 3;
+        for (int i = 0;i < DSP_WIDTH;i += 4) {
+            PACK4(p,s[0],s[1],s[2],s[3]);
+            s += 4;p += 3;
         }
     } else {
         if (o->clearSides) {
             memset(out,0,OUT_X * DSP_BYTES_PER_PIXEL);
             memset(out + (OUT_X + OUT_WIDTH) * DSP_BYTES_PER_PIXEL,0,(DSP_WIDTH - OUT_X - OUT_WIDTH) * DSP_BYTES_PER_PIXEL);
         }
-        uint8_t *p = out + OUT_X * DSP_BYTES_PER_PIXEL;
-        for (int i = 0;i < SCREEN_WIDTH;i += 2) {                                   // 2 pixels to 3
-            uint32_t a = source[i],b = source[i+1];
-            p[0] = a;p[1] = a >> 8;p[2] = a >> 16;
-            p[3] = a;p[4] = a >> 8;p[5] = a >> 16;
-            p[6] = b;p[7] = b >> 8;p[8] = b >> 16;
-            p += 9;
+        uint32_t *p = (uint32_t *)(out + OUT_X * DSP_BYTES_PER_PIXEL);
+        uint32_t *s = source;
+        for (int i = 0;i < SCREEN_WIDTH;i += 8) {                                   // 2 pixels to 3 : 8 to 12
+            PACK4(p,s[0],s[0],s[1],s[2]);
+            PACK4(p + 3,s[2],s[3],s[4],s[4]);
+            PACK4(p + 6,s[5],s[6],s[6],s[7]);
+            s += 8;p += 9;
         }
     }
     bool wholeWidth = o->wide || o->clearSides;

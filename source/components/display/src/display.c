@@ -14,8 +14,9 @@
 //      the DMA sees them.
 //
 //      Writing PSRAM through the cache is slow, so rows built by the emulator (DSPRowBuffer,
-//      DSPRowOutput), in internal RAM, are copied to it by DMA, which doesn't use the CPU. Anything drawing straight to the frame buffer gets it from
-//      DSPGetFrameBuffer(), which first waits for the rows queued to be done.
+//      DSPRowOutput), in internal RAM, are copied to it by DMA, which doesn't use the CPU.
+//      Anything drawing straight to the frame buffer gets it from DSPGetFrameBuffer(), which
+//      first waits for the rows queued to be done.
 //
 // *******************************************************************************************
 // *******************************************************************************************
@@ -35,34 +36,81 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "freertos/queue.h"
-#include "esp_async_memcpy.h"
+#include "esp_private/gdma.h"
+#include "esp_private/gdma_link.h"
 
 static uint8_t *frameBuffer = NULL;
 
 #define ROW_BUFFERS         (6)                                                     // Rows that can be waiting
-#define ROW_BYTES           (DSP_STRIDE * 3)                                        // Up to 3 display lines each
+#define ROW_LINES           (3)                                                     // Up to 3 display lines each
+
+//
+//      The rows are copied by a GDMA channel pair, memory to memory. Each buffer has its own
+//      lists for it, made once : the source is the same line once for each line it goes to, so
+//      it is built, and written back from the cache, only once. (esp_async_memcpy() can't do
+//      that, and makes and frees its lists for every copy.) They are started one at a time, in
+//      order : readyRows is a ring of the buffers to do, from readyTail to readyHead.
+//
+static uint8_t *rowMemory;                                                          // ROW_BUFFERS rows of DSP_STRIDE
+static gdma_link_list_handle_t rowFrom[ROW_BUFFERS],rowTo[ROW_BUFFERS];             // Their lists
+static gdma_channel_handle_t copyFrom,copyTo;                                       // The channels (TX and RX)
+static portMUX_TYPE rowLock = portMUX_INITIALIZER_UNLOCKED;                         // For these :
+static int readyRows[ROW_BUFFERS];
+static uint32_t readyHead = 0,readyTail = 0;                                        // (Counts, ever.)
+static bool copying = false;                                                        // The one at readyTail is being done
 
 static QueueHandle_t freeRows = NULL;                                               // Buffers free.
-static async_memcpy_handle_t rowCopier = NULL;                                      // The DMA copying them.
 static volatile int rowsWaiting = 0;                                                // Given out, and not yet copied.
 static volatile bool cacheStale = false;                                            // The DMA has written since the
                                                                                     // cache was last invalidated.
-static bool IRAM_ATTR _RowCopied(async_memcpy_handle_t mcp,async_memcpy_event_t *event,void *row) {
+static void IRAM_ATTR _CopyNext(void) {                                             // Start the next, if there is one and
+    if (copying || readyTail == readyHead) return;                                  // none is being done (with rowLock).
+    copying = true;
+    int n = readyRows[readyTail % ROW_BUFFERS];
+    gdma_start(copyTo,gdma_link_get_head_addr(rowTo[n]));
+    gdma_start(copyFrom,gdma_link_get_head_addr(rowFrom[n]));
+}
+
+static bool IRAM_ATTR _RowCopied(gdma_channel_handle_t channel,gdma_event_data_t *event,void *user) {
     BaseType_t woken = pdFALSE;
+    portENTER_CRITICAL_ISR(&rowLock);
+    uint8_t *row = rowMemory + readyRows[readyTail % ROW_BUFFERS] * DSP_STRIDE;
+    readyTail++;
+    copying = false;
+    _CopyNext();
+    portEXIT_CRITICAL_ISR(&rowLock);
     xQueueSendFromISR(freeRows,&row,&woken);
     __atomic_sub_fetch(&rowsWaiting,1,__ATOMIC_SEQ_CST);
     return woken == pdTRUE;
 }
 
 static void _StartRowCopier(void) {
-    async_memcpy_config_t config = ASYNC_MEMCPY_DEFAULT_CONFIG();
-    config.backlog = ROW_BUFFERS;
-    config.dma_burst_size = 64;
-    if (esp_async_memcpy_install_gdma_axi(&config,&rowCopier) != ESP_OK) ERROR("Display DMA");
+    gdma_channel_alloc_config_t from = { .direction = GDMA_CHANNEL_DIRECTION_TX,.flags.reserve_sibling = 1 };
+    if (gdma_new_axi_channel(&from,&copyFrom) != ESP_OK) ERROR("Display DMA");
+    gdma_channel_alloc_config_t to = { .direction = GDMA_CHANNEL_DIRECTION_RX,.sibling_chan = copyFrom };
+    if (gdma_new_axi_channel(&to,&copyTo) != ESP_OK) ERROR("Display DMA");
+
+    uint32_t freeTriggers = 0;                                                      // Joined, memory to memory.
+    gdma_get_free_m2m_trig_id_mask(copyFrom,&freeTriggers);
+    if (freeTriggers == 0) ERROR("Display DMA");
+    gdma_trigger_t trigger = GDMA_MAKE_TRIGGER(GDMA_TRIG_PERIPH_M2M,0);
+    trigger.instance_id = __builtin_ctz(freeTriggers);
+    if (gdma_connect(copyTo,trigger) != ESP_OK || gdma_connect(copyFrom,trigger) != ESP_OK) ERROR("Display DMA");
+
+    gdma_strategy_config_t strategy = { .owner_check = false,.auto_update_desc = false,.eof_till_data_popped = true };
+    gdma_transfer_config_t transfer = { .max_data_burst_size = 64,.access_ext_mem = true };
+    gdma_rx_event_callbacks_t callbacks = { .on_recv_eof = _RowCopied };
+    if (gdma_apply_strategy(copyFrom,&strategy) != ESP_OK || gdma_apply_strategy(copyTo,&strategy) != ESP_OK ||
+        gdma_config_transfer(copyFrom,&transfer) != ESP_OK || gdma_config_transfer(copyTo,&transfer) != ESP_OK ||
+        gdma_register_rx_event_callbacks(copyTo,&callbacks,NULL) != ESP_OK) ERROR("Display DMA");
+
     freeRows = xQueueCreate(ROW_BUFFERS,sizeof(uint8_t *));
+    rowMemory = heap_caps_aligned_alloc(64,ROW_BUFFERS * DSP_STRIDE,MALLOC_CAP_INTERNAL | MALLOC_CAP_DMA | MALLOC_CAP_8BIT);
+    if (freeRows == NULL || rowMemory == NULL) ERROR("Display rows");
+    gdma_link_list_config_t list = { .num_items = ROW_LINES,.item_alignment = 8 };  // (8 : the AXI DMA's.)
     for (int i = 0;i < ROW_BUFFERS;i++) {
-        uint8_t *row = heap_caps_aligned_alloc(64,ROW_BYTES,MALLOC_CAP_INTERNAL | MALLOC_CAP_DMA | MALLOC_CAP_8BIT);
-        if (row == NULL) ERROR("Display rows");
+        if (gdma_new_link_list(&list,&rowFrom[i]) != ESP_OK || gdma_new_link_list(&list,&rowTo[i]) != ESP_OK) ERROR("Display rows");
+        uint8_t *row = rowMemory + i * DSP_STRIDE;
         xQueueSend(freeRows,&row,0);
     }
 }
@@ -103,12 +151,24 @@ uint8_t *DSPRowBuffer(void) {
 void DSPRowOutput(uint8_t *row,int x,int width,int y,int rows) {
     if (x > 0) memset(row,0,x);
     if (x + width < DSP_STRIDE) memset(row + x + width,0,DSP_STRIDE - x - width);
-    for (int r = 1;r < rows;r++) memcpy(row + r * DSP_STRIDE,row,DSP_STRIDE);
     cacheStale = true;
-    esp_cache_msync(row,rows * DSP_STRIDE,ESP_CACHE_MSYNC_FLAG_DIR_C2M | ESP_CACHE_MSYNC_FLAG_UNALIGNED);
-    while (esp_async_memcpy(rowCopier,frameBuffer + y * DSP_STRIDE,row,rows * DSP_STRIDE,_RowCopied,row) != ESP_OK) {
-        vTaskDelay(1);                                                              // (Busy : shouldn't be.)
+    esp_cache_msync(row,DSP_STRIDE,ESP_CACHE_MSYNC_FLAG_DIR_C2M);
+    int n = (row - rowMemory) / DSP_STRIDE;
+    gdma_buffer_mount_config_t from[ROW_LINES] = { 0 },to[ROW_LINES] = { 0 };       // The same line, to each of its lines
+    for (int r = 0;r < rows;r++) {
+        from[r].buffer = row;
+        to[r].buffer = frameBuffer + (y + r) * DSP_STRIDE;
+        from[r].length = to[r].length = DSP_STRIDE;
+        from[r].buffer_alignment = to[r].buffer_alignment = 64;
     }
+    from[rows-1].flags.mark_eof = 1;
+    from[rows-1].flags.mark_final = to[rows-1].flags.mark_final = GDMA_FINAL_LINK_TO_NULL;
+    if (gdma_link_mount_buffers(rowFrom[n],0,from,rows,NULL) != ESP_OK ||
+        gdma_link_mount_buffers(rowTo[n],0,to,rows,NULL) != ESP_OK) ERROR("Display row");
+    portENTER_CRITICAL(&rowLock);
+    readyRows[readyHead++ % ROW_BUFFERS] = n;
+    _CopyNext();
+    portEXIT_CRITICAL(&rowLock);
 }
 
 /**
