@@ -85,8 +85,8 @@ source/runtime/storage/       The PC emulator's "SD card" when started by make r
 build/                        The PC emulators (make emulators). Not committed.
 run/                          c65.sh (run the PC emulator in the storage directory),
                               disk.sh (start with a disk and DIR).
-documents/reference/          c65.txt (the C65 specification), c65-system.rom (the 911210
-                              ROM), the board's manual, and this file.
+documents/reference/          This file. The C65 specification and the board's manual
+                              aren't kept here : documents/development/sources.md.
 documents/                    aistatus.md (the current state : read it first), and the
                               project's documents :
                               gettingstarted.md, limits.md, rompatch.md, hardware.md,

@@ -52,4 +52,6 @@ source/runtime/storage/
 #
 disks/
 *.rom
+documents/reference/c65.txt
+documents/reference/*.pdf
 /roms/
