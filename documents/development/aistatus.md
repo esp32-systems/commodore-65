@@ -14,7 +14,7 @@ The owner is Paul Robson. The repository is https://github.com/esp32-systems/com
 
 ## Where it is now
 
-- Branch `reference` has all of this, and isn't merged into `main`. The owner decides.
+- `main` has all of this.
 - It follows the reference design (`/aux/systems/common/reference.md`), whose pattern is `/aux/systems/commodore-128`. Most of the shared parts are copies of that project's.
 - C65 mode is the 4510 and VIC-III, as before. C64 mode is the C128's 6502, VIC-II and 1541.
 - It runs on the PC (Linux and Windows) and the board. `../validation.md` has what was tried.
