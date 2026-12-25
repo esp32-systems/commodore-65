@@ -22,6 +22,5 @@ Outstanding work only. **When something is done, take it out of here.** As of 25
 
 ## Later, if wanted
 
-- VIC-III : sprites in the top and bottom borders.
 - UART : synchronous mode, and line errors.
 - Drives : REL files, HEADER and COPY.
