@@ -11,11 +11,11 @@
 
 #include "storage_module.h"
 
-#define MAXDIRSIZE      (64)                                                        // Max size of complete path
-#define MAXFILESIZE     (32)                                                        // Max size of file name / directory name.
+#define MAXDIRSIZE      (255)                                                       // Max size of complete path
+#define MAXFILESIZE     (128)                                                       // Max size of file name / directory name.
 
-static char current[MAXDIRSIZE+1];                                                  // The current directory.
-static int32_t FSChangeDirectorySingle(char *change);
+static char current[MAXDIRSIZE+1] = "/";                                            // The current directory.
+static int32_t _FSChangeDirectorySingle(char *change);
 
 /**
  * @brief      Initialise the CWD system
@@ -30,7 +30,6 @@ void FSCDInitialise(void) {
  * @return     Directory name as string
  */
 char *FSGetCurrentDirectory(void) {
-    LOG("[%s]",current);
     return current;    
 }
 
@@ -45,7 +44,7 @@ char *FSGetCurrentDirectory(void) {
 char *FSCDMapCurrentName(char *name) {
     static char mapBuffer[MAXDIRSIZE+MAXFILESIZE+3];                                // Buffer for the final file name.
     if (*name == '/') return name;                                                  // The name is already an absolute path as it starts with /
-    int size = snprintf(mapBuffer,sizeof(mapBuffer),"%s/%s",current,name);          // Build the name from the CWD and the stub.
+    int size = snprintf(mapBuffer,sizeof(mapBuffer),"%s/%s",current[1] ? current : "",name); // Build the name from the CWD and the stub.
     if (size < 0 || size >= (int)sizeof(mapBuffer)) return NULL;                    // It's a retrocomputer, we aren't having massive file names.
     return mapBuffer;
 }
@@ -72,7 +71,7 @@ int32_t FSChangeDirectory(char *newDir) {
             changeDir[cd++] = *newDir++;                                            // Copy it in.
         }
         changeDir[cd] = '\0';                                                       // Make ASCIIZ
-        int32_t err = FSChangeDirectorySingle(changeDir);                           // Do that single change.
+        int32_t err = _FSChangeDirectorySingle(changeDir);                          // Do that single change.
         if (err != 0) return err;
         while (*newDir == '/') newDir++;                                            // Skip any leading slashes.
     }
@@ -86,7 +85,7 @@ int32_t FSChangeDirectory(char *newDir) {
  *
  * @return     Error code.
  */
-static int32_t FSChangeDirectorySingle(char *change) {
+static int32_t _FSChangeDirectorySingle(char *change) {
     if (strcmp(change,".") == 0) {                                                  // . doesn't change anything at all.
         return 0;
     }

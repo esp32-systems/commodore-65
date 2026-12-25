@@ -36,7 +36,7 @@
 #define BLINK_FRAMES    (25)
 #define DISPLAY_WIDTH   (SCREEN_WIDTH - LEFT_BORDER - RIGHT_BORDER)
 
-static VICACCESS access;
+static VIC3ACCESS access;
 static uint8_t *memory;                                                             // RAM, then ROM (the DAT registers, the character ROM)
 static uint8_t *ram;                                                                // The 128K the VIC sees : the RAM, or the expansion RAM's
 static uint8_t registers[0x80];
@@ -62,7 +62,7 @@ static int bitplane320Odd[8],bitplane640Odd[8];                                 
 static int *planes320,*planes640;                                                   // Those used for this line
 
 static uint32_t *line;                                                              // The line being drawn (a buffer from
-                                                                                    // VICOutputBuffer())
+                                                                                    // VIC3OutputBuffer())
 static uint8_t foreground[SCREEN_WIDTH];                                            // Its foreground pixels (not background)
 static uint32_t *pixel;
 static uint8_t *fgPixel;                                                            // Moves with pixel
@@ -111,7 +111,7 @@ static void _VICCheckInterrupt(void) {
 /**
  * @brief      Check the raster compare, after a line.
  */
-void VICCheckRasterInterrupt(void) {
+void VIC3CheckRasterInterrupt(void) {
     if (scanline == compareRaster) interruptStatus |= 1;                            // Latched until $D019 is written :
                                                                                     // an interrupt not taken at once
                                                                                     // (SEI) is taken after.
@@ -531,21 +531,15 @@ static void _RenderSprites(bool wide,bool second) {
 //
 // *******************************************************************************************
 
-uint64_t vicTimeOutput;                                                             // Microseconds in _OutputLine and _NewLine
-uint64_t vicTimeSprites;                                                            // (waiting for core 1, or on the PC doing
-static int timingScale;                                                             // its work), and drawing sprites : the log.
                                                                                     // Timed this frame : how many frames it
-void VICSetTiming(bool timed,int frames) {                                          // stands for (0 : not timed).
-    timingScale = timed ? frames : 0;
+void VIC3SetTiming(bool timed,int frames) {                                          // stands for (0 : not timed).
 }
 
 /**
  * @brief      Get a buffer to draw the next line in. It must then go to _OutputLine().
  */
 static void _NewLine(void) {
-    uint64_t t0 = timingScale ? COMClockMicroseconds() : 0;
-    line = wideLine = VICOutputBuffer();
-    if (timingScale) vicTimeOutput += (COMClockMicroseconds() - t0) * timingScale;
+    line = wideLine = VIC3OutputBuffer();
 }
 
 /**
@@ -559,7 +553,6 @@ static void _NewLine(void) {
  * @param[in]  rows    How many rows high
  */
 static void _OutputLine(bool wide,int slot,int row,int rows) {
-    uint64_t t0 = timingScale ? COMClockMicroseconds() : 0;
     int y = row / 3;
     bool clearSides = false;
     if (wide) {
@@ -575,13 +568,12 @@ static void _OutputLine(bool wide,int slot,int row,int rows) {
             clearSides = true;
         }
     }
-    VICOUTPUT out = {
+    VIC3OUTPUT out = {
         .slot = slot,.row = row,.rows = rows,.wide = wide,.mono = IS_MONO != 0,
         .clearSides = clearSides,.always = !lineValid[slot]
     };
     lineValid[slot] = true;
-    VICOutputLine(&out);
-    if (timingScale) vicTimeOutput += (COMClockMicroseconds() - t0) * timingScale;
+    VIC3OutputLine(&out);
 }
 
 //
@@ -657,9 +649,7 @@ static bool _PaintLine(int slot) {
     pixel = line;fgPixel = foreground;
     bool wide = IS_H1280;
     if (wide) _RenderBitplane1280(); else renderer();
-    uint64_t t0 = timingScale ? COMClockMicroseconds() : 0;
     _RenderSprites(wide,slot >= SCREEN_HEIGHT);
-    if (timingScale) vicTimeSprites += (COMClockMicroseconds() - t0) * timingScale;
     if (!(registers[0x16] & 8) && !wide) {                                          // 38 columns : the border covers 7
         uint32_t c = REG_COLOUR(0x20),*p = line + LEFT_BORDER;                      // (of 320) pixels of the left, and 9
         for (int i = 0;i < 7 * 2;i++) p[i] = c;                                     // of the right, sprites and all.
@@ -701,9 +691,9 @@ static void _CollideLine(int slot) {
  */
 static bool firstLine = true;                                                       // (After a reset : line 0.)
 
-bool VICRenderScanline(void) {
+bool VIC3RenderScanline(void) {
     bool endFrame = false;
-    if (!firstLine && ++scanline == VIC_LINES_PER_FRAME) {                          // End of the frame
+    if (!firstLine && ++scanline == VIC3_LINES) {                          // End of the frame
         scanline = 0;videoCounter = 0;rowCounter = 0;
         if (blinkCounter) {
             blinkCounter--;
@@ -714,7 +704,7 @@ bool VICRenderScanline(void) {
         if (collisionFrames > 0) collisionFrames--;
     }
     firstLine = false;
-    VICCheckRasterInterrupt();                                                      // Its interrupt, before its cycles.
+    VIC3CheckRasterInterrupt();                                                      // Its interrupt, before its cycles.
     _StartSprites();
     bool counting = scanline >= FIRST_BADLINE && scanline <= LAST_BADLINE;          // Rows start where the line's low
     if (counting && (scanline & 7) == (registers[0x11] & 7)) rowCounter = 0;        // 3 bits are YSCROLL, as the C64's.
@@ -777,7 +767,7 @@ bool VICRenderScanline(void) {
  *
  * @return     false if it is not a text mode (bitmap or bitplanes).
  */
-bool VICGetTextScreen(uint8_t **chars,int *columns,int *rows) {
+bool VIC3GetTextScreen(uint8_t **chars,int *columns,int *rows) {
     if (IS_BPM || (registers[0x11] & 0x20)) return false;
     *columns = IS_H640 ? 80 : 40;*rows = 25;
     *chars = IS_H640 ? videoMatrix80 : videoMatrix40;
@@ -788,7 +778,7 @@ bool VICGetTextScreen(uint8_t **chars,int *columns,int *rows) {
  * @brief      Don't draw this frame, to save time (flat out). The display is left as it
  *             is, so only lines that change are drawn after.
  */
-void VICSkipDrawing(bool skip) {
+void VIC3SkipDrawing(bool skip) {
     speedSkip = skip;
 }
 
@@ -796,8 +786,10 @@ void VICSkipDrawing(bool skip) {
  * @brief      Don't draw, or do (the debugger is showing). Turning it off redraws
  *             everything.
  */
-void VICSetFrameSkip(bool skip) {
-    if (frameSkip && !skip) memset(lineValid,0,sizeof(lineValid));
+void VIC3Redraw(void) { memset(lineValid,0,sizeof(lineValid)); }
+
+void VIC3SetFrameSkip(bool skip) {
+    if (frameSkip && !skip) VIC3Redraw();
     frameSkip = skip;
 }
 
@@ -849,7 +841,7 @@ static void _SelectMemory(void) {
  *
  * @param[in]  bank  0-3, 0 the lowest.
  */
-void VICSelectBank(int bank) {
+void VIC3SelectBank(int bank) {
     bank &= 3;
     if (bank == bankNumber) return;
     bankNumber = bank;
@@ -865,13 +857,13 @@ void VICSelectBank(int bank) {
  *
  * @param      seen  The 128K, or NULL for the RAM
  */
-void VICSelectRAM(uint8_t *seen) {
+void VIC3SelectRAM(uint8_t *seen) {
     if (seen == NULL) seen = memory;
     if (seen == ram) return;
     ram = seen;
     int bank = bankNumber;
     bankNumber = -1;
-    VICSelectBank(bank);
+    VIC3SelectBank(bank);
 }
 
 //
@@ -899,7 +891,7 @@ static int _DATAddress(int plane) {
  * @param[in]  reg   $00-$7F
  * @param[in]  data  The value
  */
-KEEPINRAM(void VICWrite(int reg,uint8_t data)) {
+KEEPINRAM(void VIC3Write(int reg,uint8_t data)) {
     reg &= 0x7F;
     if (reg == 0x2F) {                                                              // Writing $A5,$96 unlocks the VIC-III.
         if (!newMode && data == 0x96 && registers[0x2F] == 0xA5) newMode = true;
@@ -966,7 +958,7 @@ KEEPINRAM(void VICWrite(int reg,uint8_t data)) {
  *
  * @param[in]  reg   $00-$7F
  */
-KEEPINRAM(uint8_t VICRead(int reg)) {
+KEEPINRAM(uint8_t VIC3Read(int reg)) {
     reg &= 0x7F;
     if (!newMode && reg > 0x2F) return 0xFF;
     switch (reg) {
@@ -995,7 +987,7 @@ KEEPINRAM(uint8_t VICRead(int reg)) {
  * @param[in]  index  $000-$0FF red, $100-$1FF green, $200-$2FF blue
  * @param[in]  data   The nibble
  */
-void VICWritePalette(int index,uint8_t data) {
+void VIC3WritePalette(int index,uint8_t data) {
     paletteNibbles[index] = data & 15;
     int n = index & 0xFF;
     vicPalette[n] = RGB(paletteNibbles[n],paletteNibbles[n | 0x100],paletteNibbles[n | 0x200]);
@@ -1003,11 +995,11 @@ void VICWritePalette(int index,uint8_t data) {
     if (n & 0xF0) romPalette[n] = vicPalette[n];                                    // The ROM palette has only 16.
 }
 
-bool VICIsNewMode(void) {
+bool VIC3IsNewMode(void) {
     return newMode;
 }
 
-uint8_t VICRegister(int reg) {
+uint8_t VIC3Register(int reg) {
     return registers[reg & 0x7F];
 }
 
@@ -1023,7 +1015,7 @@ uint8_t VICRegister(int reg) {
  * @param[in]  acc   What it needs from the machine
  * @param      mem   The memory : RAM $00000-$1FFFF (colour RAM at $1F800), ROM $20000-$3FFFF
  */
-void VICInitialise(const VICACCESS *acc,uint8_t *mem) {
+void VIC3Initialise(const VIC3ACCESS *acc,uint8_t *mem) {
     access = *acc;
     memory = mem;
     for (int i = 0;i < 4096;i++) {
@@ -1035,14 +1027,14 @@ void VICInitialise(const VICACCESS *acc,uint8_t *mem) {
             fgExpand1[b][k] = f;fgExpand2[b][k * 2] = fgExpand2[b][k * 2 + 1] = f;
         }
     }
-    VICOutputInitialise();
-    VICReset();
+    VIC3OutputInitialise();
+    VIC3Reset();
 }
 
 /**
  * @brief      Reset : registers and palette cleared, the C64 colours.
  */
-void VICReset(void) {
+void VIC3Reset(void) {
     static const uint16_t c64Colours[16] = {
         0x000,0xFFF,0xF00,0x0FF,0xF0F,0x0F0,0x00F,0xFF0,
         0xF60,0xA40,0xF77,0x555,0x888,0x9F9,0x99F,0xBBB
@@ -1064,7 +1056,7 @@ void VICReset(void) {
     }
     planes320 = bitplane320;planes640 = bitplane640;
     bankNumber = -1;ram = memory;
-    VICSelectBank(0);
+    VIC3SelectBank(0);
     _SelectRenderer();
     memset(lineValid,0,sizeof(lineValid));
 }

@@ -1,1 +1,1 @@
-idf_component_register(SRCS main.c c65_rom.c REQUIRES components)
+idf_component_register(SRCS main.c input.c menu.c settings.c REQUIRES components)

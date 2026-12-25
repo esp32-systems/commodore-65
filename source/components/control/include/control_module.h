@@ -14,4 +14,4 @@
 #include "common_module.h"
 
 void CTLUpdate(void);                                                               // Do any commands that have come.
-bool CTLIsPaused(void);                                                             // The C65 is paused (PAUSE).
+void CTLSetWaiting(bool on);                                                        // There is no machine yet : only files, and pictures

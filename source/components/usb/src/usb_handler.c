@@ -46,7 +46,7 @@ static usb_phy_handle_t phy;
  *
  * @param      arg   Not used
  */
-static void USBTask(void *arg) {
+static void _USBTask(void *arg) {
     const tusb_rhport_init_t init = { .role = TUSB_ROLE_HOST,.speed = TUSB_SPEED_AUTO };
     tusb_init(BOARD_TUH_RHPORT,&init);                                              // Its interrupt goes to this core.
     while (true) {
@@ -82,7 +82,7 @@ void USBInitialise(void) {
     };
     if (usb_new_phy(&phyConfig,&phy) != ESP_OK) { ERROR("USB PHY");return; }
 
-    xTaskCreatePinnedToCore(USBTask,"usb",4096,NULL,USB_TASK_PRIORITY,NULL,USB_TASK_CORE);
+    xTaskCreatePinnedToCore(_USBTask,"usb",4096,NULL,USB_TASK_PRIORITY,NULL,USB_TASK_CORE);
     COMAddUpdateFunction(USBUpdate);                                                // It has to be updated.
 }
 
@@ -183,6 +183,13 @@ void USBDispatchReport(uint8_t type,uint8_t device,uint8_t instance,uint16_t vid
             consumed = (*usbReportHandlers[i])(&r);                                 // Call the handler, and do no more if the handler consumes it.
         }
     }
+}
+
+/**
+ * @brief      Give the handlers a report as if a device had sent it, for tests.
+ */
+void USBPretend(USBREPORT *r) {
+    USBDispatchReport(r->type,r->device,r->instance,r->vid,r->pid,r->data,r->length);
 }
 
 /**

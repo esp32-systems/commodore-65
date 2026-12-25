@@ -37,8 +37,8 @@ typedef struct {
     bool mono;                                                                      // To be made grey
     bool clearSides;                                                                // The row was wide : clear its sides.
     bool always;                                                                    // Output it even if it is the same.
-} VICOUTPUT;
+} VIC3OUTPUT;
 
-void VICOutputInitialise(void);
-uint32_t *VICOutputBuffer(void);                                                    // Where to draw the next line,
-void VICOutputLine(const VICOUTPUT *out);                                           // then output it.
+void VIC3OutputInitialise(void);
+uint32_t *VIC3OutputBuffer(void);                                                    // Where to draw the next line,
+void VIC3OutputLine(const VIC3OUTPUT *out);                                           // then output it.

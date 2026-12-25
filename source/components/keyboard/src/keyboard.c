@@ -38,6 +38,8 @@ static bool keyDown[128];                                                       
 static uint8_t modifiers;                                                           // Modifier byte of the last report.
 
 static uint8_t repeatKey;                                                           // USB code of the key repeating, 0 if none.
+static KBDKEYHANDLER keyHandler = NULL;                                             // KBDSetKeyHandler()
+
 static uint32_t repeatTime;                                                         // When it next repeats.
 
 /**
@@ -50,8 +52,8 @@ static uint32_t repeatTime;                                                     
  */
 static uint8_t _KBDCharacter(uint8_t usbCode,bool shift) {
     if (usbCode == KEY_102ND) usbCode = KEY_BACKSLASH;                              // ISO keyboards' extra key, as \ |
-    if (usbCode < KEY_A || usbCode > KEY_SLASH) return 0;
-    return (uint8_t)(shift ? shifted : unshifted)[usbCode - KEY_A];
+    const unsigned int n = (unsigned int)usbCode - KEY_A;                           // (Very large, if it is before A.)
+    return (n < sizeof(unshifted) - 1) ? (uint8_t)(shift ? shifted : unshifted)[n] : 0;
 }
 
 /**
@@ -109,6 +111,11 @@ static void _KBDProcessReport(USBREPORT *r) {
         }
     }
     if (!usbDown[repeatKey]) repeatKey = 0;                                         // Released, stop repeating.
+    for (int pass = 0;pass < 2 && keyHandler != NULL;pass++) {                      // Modifiers first, so they are right for
+        for (int code = pass ? 0 : KEY_LEFTCTRL;code < (pass ? KEY_LEFTCTRL : 256);code++) { // the others.
+            if (usbDown[code] != wasDown[code]) keyHandler(code,modifiers,usbDown[code]);
+        }
+    }
 }
 
 /**
@@ -195,4 +202,21 @@ bool KBDIsKeyDown(uint8_t key) {
  */
 bool KBDIsUSBKeyDown(uint8_t usbCode) {
     return usbDown[usbCode];
+}
+
+void KBDSetKeyHandler(KBDKEYHANDLER handler) { keyHandler = handler; }
+
+/**
+ * @brief      Hold keys, as if a keyboard had said so. They stay until this is called again, or
+ *             a real keyboard's keys change.
+ *
+ * @param[in]  modifierBits  Modifier byte of a USB report
+ * @param[in]  codes         USB codes of the other keys
+ * @param[in]  count         How many, 6 at most
+ */
+void KBDHoldKeys(uint8_t modifierBits,const uint8_t *codes,int count) {
+    uint8_t packet[8] = { modifierBits };
+    for (int i = 0;i < count && i < 6;i++) packet[2+i] = codes[i];
+    USBREPORT report = { .type = 'K',.data = packet,.length = 8 };
+    _KBDProcessReport(&report);
 }

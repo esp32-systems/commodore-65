@@ -15,7 +15,13 @@
 #include <stdlib.h>
 #include <string.h>
 #include "c65_module_local.h"
-#include "sound_module.h"
+#include "c65_c64.h"
+#include "vic3_module.h"
+#include "vic_module.h"
+#include "drives_module.h"
+#ifdef CPU_DEBUGGER
+#include "cpu_debugger.h"
+#endif
 #ifndef RUNTIME
 #include "esp_heap_caps.h"
 #endif
@@ -52,17 +58,18 @@ static void _SetTurbo(bool on);
 void C65SetExpansionControl(uint8_t data) {
     c65ExpansionControl = data & 15;
     _SetPages(true);                                                                // (Which half the CPU sees.)
-    if (c65Expansion == NULL || !(data & 4)) { VICSelectRAM(NULL);return; }
-    VICSelectRAM(c65Expansion + ((data & 1) ? CPU_WINDOW : 0) + 0x40000 + ((data & 2) ? 0x20000 : 0));
+    if (c65Expansion == NULL || !(data & 4)) { VIC3SelectRAM(NULL);return; }
+    VIC3SelectRAM(c65Expansion + ((data & 1) ? CPU_WINDOW : 0) + 0x40000 + ((data & 2) ? 0x20000 : 0));
 }
 
-CIASTATE c65CIA1,c65CIA2;
-SIDSTATE c65SID[2];
+int64_t c65Clock = 0;                                                               // Cycles of the 1MHz clock, ever
+bool c65Turbo = false;
 
 static uint32_t readMap[16],writeMap[16];                                           // Added to an address, for each 4K
 static uint32_t mapMask,mapLow,mapHigh;                                             // MAP's mask and offsets
 static uint8_t notMemory;                                                           // CPU_POINTER for I/O and nothing
-static int cyclesPerLine = VIC_FAST_CYCLES,cyclesOver;
+static int cyclesPerLine = VIC3_FAST_CYCLES,cyclesOver;
+static int trapFunction = -1;                                                       // The ROM's patches : one has stored to $D6Fn
 static bool irqCIA,irqVIC;
 static int nmiLevel;                                                                // 1 CIA2, 2 RESTORE
 
@@ -178,34 +185,17 @@ static void _Map(uint8_t a,uint8_t x,uint8_t y,uint8_t z) {
 #define CPU_POINTER(a)          _Pointer(a)
 #define CPU_CODE(a)             _Code(a)
 #define CPU_MAP(a,x,y,z)        _Map(a,x,y,z)
-#define CPU_HAS_6510                                                                // (c65_6510.c, for C64 mode)
-#define CPU_IS_ROM(a)           (readMap[(a) >> 12] + (a) - C65_RAM_SIZE < C65_ROM_SIZE)
 #include "cpu_execute.h"
 
 //
-//      The same for the 6510 core, which is slower and in flash.
+//      A real C65's C64 mode is its 4510 and VIC-III. That is only if it is asked for : otherwise it is a C64
+//      (c65_c64.c). Two of the ROM's routines are patched (c65_patches.c) to say which mode it is.
 //
-uint8_t C65FetchCPU(uint16_t address) {
-    return *_Pointer(address);
-}
+static bool only4510 = false,startC64 = false,wantC65 = false;
 
-void C65WriteCPUTwice(uint16_t address,uint8_t old,uint8_t data) {
-    _WriteRMW(address,old,data);
-}
-
-//
-//      In C64 mode, code in RAM is run by the 6510, unless it has been asked not to be
-//      ($D6FF bit 1, or -4510) : a real C65 has only the 4510. Two of the ROM's routines are
-//      patched (c65_patches.c) to say which mode it is : the C64 kernal's reset, and the C65's.
-//
-static bool c64Mode = false,only4510 = false;
-
-void C65SetOnly4510(bool only) {
-    if (only == only4510) return;
-    only4510 = only;
-    CPUSet6510(c64Mode && !only4510);
-    CPUStopExecution();
-}
+void C65SetOnly4510(bool only) { only4510 = only; }                                 // From the next time C64 mode starts
+bool C65GetOnly4510(void) { return only4510; }
+void C65WantC65Mode(void) { wantC65 = true; }                                       // After this frame
 
 /**
  * @brief      Write a physical address : the CPU port at 0 and 1, RAM, and not the ROM.
@@ -223,77 +213,23 @@ void C65WritePhysical(uint32_t address,uint8_t data) {
 }
 
 uint8_t c65FramesDrawn = 0;
-bool c65FastMode = false;
-
-static char resetTyping[64];                                                        // Typed after a reset, when ready
-static bool resetPending = false,resetWasFast,resetCleared;                         // (Cleared : READY has gone.)
-
-/**
- * @return     true if the text screen says READY. (BASIC has started).
- */
-bool C65IsReady(void) {
-    static const uint8_t ready[] = { 18,5,1,4,25,46 };                              // "READY." as screen codes
-    uint8_t *chars;
-    int columns,rows;
-    if (!C65GetTextScreen(&chars,&columns,&rows)) return false;
-    for (int i = 0;i + 6 <= columns * rows;i++) {
-        if (memcmp(chars + i,ready,6) == 0) return true;
-    }
-    return false;
-}
-
-/**
- * @brief      Reset the C65 and, when BASIC is ready (starting flat out), type something.
- *
- * @param      text  What to type (as C65TypeText())
- */
-void C65ResetAndType(const char *text) {
-    strncpy(resetTyping,text,sizeof(resetTyping) - 1);resetTyping[sizeof(resetTyping) - 1] = '\0';
-    if (!resetPending) resetWasFast = c65FastMode;
-    resetPending = true;resetCleared = false;                                       // (The old screen says READY.
-    c65FastMode = true;                                                             // until the ROM clears it.)
-    C65Reset();
-}
-
-/**
- * @brief      Run flat out (frames as fast as they can be, drawn every 50th of a second),
- *             or at the C65's speed. Also bit 0 of $D6FF.
- */
-void C65SetFast(bool fast) {
-    c65FastMode = fast;
-}
-
-bool C65IsFast(void) {
-    return c65FastMode;
-}
-
-//
-//      The drives run it flat out while they are in use, and for half a second (of the
-//      C65's time) after : a loader's gaps between files are covered.
-//
-static int driveBusyFrames = 0;
-
-void C65DriveBusy(void) {
-    driveBusyFrames = 25;
-}
-
-/**
- * @brief      Running flat out now : set so (C65SetFast()), or the drives are busy.
- */
-bool C65IsRunningFast(void) {
-    return c65FastMode || driveBusyFrames > 0;
-}
 
 /**
  * @brief      Read or write memory as the CPU sees it now, I/O included (for the control
  *             link : between frames, not while the CPU runs).
  */
-uint8_t C65ReadCPU(uint16_t address) {
-    return _Read(address);
-}
+uint8_t C65ReadCPU(uint16_t address) { return _Read(address); }
+void C65WriteCPU(uint16_t address,uint8_t data) { _Write(address,data); }
 
-void C65WriteCPU(uint16_t address,uint8_t data) {
-    _Write(address,data);
+/**
+ * @brief      The same without I/O, and for whichever CPU is running : for the debugger and the control link.
+ */
+uint8_t C65Peek(uint16_t address) { return C64IsOn() ? C64Peek(address) : *_Pointer(address); }
+uint8_t *C65Pointer(uint16_t address) { return _Pointer(address); }
+void C65Poke(uint16_t address,uint8_t data) {
+    if (C64IsOn()) { C64Poke(address,data);return; }
+    const uint32_t p = writeMap[address >> 12] + address;
+    if (p < IO_START) _Write(address,data);
 }
 
 void C65WritePhysicalMemory(uint32_t address,uint8_t data) {
@@ -306,7 +242,22 @@ void C65WritePhysicalMemory(uint32_t address,uint8_t data) {
  * @return     false if it is not a text mode.
  */
 bool C65GetTextScreen(uint8_t **chars,int *columns,int *rows) {
-    return VICGetTextScreen(chars,columns,rows);
+    if (!C64IsOn()) return VIC3GetTextScreen(chars,columns,rows);
+    if (vic.reg[0x11] & 0x60) return false;
+    *chars = (uint8_t *)vic.memory + (vic.reg[0x18] >> 4) * 0x400;*columns = 40;*rows = 25;
+    return true;
+}
+
+/**
+ * @return     true if the text screen says READY. (BASIC has started).
+ */
+bool C65IsReady(void) {
+    static const uint8_t ready[] = { 18,5,1,4,25,46 };                              // "READY." as screen codes
+    uint8_t *chars;
+    int columns,rows;
+    if (!C65GetTextScreen(&chars,&columns,&rows)) return false;
+    for (int i = 0;i + 6 <= columns * rows;i++) if (memcmp(chars + i,ready,6) == 0) return true;
+    return false;
 }
 
 /**
@@ -335,7 +286,7 @@ static uint8_t _DMAReadMemory(uint32_t a) {
 void C65ApplyMemoryConfig(void) {
     #define SET(n,v)    readMap[n] = writeMap[n] = (v)
     uint8_t cp = c65Memory[1] | ~c65Memory[0];                                      // The port's outputs
-    uint8_t rom = VICRegister(0x30);
+    uint8_t rom = VIC3Register(0x30);
     uint32_t low = mapLow,high = mapHigh;
     for (int i = 0;i < 8;i++) SET(i,(mapMask & (1 << (i >> 1))) ? low : 0);        // $0000-$7FFF
     if (rom & 8) { SET(8,0x30000);SET(9,0x30000); }                                 // $8000-$9FFF
@@ -373,7 +324,10 @@ static void _SetIRQ(void) {
     CPUSetIRQ(irqCIA || irqVIC || irqUART);
 }
 
-static void _CIA1Interrupt(bool on) { irqCIA = on;_SetIRQ(); }
+static void KEEPINRAM(_Interrupt1)(bool on,bool early) {
+    if (C64IsOn()) { C64Interrupt1(on,early);return; }
+    irqCIA = on;_SetIRQ();
+}
 static void _VICInterrupt(bool on) { irqVIC = on;_SetIRQ(); }
 
 //
@@ -385,7 +339,7 @@ static void _SetNMI(int mask,bool on) {
     nmiLevel = level;
 }
 
-static void _CIA2Interrupt(bool on) { _SetNMI(1,on); }
+static void _Interrupt2(bool on,bool early) { if (C64IsOn()) C64Interrupt2(on,early); else _SetNMI(1,on); }
 
 /**
  * @brief      The UART's interrupt lines.
@@ -404,24 +358,18 @@ void C65UartInterrupts(bool irq,bool nmi) {
 //
 // *******************************************************************************************
 
-static uint8_t _CIA1InA(void) {
-    return C65KeyboardReadA(c65CIA1.prb | ~c65CIA1.ddrb,c65CIA1.pra | ~c65CIA1.ddra);
-}
+static uint8_t _KeysA(void) { return KEYReadA(CIAOutA(&cia1),CIAOutB(&cia1)); }
+static uint8_t _KeysB(void) { return KEYReadB(CIAOutA(&cia1),CIAOutB(&cia1),C64IsOn() ? 0xFF : c65PortD607); }
+static void _KeysChanged(void) { if (C64IsOn()) C64KeysChanged(); }
 
-static uint8_t _CIA1InB(void) {
-    return C65KeyboardReadB(c65CIA1.pra | ~c65CIA1.ddra,c65CIA1.prb | ~c65CIA1.ddrb);
+static uint8_t KEEPINRAM(_SerialA)(void) {
+    if (C64IsOn()) return C64SerialIn();
+    const uint8_t out = CIAOutA(&cia2);
+    return (out & 0x3F) | ((out & 0x10) ? 0 : 0x40) | ((out & 0x20) ? 0 : 0x80);
 }
-
-static void _CIA2OutA(uint8_t data) {                                               // The VIC bank
-    VICSelectBank(~(data | ~c65CIA2.ddra) & 3);
-}
-
-static uint8_t _CIA2InA(void) {                                                     // (The serial bus, as xemu.)
-    return (c65CIA2.pra & 0x3F) | ((~c65CIA2.pra << 2) & 0xC0);
-}
-
-static uint8_t _CIA2InB(void) {                                                     // Inputs pulled up
-    return c65CIA2.prb | ~c65CIA2.ddrb;
+static uint8_t _UserB(void) { return CIAOutB(&cia2); }                              // Inputs pulled up
+static void KEEPINRAM(_PortChanged)(void) {
+    if (C64IsOn()) C64PortChanged(); else VIC3SelectBank(~CIAOutA(&cia2) & 3);
 }
 
 //
@@ -434,15 +382,15 @@ static uint8_t _CIA2InB(void) {                                                 
 #ifdef RUNTIME
 #define TURBO_START     (TURBO_MAX)
 #else
-#define TURBO_START     (VIC_FAST_CYCLES * 2)
+#define TURBO_START     (VIC3_FAST_CYCLES * 2)
 #endif
 
-static bool vicFast = true,turbo = false;                                           // Register $31's FAST ; POKE 0,65
+static bool vicFast = true;                                                         // Register $31's FAST
 static int turboCycles = TURBO_START;
 
 static void _SetSpeed(void) {
-    cyclesPerLine = turbo ? turboCycles : vicFast ? VIC_FAST_CYCLES : VIC_SLOW_CYCLES;
-    CPUSetSlow(!turbo && !vicFast);
+    cyclesPerLine = c65Turbo ? turboCycles : vicFast ? VIC3_FAST_CYCLES : VIC3_SLOW_CYCLES;
+    CPUSetSlow(!c65Turbo && !vicFast);
 }
 
 static void _SpeedChanged(bool fast) {
@@ -451,36 +399,32 @@ static void _SpeedChanged(bool fast) {
 }
 
 static void _SetTurbo(bool on) {
-    turbo = on;
+    c65Turbo = on;
     _SetSpeed();
     CPUStopExecution();                                                             // (The rest of the line at this speed.)
 }
 
-bool C65IsTurbo(void) {
-    return turbo;
-}
+void C65SetTurbo(bool on) { if (C64IsOn()) c65Turbo = on; else _SetTurbo(on); }
+bool C65GetTurbo(void) { return c65Turbo; }
 
 /**
- * @brief      Before each frame : a few more cycles if they are being run in time, a lot
- *             fewer if not. (Late frames aren't drawn, so this settles with most drawn.)
+ * @brief      After a frame : change turbo's speed for what is left of the time.
+ *
+ * @param[in]  taken  Microseconds the frame took, and
+ * @param[in]  most   what it can take
  */
-static void _AdjustTurbo(bool late) {
-    if (!turbo || C65IsRunningFast()) return;
-    turboCycles += late ? -(turboCycles / 16) : turboCycles / 64;
-    if (turboCycles > TURBO_MAX) turboCycles = TURBO_MAX;
-    if (turboCycles < VIC_FAST_CYCLES) turboCycles = VIC_FAST_CYCLES;
+void C65AdjustTurbo(int taken,int most) {
+    if (C64IsOn()) { C64AdjustTurbo(taken,most);return; }
+    if (!c65Turbo || taken <= 0) return;
+    int better = (int)((int64_t)turboCycles * most / taken);
+    if (better > turboCycles + turboCycles / 32) better = turboCycles + turboCycles / 32; // Slowly up, but straight down.
+    turboCycles = (better < VIC3_FAST_CYCLES) ? VIC3_FAST_CYCLES : (better > TURBO_MAX) ? TURBO_MAX : better;
     _SetSpeed();
 }
 
 //
-//      The sound task's source : the SIDs, $D400 on the right, $D440 on the left.
+//      The DMA controller's memory.
 //
-static void _SoundSource(int16_t *stereo,int frames) {
-    memset(stereo,0,frames * 2 * sizeof(int16_t));
-    SIDRender(&c65SID[1],stereo,frames,2);
-    SIDRender(&c65SID[0],stereo + 1,frames,2);
-}
-
 static uint8_t _DMAReadIO(uint32_t a) { return C65IORead(a); }
 static void _DMAWriteIO(uint32_t a,uint8_t d) { C65IOWrite(a,d); }
 static void _DMAWriteMemory(uint32_t a,uint8_t d) {
@@ -510,90 +454,84 @@ static uint8_t *_DMAMemory(uint32_t a,int count,bool write) {
 // *******************************************************************************************
 
 /**
- * @brief      Set up the machine, and reset it.
- *
- * @param[in]  rom   The 128K ROM
+ * @brief      Make the machine. Its memory is internal, so this is done before the network and USB have had time to
+ *             break that up. Then it is given its ROMs, and reset.
  *
  * @return     false if there is not the memory for it.
  */
-bool C65Initialise(const uint8_t *rom) {
+bool C65Initialise(void) {
     #ifndef RUNTIME
-    c65Memory = heap_caps_malloc(MEMORY_SIZE,MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);    // Internal RAM : PSRAM is slower.
+    c65Memory = heap_caps_malloc(MEMORY_SIZE,MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT); // PSRAM is slower.
     if (c65Memory == NULL) c65Memory = heap_caps_malloc(MEMORY_SIZE,MALLOC_CAP_SPIRAM);
+    c65Expansion = heap_caps_malloc(C65_EXPANSION_SIZE,MALLOC_CAP_SPIRAM);          // (Only reached by the slower paths)
     #else
-    c65Memory = malloc(MEMORY_SIZE);
+    c65Memory = malloc(MEMORY_SIZE);c65Expansion = malloc(C65_EXPANSION_SIZE);
     #endif
     if (c65Memory == NULL) return false;
-    #ifndef RUNTIME                                                                 // The expansion RAM, in PSRAM (it is
-    c65Expansion = heap_caps_malloc(C65_EXPANSION_SIZE,MALLOC_CAP_SPIRAM);          // only reached by the slower paths).
-    if (c65Expansion == NULL) LOG("No memory for the expansion RAM");
-    #else
-    c65Expansion = malloc(C65_EXPANSION_SIZE);
-    #endif
-    if (c65Expansion != NULL) memset(c65Expansion,0xFF,C65_EXPANSION_SIZE);
+    if (c65Expansion == NULL) LOG("No memory for the expansion RAM"); else memset(c65Expansion,0xFF,C65_EXPANSION_SIZE);
     memset(c65Memory,0xFF,C65_RAM_SIZE);
-    memcpy(c65Memory + C65_RAM_SIZE,rom,C65_ROM_SIZE);
-    C65PatchROM(c65Memory + C65_RAM_SIZE);
-    C65PatchDrives(c65Memory + C65_RAM_SIZE);
-
-    static const VICACCESS vic = { _VICInterrupt,C65ApplyMemoryConfig,_SpeedChanged };
-    VICInitialise(&vic,c65Memory);
-    CIAInitialise(&c65CIA1,NULL,NULL,_CIA1InA,_CIA1InB,_CIA1Interrupt);
-    CIAInitialise(&c65CIA2,_CIA2OutA,NULL,_CIA2InA,_CIA2InB,_CIA2Interrupt);
-    static const DMAACCESS dma = { _DMAReadMemory,_DMAWriteMemory,_DMAReadIO,_DMAWriteIO,_DMAMemory };
-    DMAInitialise(&dma,rom);
-    SIDInitialise(&c65SID[0],SNDGetSampleFrequency());
-    SIDInitialise(&c65SID[1],SNDGetSampleFrequency());
+    cia1.inA = _KeysA;cia1.inB = _KeysB;cia1.changed = _KeysChanged;cia1.setInterrupt = _Interrupt1;
+    cia2.inA = _SerialA;cia2.inB = _UserB;cia2.changed = _PortChanged;cia2.setInterrupt = _Interrupt2;
+    static const VIC3ACCESS access = { _VICInterrupt,C65ApplyMemoryConfig,_SpeedChanged };
+    VIC3Initialise(&access,c65Memory);
+    if (!C64Initialise()) return false;
     C65FDCInitialise();
-    C65Reset();
-    SNDSetSource(_SoundSource);
     return true;
 }
 
 /**
- * @brief      Reset the machine.
+ * @brief      Give it its ROMs.
+ *
+ * @param[in]  system   The C65's, 128K. It is copied
+ * @param[in]  rom1541  A 1541's, 16K. It has to stay
  */
-void C65Reset(void) {
+void C65SetROMs(const uint8_t *system,const uint8_t *rom1541) {
+    memcpy(c65Memory + C65_RAM_SIZE,system,C65_ROM_SIZE);
+    C65PatchROM(c65Memory + C65_RAM_SIZE);
+    C65PatchDrives(c65Memory + C65_RAM_SIZE);
+    static const DMAACCESS dma = { _DMAReadMemory,_DMAWriteMemory,_DMAReadIO,_DMAWriteIO,_DMAMemory };
+    DMAInitialise(&dma,system);
+    C64Set1541(rom1541);
+}
+
+static void _SetSIDs(bool c64) {                                                    // $D400 on the right and $D440 on the left,
+    SIDCHIP chip;                                                                   // or in C64 mode, one in the middle
+    SIDGetChip(0,&chip);chip.left = c64 ? 255 : 0;chip.right = 255;SIDSetChip(0,&chip);
+    chip.address = c64 ? 0 : SID_USUAL + 0x40;chip.left = 255;chip.right = 0;SIDSetChip(1,&chip);
+}
+
+/**
+ * @brief      Reset the machine. For START_C64 the 4510 goes straight to the C64 KERNAL's reset, as GO64 does.
+ */
+void C65Reset(C65START start) {
+    C64Stop();
     c65Memory[0] = c65Memory[1] = 0xFF;
     mapMask = mapLow = mapHigh = 0;
-    VICReset();
-    CIAReset(&c65CIA1);CIAReset(&c65CIA2);
+    VIC3Reset();
+    CIAReset(&cia1);CIAReset(&cia2);
     DMAReset();
-    SIDReset(&c65SID[0]);SIDReset(&c65SID[1]);
+    _SetSIDs(false);SIDReset(c65Clock);
     C65FDCReset();
-    C65DriveReset();
+    DRVReset();
     C65UartReset();
     C65SetExpansionControl(0);
     c65PortD607 = 0xFF;
     irqCIA = irqVIC = false;nmiLevel = 0;
     cpu4510.lines = 0;
-    turbo = false;c64Mode = false;
+    startC64 = wantC65 = false;trapFunction = -1;
     _SpeedChanged(true);
     cyclesOver = 0;
-    C65KeyboardUpdate();
+    KEYUpdate();
     C65ApplyMemoryConfig();
     CPUReset();
+    if (start == START_C64) cpu4510.pc = C64_RESET;
+    #ifdef CPU_DEBUGGER
+    DBGAfterReset();
+    #endif
+    C65Starting(start == START_C65);
 }
 
-/**
- * @brief      Run a scanline : the VIC-III draws it (with the registers as they are at its
- *             start, and raises its raster interrupt), then the CPU (or the DMA controller,
- *             which stops it) runs a line's cycles, then the CIAs' timers.
- *
- * @return     true at the end of a frame.
- */
-uint64_t c65TimeCPU,c65TimeDMA,c65TimeVIC,c65TimeOther;                             // Microseconds in each, for the log
 uint64_t c65Cycles;                                                                 // The CPU's cycles, ever (the DMA's too)
-static bool timing;                                                                 // Timed : one frame in TIMED_FRAMES,
-#define TIMED_FRAMES    (8)                                                         // counted that many times (reading
-                                                                                    // the clock costs, on the board).
-
-//
-//      The drives : a patched kernal serial routine stores to $D6F0-$D6F7 (c65_drive.c).
-//      The CPU stops after the store ; if it came from a patch (the PC is on the RTS after
-//      it), the drive does the routine's work, with the CPU's registers.
-//
-static int trapFunction = -1;
 
 void C65DriveTrapRequest(int function) {
     trapFunction = function;
@@ -601,34 +539,48 @@ void C65DriveTrapRequest(int function) {
 }
 
 static void _DriveTrap(void) {
-    int f = trapFunction;
+    const int f = trapFunction;
     trapFunction = -1;
-    uint16_t at = cpu4510.pc - 3;
+    const uint16_t at = cpu4510.pc - 3;
     if (f >= C65_TRAP_C65MODE) {                                                    // Not a drive's : C65 or C64 mode.
-        if (at != C65_MODE_CODE + (f - C65_TRAP_C65MODE) * 6) return;
-        c64Mode = (f == C65_TRAP_C64MODE);
-        CPUSet6510(c64Mode && !only4510);
+        if (at == C65_MODE_CODE + (f - C65_TRAP_C65MODE) * 6) startC64 = f == C65_TRAP_C64MODE && !only4510;
         return;
     }
-    if (at == c65DriveTraps[0][f]) C65DriveTrap(f,false);
-    else if (at == c65DriveTraps[1][f]) C65DriveTrap(f,true);
+    const bool c64 = at == c65DriveTraps[1][f];
+    if (!c64 && at != c65DriveTraps[0][f]) return;
+    const uint16_t zp = cpu4510.b << 8;
+    if (f < 2) {                                                                    // "Not the C65's own drive" : so LOAD doesn't
+        const uint16_t flag = zp | (c64 ? 0xC0 : 0xA2);                             // use its DOS.
+        _Write(flag,_Read(flag) | 0x80);
+    }
+    uint8_t st;
+    const uint8_t a = DRVTrap(f,cpu4510.a,&st);
+    if (!(st & 0x80)) C65DriveBusy();                                               // (Not for a missing unit)
+    if (st != 0) _Write(zp | 0x90,_Read(zp | 0x90) | st);
+    if (c64) cpu4510.p &= ~CPU_P_I;                                                 // The C64's all end with CLI, and programs
+                                                                                    // rely on it (Turrican).
+    cpu4510.a = a;                                                                  // As if the routine ended with LDA : callers
+    cpu4510.p &= ~(CPU_P_C | CPU_P_N | CPU_P_Z);                                    // test the byte by the flags.
+    if (a == 0) cpu4510.p |= CPU_P_Z;
+    if (a & 0x80) cpu4510.p |= CPU_P_N;
 }
 
-KEEPINRAM(bool C65RunScanline(void)) {
-    uint64_t t0 = timing ? COMClockMicroseconds() : 0;
-    bool endFrame = VICRenderScanline();
+/**
+ * @brief      Run a scanline : the VIC-III draws it (with the registers as they are at its start, and raises its
+ *             raster interrupt), then the CPU (or the DMA controller, which stops it) runs a line's cycles.
+ *
+ * @return     true at the end of a frame.
+ */
+static KEEPINRAM(bool _RunScanline(void)) {
+    const bool endFrame = VIC3RenderScanline();
     if (endFrame) cpu4510.frameStart = cpu4510.totalCycles;                         // (Line 0, before its cycles.)
-    uint64_t t1 = timing ? COMClockMicroseconds() : 0,dma = 0;
-    CIATick(&c65CIA1,VIC_SLOW_CYCLES);                                              // The CIAs run at 1MHz : the line's
-    CIATick(&c65CIA2,VIC_SLOW_CYCLES);                                              // ticks before the CPU's, so a timer's
-    uint64_t c0 = timing ? COMClockMicroseconds() : 0;                              // interrupt is seen in the line it is in.
-    while (cyclesOver < cyclesPerLine) {
+    c65Clock += C65_LINE;                                                           // The CIAs' line is before the CPU's, so a timer's
+    while (CIANext() <= c65Clock) CIARun(c65Clock);                                 // interrupt is seen in the line it is in.
+    while (cyclesOver < cyclesPerLine && !startC64) {
         if (DMAIsBusy()) {
-            uint64_t d0 = timing ? COMClockMicroseconds() : 0;
-            int cycles = DMARun(cyclesPerLine - cyclesOver);
+            const int cycles = DMARun(cyclesPerLine - cyclesOver);
             cyclesOver += cycles;
             cpu4510.frameStart -= cycles;                                           // (In the frame's cycles, not the CPU's.)
-            if (timing) dma += COMClockMicroseconds() - d0;
         } else {
             cyclesOver += CPUExecute(cyclesPerLine - cyclesOver);
             if (trapFunction >= 0) _DriveTrap();
@@ -636,53 +588,33 @@ KEEPINRAM(bool C65RunScanline(void)) {
     }
     c65Cycles += cyclesOver;
     cyclesOver -= cyclesPerLine;
-    if (cyclesOver > VIC_FAST_CYCLES) cyclesOver = 0;                               // (Turbo turned off part way through.)
+    if (cyclesOver > VIC3_FAST_CYCLES || cyclesOver < 0) cyclesOver = 0;            // (Turbo turned off part way through.)
     c65Cycles -= cyclesOver;
-    if (!timing) { C65UartUpdate();return endFrame; }
-    uint64_t t2 = COMClockMicroseconds();
     C65UartUpdate();
-    uint64_t t3 = COMClockMicroseconds();
-    c65TimeVIC += (t1 - t0) * TIMED_FRAMES;c65TimeCPU += (t2 - c0 - dma) * TIMED_FRAMES;c65TimeDMA += dma * TIMED_FRAMES;c65TimeOther += (c0 - t1 + t3 - t2) * TIMED_FRAMES;
     return endFrame;
 }
 
 /**
- * @brief      Run a frame (a 50th of a second), then read the keyboard.
+ * @brief      Run a frame.
  *
- * @param[in]  late  Behind the C65's speed : don't draw it, if some have been lately (one in
- *                   MAX_SKIPPED + 1 always is), to catch up. Flat out too, so that it is
- *                   never slower than the C65's speed for drawing.
- *
- * @return     true if it was drawn.
+ * @param[in]  draw  Show it
  */
-#define MAX_SKIPPED     (4)
-
-bool C65RunFrame(bool late) {
-    #ifdef CPU_DEBUGGER
-    VICSetFrameSkip(DBGIsShowing());                                                // Not over the debugger.
-    #endif
-    _AdjustTurbo(late);
-    static uint32_t lastDrawn = 0;                                                  // Flat out : drawn a 50th of a second
-    if (driveBusyFrames > 0) driveBusyFrames--;
-    static int skipped = 0;                                                         // apart.
-    bool draw = !late || skipped >= MAX_SKIPPED;
-    if (C65IsRunningFast() && COMClock() - lastDrawn < 20) draw = false;
-    skipped = draw ? 0 : skipped + 1;
-    if (draw) { lastDrawn = COMClock();c65FramesDrawn++; }
-    VICSkipDrawing(!draw);
-    static uint32_t count[2] = { 0,0 };                                             // One in TIMED_FRAMES of those drawn, and
-    timing = (count[draw ? 1 : 0]++ % TIMED_FRAMES) == 0;                           // of those not : they are very different.
-    VICSetTiming(timing,TIMED_FRAMES);
-    while (!C65RunScanline()) {}
-    C65KeyboardUpdate();
-    _SetNMI(2,C65KeyboardRestore());
-    uint32_t ms = COMClock();
-    CIASetTimeOfDay(&c65CIA1,ms);CIASetTimeOfDay(&c65CIA2,ms);
-    if (resetPending && !resetCleared && !C65IsReady()) resetCleared = true;
-    if (resetPending && resetCleared && C65IsReady()) {                             // Reset and type : ready.
-        resetPending = false;
-        c65FastMode = resetWasFast;
-        C65TypeText(resetTyping);
+void C65RunFrame(bool draw) {
+    if (draw) c65FramesDrawn++;
+    if (C64IsOn()) C64RunFrame(draw);
+    else {
+        KEYUpdate();
+        _SetNMI(2,KEYRestore());
+        VIC3SkipDrawing(!draw);
+        while (!_RunScanline() && !startC64) { }
+        CIAFrame(&cia1);CIAFrame(&cia2);
+        SIDAdvance(c65Clock);
+        if (startC64) { startC64 = false;_SetSIDs(true);C64Start(); }
     }
-    return draw;
+    if (wantC65) C65Reset(START_C65);
 }
+
+void C65PressNMI(void) { if (C64IsOn()) C64PressNMI(); else CPUNMI(); }
+int C65FrameCycle(void) { return C64IsOn() ? C64FrameCycle() : (int)(cpu4510.totalCycles - cpu4510.frameStart); }
+uint8_t C65PeekIO(uint16_t a) { return C64IsOn() ? C64ReadIO(a) : C65IORead(IO_VIRTUAL + a); }
+void C65PokeIO(uint16_t a,uint8_t d) { if (C64IsOn()) C64WriteIO(a,d); else C65IOWrite(IO_VIRTUAL + a,d); }

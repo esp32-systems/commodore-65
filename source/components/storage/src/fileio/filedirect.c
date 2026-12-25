@@ -92,3 +92,41 @@ int32_t FSDeleteDirectory(char *dirName) {
     return 0;
 }
 
+/**
+ * @brief      Delete a file, or an empty directory.
+ *
+ * @param      fileName  Its name
+ *
+ * @return     error code or 0 : unlike FSDelete(), it says if it couldn't.
+ */
+int32_t FSRemove(char *fileName) {
+    CHECKFSAVAILABLE();                                                             // Storage available ?
+    if (!FSProcessFileName(&fileName)) return FSERR_BADNAME;
+    return FSMapErrorCode(f_unlink(fileName));
+}
+
+/**
+ * @brief      Make a file read only, or not.
+ *
+ * @return     error code or 0
+ */
+int32_t FSProtect(char *fileName,bool on) {
+    CHECKFSAVAILABLE();                                                             // Storage available ?
+    if (!FSProcessFileName(&fileName)) return FSERR_BADNAME;
+    return FSMapErrorCode(f_chmod(fileName,on ? AM_RDO : 0,AM_RDO));
+}
+
+/**
+ * @return     The room left, in K. The first time is slow if the card doesn't say.
+ */
+uint32_t FSFreeSpace(void) {
+    FATFS *fs;
+    DWORD clusters;
+    if (!STGIsAvailable() || f_getfree(STG_DRIVE,&clusters,&fs) != FR_OK) return 0;
+    #if FF_MAX_SS != FF_MIN_SS
+    const uint64_t sector = fs->ssize;
+    #else
+    const uint64_t sector = FF_MAX_SS;
+    #endif
+    return (uint64_t)clusters * fs->csize * sector / 1024;
+}

@@ -18,6 +18,9 @@
 static int32_t xMouse = HID_MOUSE_XMAX / 2;                                         // Initially in screen centre.
 static int32_t yMouse = HID_MOUSE_YMAX / 2;
 static int32_t buttons = 0;
+static int32_t movedX = 0,movedY = 0;                                               // Total movement
+static bool isPresent = false;                                                      // It has sent something.
+static int pointerX = -1,pointerY = -1;                                             // The PC's pointer
 static int32_t wheel = 0;                                                           // Total wheel movement, +ve away from the user.
 
 /**
@@ -41,6 +44,7 @@ void HIDProcessMouseReport(USBREPORT *r) {
     int16_t dy = (r->data[3] << 8) | (r->data[2]);
     int16_t dWheel = (r->data[5] << 8) | (r->data[4]);
 
+    isPresent = true;movedX += dx;movedY += dy;
     int16_t x = xMouse+dx;                                                          // Update the position
     int16_t y = yMouse+dy;
     if (x < 0) x = 0;                                                               // Force into range
@@ -80,4 +84,24 @@ void HIDGetMouseStatus(int32_t *px,int32_t *py,int32_t *pButtons) {
  */
 int32_t HIDGetMouseWheel(void) {
     return wheel;
+}
+
+/**
+ * @brief      How far the mouse has moved, in its own units, ever.
+ *
+ * @return     false if there hasn't been one.
+ */
+bool HIDGetMouseMovement(int32_t *px,int32_t *py) {
+    *px = movedX;*py = movedY;
+    return isPresent;
+}
+
+/**
+ * @brief      The PC's pointer has moved. (So what it points at can follow it exactly.)
+ */
+void HIDSetPointer(int x,int y) { pointerX = x;pointerY = y; }
+
+bool HIDGetPointer(int *x,int *y) {
+    *x = pointerX;*y = pointerY;
+    return pointerX >= 0;
 }

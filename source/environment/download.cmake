@@ -9,10 +9,10 @@
 
 include_guard(GLOBAL)
 
-get_filename_component(C65PC_DOWNLOAD_DIR "${CMAKE_CURRENT_LIST_DIR}/../../build" ABSOLUTE)
+get_filename_component(C65_DOWNLOAD_DIR "${CMAKE_CURRENT_LIST_DIR}/../../build" ABSOLUTE)
 
 #
-#       c65pc_download(<variable> <name> <url> <ref> [SUBMODULES <path>...])
+#       c65_download(<variable> <name> <url> <ref> [SUBMODULES <path>...])
 #
 #       Downloads <url> at <ref> (a tag, branch or commit) into
 #       <repository>/build/<name>-<ref>, unless it is already there, and sets <variable>
@@ -21,9 +21,9 @@ get_filename_component(C65PC_DOWNLOAD_DIR "${CMAKE_CURRENT_LIST_DIR}/../../build
 #       It downloads into a temporary directory, renamed when complete, so an interrupted
 #       download is never mistaken for a finished one.
 #
-function(c65pc_download variable name url ref)
+function(c65_download variable name url ref)
     cmake_parse_arguments(ARG "" "" "SUBMODULES" ${ARGN})
-    set(dir "${C65PC_DOWNLOAD_DIR}/${name}-${ref}")
+    set(dir "${C65_DOWNLOAD_DIR}/${name}-${ref}")
 
     if (NOT EXISTS "${dir}/.download-complete")
         find_package(Git REQUIRED)

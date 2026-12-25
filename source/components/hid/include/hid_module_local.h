@@ -13,7 +13,8 @@
 
 #define HID_MAX_FIELDS      (32)                                                    // Fields kept from a report descriptor.
 
-enum { HF_X,HF_Y,HF_HAT,HF_UP,HF_DOWN,HF_RIGHT,HF_LEFT,HF_BUTTON };                // Kinds of field.
+enum { HF_X,HF_Y,HF_HAT,HF_UP,HF_DOWN,HF_RIGHT,HF_LEFT,HF_BUTTON,                   // Kinds of field.
+       HF_Z,HF_RX,HF_RY,HF_RZ,HF_BRAKE,HF_ACCELERATOR,HF_KINDS };
 
 typedef struct _HIDField {                                                          // A field in an input report.
     uint8_t     reportId;                                                           // Its report (0 : the device has no IDs)
@@ -37,6 +38,7 @@ typedef struct _HIDQuirk {                                                      
     uint16_t        vid,pid;
     uint8_t         a,b,x,y;                                                        // Button numbers for A B X Y (0 : default)
     HIDPADDRIVER    driver;                                                         // Its own driver (NULL : the descriptor)
+    bool            sticksZ;                                                        // Z and Rz are the right stick, though it has Rx, Ry
 } HIDQUIRK;
 
 bool HIDParseDescriptor(const uint8_t *d,int len,HIDLAYOUT *layout);

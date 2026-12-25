@@ -11,11 +11,11 @@
 #
 #       Every part in LIBRARY_PARTS has an include directory (its interface) and a src
 #       directory, every .c, .s or .S file of which (at any depth) is built. An application
-#       requires the component ("REQUIRES components") and includes c65pc.h.
+#       requires the component ("REQUIRES components") and includes c65.h.
 #
 # *******************************************************************************************
 
-set(LIBRARY_PARTS common display usb keyboard hid sound storage cpu4510 cpu65c02 cia dma vic3 sid c65 control)
+set(LIBRARY_PARTS common display usb keyboard hid sound storage roms network via cpu4510 cpu6502 cpu65c02 cia dma vic2e vic3 c65 drives drive1541 sid control)
 
 set(LIBRARY_SOURCES "")
 set(LIBRARY_INCLUDES include)
@@ -26,12 +26,7 @@ foreach(part ${LIBRARY_PARTS})
 endforeach()
 
 #
-#       TinyUSB (the USB host : ESP-IDF's own cannot reach low speed devices through the
-#       board's hub) is downloaded once, into <repository>/build/tinyusb-<version>, and its
-#       host sources are built as part of the library. usb/include/tusb_config.h sets it up.
-#
-#
-#       The 4510 debugger (Scroll Lock), only in applications that ask for it : CPU_DEBUGGER = 1 in the
+#       The CPU debugger (Scroll Lock), only in applications that ask for it : CPU_DEBUGGER = 1 in the
 #       application's Makefile, which board.make passes in the environment.
 #
 set(CPU_DEBUGGER "$ENV{CPU_DEBUGGER}")
@@ -41,9 +36,14 @@ if (CPU_DEBUGGER STREQUAL "ON")
 endif()
 list(APPEND LIBRARY_INCLUDES cpu4510/debugger)
 
+#
+#       TinyUSB (the USB host : ESP-IDF's own cannot reach low speed devices through the
+#       board's hub) is downloaded once, into <repository>/build/tinyusb-<version>, and its
+#       host sources are built as part of the library. usb/include/tusb_config.h sets it up.
+#
 set(TINYUSB_VERSION 32aa284d645c0ec6645e3f3f4d79d47fbe5e1e45)
 include(${CMAKE_CURRENT_LIST_DIR}/../environment/download.cmake)
-c65pc_download(TINYUSB_DIR tinyusb https://github.com/hathach/tinyusb.git ${TINYUSB_VERSION})
+c65_download(TINYUSB_DIR tinyusb https://github.com/hathach/tinyusb.git ${TINYUSB_VERSION})
 set(TINYUSB_SRC ${TINYUSB_DIR}/src)
 list(APPEND LIBRARY_SOURCES
     ${TINYUSB_SRC}/tusb.c
@@ -61,7 +61,7 @@ idf_component_register(
     SRCS ${LIBRARY_SOURCES}
     INCLUDE_DIRS ${LIBRARY_INCLUDES}
     LDFRAGMENTS linker.lf                                                           # (See there : the CPU clock switch.)
-    REQUIRES esp_timer esp_driver_usb_serial_jtag esp_driver_i2c esp_driver_gpio esp_lcd esp_hw_support esp_mm heap usb esp_driver_i2s esp_codec_dev fatfs sdmmc esp_driver_sdmmc
+    REQUIRES pthread lwip esp_eth esp_netif esp_event esp_http_client mbedtls esp_timer esp_driver_usb_serial_jtag esp_driver_i2c esp_driver_gpio esp_lcd esp_hw_support esp_mm heap usb esp_driver_i2s esp_driver_gptimer esp_codec_dev fatfs sdmmc esp_driver_sdmmc esp_driver_ppa
 )
 
 target_compile_definitions(${COMPONENT_LIB} PUBLIC DEBUG)

@@ -24,8 +24,14 @@
 //
 typedef void (*SNDSOURCEFUNCTION)(int16_t *stereo,int frames);
 
+#ifndef RUNTIME
+#define SOUND_MONO                                                                  // The board plays left and right mixed.
+#endif
+
 void SNDInitialise(void);                                                           // Start the sound output, silent.
-void SNDSetSource(SNDSOURCEFUNCTION source);                                         // What is played (NULL : silence).
+#define SOUND_RECENT    (480)                                                       // Pairs of samples
+void SNDGetRecent(int16_t *stereo);                                                 // The last played, for tests
+void SNDSetSource(SNDSOURCEFUNCTION source);                                        // What is played (NULL : silence).
 void SNDMute(bool mute);                                                            // Silence, the source not called (debugger)
 APIX int SNDGetSampleFrequency(void);                                               // Samples a second of the output
 APIX void SNDSetVolume(int volume);                                                 // Output volume, 0-100.

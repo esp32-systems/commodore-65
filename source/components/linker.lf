@@ -20,12 +20,13 @@ entries:
     clk (noflash)
 
 #
-#       The CPU's tables : the cycles of each opcode, and the switch's jump table (which is in
-#       c65_machine.c, as that includes the CPU), are read for every instruction. In flash
-#       they would share its cache with everything else.
+#       The CPUs' tables of cycles, and their jump tables (which are in the files that include them, c65_machine.c
+#       for the 4510 and c65_c64memory.c for the 6510), are read for every instruction, so they are in internal RAM.
 #
-[mapping:c65_cpu_tables]
+[mapping:c65_cpu]
 archive: libcomponents.a
 entries:
     cpu_tables (noflash_data)
     c65_machine (noflash_data)
+    m65_state (noflash_data)
+    c65_c64memory (noflash_data)

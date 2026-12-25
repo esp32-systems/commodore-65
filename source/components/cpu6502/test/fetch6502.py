@@ -2,9 +2,9 @@
 # *******************************************************************************************
 # *******************************************************************************************
 #
-#       Name :      fetch6510.py
+#       Name :      fetch6502.py
 #       Purpose :   Fetches the start of each of SingleStepTests' 6502 files (they are 5MB
-#                   each, the first few hundred tests are enough), as text for harness6510.c.
+#                   each, the first few hundred tests are enough), as text for harness.c.
 #       Date :      23rd December 2026
 #       Author :    Paul Robson (paul@robsons.org.uk) and claude.ai
 #

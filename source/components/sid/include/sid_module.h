@@ -2,46 +2,43 @@
 // *******************************************************************************************
 //
 //      Name :      sid_module.h
-//      Purpose :   MOS 6581 SID sound chip emulation, interface.
-//      Date :      11th December 2026
+//      Purpose :   SIDs : any number of 6581s and 8580s.
+//      Date :      24th December 2026
 //      Author :    Paul Robson (paul@robsons.org.uk) and claude.ai
-//
-//      Written for this project (not from xemu, whose SID is not GPL) : three voices
-//      (triangle, sawtooth, pulse, noise, ring modulation and sync), their envelopes, the
-//      filter and the volume. It is worked out a sample at a time, not a cycle at a time.
 //
 // *******************************************************************************************
 // *******************************************************************************************
 
 #pragma once
+#include <stdint.h>
+#include <stdbool.h>
 
-#include "common_module.h"
+#define SID_CLOCK       (985248)                                                    // Cycles a second (PAL's), until SIDSetClock()
+#define SID_CHIPS       (4)                                                         // The most there can be
+#define SID_USUAL       (0xD400)                                                    // Where the first is
 
-#define SID_CLOCK       (985248)                                                    // PAL, cycles a second
+typedef struct {
+    uint16_t address;                                                               // 0 if there isn't one
+    bool is8580;
+    uint8_t left,right;                                                             // How loud it is on each side, 0 to 255
+} SIDCHIP;
 
-typedef struct _SIDVoice {
-    uint32_t phase;                                                                 // Oscillator, 24 bits << 8
-    uint32_t noise;                                                                 // Noise shift register (23 bits)
-    volatile uint8_t gateOns,gateOffs;                                              // Gate changes, counted by SIDWrite()
-    uint8_t seenOns,seenOffs;                                                       // and as SIDRender() has seen them
-    uint8_t envState;                                                               // Attack, decay/sustain, release
-    uint8_t envLevel;                                                               // 0-255
-    uint32_t envCounter;                                                            // Cycles (x256) to the next step
-    uint8_t expCounter;                                                             // Decay/release slowing
-    bool msbRise;                                                                   // MSB went 0 to 1 this sample (sync)
-} SIDVOICE;
-
-typedef struct _SIDState {
-    volatile uint8_t registers[32];                                                 // As written
-    SIDVOICE voice[3];
-    float low,band;                                                                 // Filter state
-    uint32_t phaseStep;                                                             // Clock to sample rate
-    uint32_t cyclesPerSample;                                                       // x256
-    int sampleRate;
-} SIDSTATE;
-
-void SIDInitialise(SIDSTATE *sid,int sampleRate);
-void SIDReset(SIDSTATE *sid);
-void SIDWrite(SIDSTATE *sid,int reg,uint8_t data);
-uint8_t SIDRead(SIDSTATE *sid,int reg);
-void SIDRender(SIDSTATE *sid,int16_t *buffer,int count,int step);                   // Samples, every step'th
+//
+//      Core 0 : the times are in cycles of the 1MHz clock.
+//
+bool SIDInitialise(int sampleRate);                                                 // One 6581, at $D400. false if there is no memory
+void SIDSetClock(int clock);
+void SIDSetChip(int n,const SIDCHIP *chip);
+void SIDGetChip(int n,SIDCHIP *chip);
+void SIDReset(int64_t now);
+void SIDWriteAt(uint16_t address,uint8_t data,int64_t now);
+int SIDReadAt(uint16_t address,int64_t now);                                        // -1 if there isn't one there
+void SIDAdvance(int64_t now);                                                       // The machine has got to here. Once a frame
+//
+//      Core 1 : the sound task calls it, for more samples.
+//
+void SIDFill(int16_t *stereo,int frames);
+//
+//      For tests : samples made now, from the writes up to a time.
+//
+void SIDMake(int64_t until,int16_t *stereo,int frames);

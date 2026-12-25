@@ -30,20 +30,23 @@
 
 #include <string.h>
 #include "c65_module_local.h"
+#include "vic3_module.h"
+#include "cia_module.h"
+#include "sid_module.h"
 
 uint8_t c65PortD607 = 0xFF;
 
-#define COLOUR_RAM_AT_DC00  (VICRegister(0x30) & 1)
+#define COLOUR_RAM_AT_DC00  (VIC3Register(0x30) & 1)
 
-static KEEPINRAM(uint8_t _ReadSID(int addr)) {                                                 // Bit 6 : which SID
-    int reg = addr & 31;
-    if (reg == 0x19 || reg == 0x1A) return C65MousePot(reg - 0x19);                 // The paddles : the mouse
-    return SIDRead(&c65SID[(addr >> 6) & 1],reg);
+#define SID_AT(a)       (SID_USUAL | ((a) & 0x5F))                                  // Bit 6 : which SID
+
+static KEEPINRAM(uint8_t _ReadSID(int addr)) {
+    const int reg = addr & 31;
+    if (reg == 0x19 || reg == 0x1A) return KEYReadPaddle(reg - 0x19,CIAOutA(&cia1) >> 6); // The mouse
+    return SIDReadAt(SID_AT(addr),c65Clock);
 }
 
-static KEEPINRAM(void _WriteSID(int addr,uint8_t data)) {
-    SIDWrite(&c65SID[(addr >> 6) & 1],addr & 31,data);
-}
+static KEEPINRAM(void _WriteSID(int addr,uint8_t data)) { SIDWriteAt(SID_AT(addr),data,c65Clock); }
 
 /**
  * @brief      Read I/O.
@@ -55,17 +58,17 @@ KEEPINRAM(uint8_t C65IORead(uint32_t address)) {
     int page = addr >> 8;
     if (page >= 0x0C) {                                                             // CIAs, or colour RAM
         if (COLOUR_RAM_AT_DC00) return c65Memory[COLOUR_RAM_IO + addr];
-        if (page == 0x0C) return CIARead(&c65CIA1,addr);
-        if (page == 0x0D) return CIARead(&c65CIA2,addr);
+        if (page == 0x0C) return CIARead(&cia1,addr,c65Clock);
+        if (page == 0x0D) return CIARead(&cia2,addr,c65Clock);
         return 0xFF;
     }
     if (page >= 0x08) return c65Memory[COLOUR_RAM_IO + addr];                       // Colour RAM
-    if (!VICIsNewMode()) {                                                          // C64 I/O
-        return (page < 4) ? VICRead(addr & 0x3F) : _ReadSID(addr);
+    if (!VIC3IsNewMode()) {                                                          // C64 I/O
+        return (page < 4) ? VIC3Read(addr & 0x3F) : _ReadSID(addr);
     }
     switch (page) {
         case 0x00:
-            if (addr < 0x80) return VICRead(addr);
+            if (addr < 0x80) return VIC3Read(addr);
             if (addr < 0xA0) return C65FDCRead(addr & 15);
             if (addr == 0xA0) return (c65Expansion != NULL) ? 0x70 | c65ExpansionControl : 0xFF;  // The RAM expansion
             return 0xFF;                                                            // controller : bit 7 low if there is one,
@@ -76,7 +79,7 @@ KEEPINRAM(uint8_t C65IORead(uint32_t address)) {
         case 0x06:
             if (addr <= 0x606) return C65UartRead(addr & 7);
             if (addr == 0x6FE) return c65FramesDrawn;                               // The emulator's : frames drawn,
-            if (addr == 0x6FF) return 0xFE | (c65FastMode ? 1 : 0);                 // and flat out
+            if (addr == 0x6FF) return 0xFE | (C65GetSpeed() == 0 ? 1 : 0);                 // and flat out
             return 0xFF;
         case 0x07:
             return DMARead(addr & 15);
@@ -96,24 +99,24 @@ KEEPINRAM(void C65IOWrite(uint32_t address,uint8_t data)) {
     int page = addr >> 8;
     if (page >= 0x0C) {
         if (COLOUR_RAM_AT_DC00) c65Memory[COLOUR_RAM_IO + addr] = data;
-        else if (page == 0x0C) CIAWrite(&c65CIA1,addr,data);
-        else if (page == 0x0D) CIAWrite(&c65CIA2,addr,data);
+        else if (page == 0x0C) CIAWrite(&cia1,addr,data,c65Clock);
+        else if (page == 0x0D) CIAWrite(&cia2,addr,data,c65Clock);
         return;
     }
     if (page >= 0x08) { c65Memory[COLOUR_RAM_IO + addr] = data;return; }
     if (addr >= 0x6F0 && addr <= 0x6F9) { C65DriveTrapRequest(addr & 15);return; }  // The ROM's patches (both modes)
-    if (!VICIsNewMode()) {
-        if (page < 4) VICWrite(addr & 0x3F,data); else _WriteSID(addr,data);
+    if (!VIC3IsNewMode()) {
+        if (page < 4) VIC3Write(addr & 0x3F,data); else _WriteSID(addr,data);
         return;
     }
     switch (page) {
         case 0x00:
-            if (addr < 0x80) VICWrite(addr,data);
+            if (addr < 0x80) VIC3Write(addr,data);
             else if (addr < 0xA0) C65FDCWrite(addr & 15,data);
             else if (addr == 0xA0) C65SetExpansionControl(data);                    // The RAM expansion controller
             break;
         case 0x01:case 0x02:case 0x03:
-            VICWritePalette(addr - 0x100,data);
+            VIC3WritePalette(addr - 0x100,data);
             break;
         case 0x04:case 0x05:
             _WriteSID(addr,data);
@@ -121,7 +124,7 @@ KEEPINRAM(void C65IOWrite(uint32_t address,uint8_t data)) {
         case 0x06:
             if (addr <= 0x606) C65UartWrite(addr & 7,data);
             if (addr == 0x607) c65PortD607 = data;
-            if (addr == 0x6FF) { C65SetFast(data & 1);C65SetOnly4510(data & 2); }   // The emulator's : flat out, no 6510
+            if (addr == 0x6FF) { C65SetSpeed((data & 1) ? 0 : 1);C65SetOnly4510(data & 2); }   // The emulator's : flat out, no 6510
             break;
         case 0x07:
             DMAWrite(addr & 15,data);

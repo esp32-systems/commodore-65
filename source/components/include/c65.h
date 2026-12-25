@@ -1,7 +1,7 @@
 // *******************************************************************************************
 // *******************************************************************************************
 //
-//      Name :      c65pc.h
+//      Name :      c65.h
 //      Purpose :   Single include file for the whole library
 //      Date :      11th December 2026
 //      Author :    Paul Robson (paul@robsons.org.uk) and claude.ai
@@ -18,5 +18,5 @@
 #include "hid_module.h"                                                             // Mouse and gamepad
 #include "sound_module.h"                                                           // Sound output
 #include "storage_module.h"                                                         // Files : SD card or USB key
-#include "c65_module.h"                                                             // The C65 itself
-#include "control_module.h"                                                         // Control from the PC
+#include "roms_module.h"                                                            // The ROMs, on the storage
+#include "network_module.h"                                                         // Ethernet

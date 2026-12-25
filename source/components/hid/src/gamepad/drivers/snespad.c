@@ -28,10 +28,14 @@ void HIDGeneric_081f_e401(USBREPORT *r,HIDGAMEPAD *gp) {
     gp->b = (r->data[5] & 0x40) != 0;
     gp->x = (r->data[5] & 0x10) != 0;
     gp->y = (r->data[5] & 0x80) != 0;
+    if (r->length < 7) return;
+    gp->buttons = ((r->data[6] & 0x01) ? HIDPAD_LB : 0) | ((r->data[6] & 0x02) ? HIDPAD_RB : 0) |
+                  ((r->data[6] & 0x10) ? HIDPAD_VIEW : 0) | ((r->data[6] & 0x20) ? HIDPAD_MENU : 0);
 }
 
 //
 //      Byte 0 : DX 7F (centred) 00 (left) FF (right)
 //      Byte 1 : DY 7F (centred) 00 (up)   FF (down)
 //      Byte 5 : A (bit 5) B (bit 6) X (bit 4) Y (bit 7) all logic 1 when pressed.
+//      Byte 6 : L (bit 0) R (bit 1) Select (bit 4) Start (bit 5)
 //      

@@ -12,6 +12,9 @@
 #include <stdarg.h>
 #include "common_module.h"
 #include "common_module_local.h"
+#include "driver/gptimer.h"
+#include "riscv/csr.h"
+#include "esp_ipc.h"
 #include "esp_timer.h"
 #include "esp_heap_caps.h"
 #include "driver/usb_serial_jtag.h"
@@ -345,3 +348,43 @@ void *COMGetI2CBus(void) {
     }
     return i2cBus;
 }
+
+//
+//      Where the time goes : a timer's interrupt keeps the address that was being run, on one of the
+//      cores. control.py's profile finds the functions.
+//
+#define MOST_SAMPLES    (8192)
+
+static uint32_t *samples = NULL;
+static volatile int sampleCount = 0;
+
+static bool IRAM_ATTR _Sample(gptimer_handle_t timer,const gptimer_alarm_event_data_t *event,void *arg) {
+    if (sampleCount < MOST_SAMPLES) samples[sampleCount++] = RV_READ_CSR(mepc);
+    return false;
+}
+
+static void _StartSampling(void *arg) {                                             // (On the core to be watched)
+    static gptimer_handle_t timers[2] = { NULL,NULL };
+    const int us = (intptr_t)arg;
+    const int core = xPortGetCoreID();
+    if (timers[1 - core] != NULL) gptimer_set_alarm_action(timers[1 - core],NULL);
+    if (timers[core] == NULL) {
+        gptimer_config_t config = { .clk_src = GPTIMER_CLK_SRC_DEFAULT,.direction = GPTIMER_COUNT_UP,.resolution_hz = 1000000 };
+        gptimer_event_callbacks_t callbacks = { .on_alarm = _Sample };
+        if (gptimer_new_timer(&config,&timers[core]) != ESP_OK ||
+            gptimer_register_event_callbacks(timers[core],&callbacks,NULL) != ESP_OK ||
+            gptimer_enable(timers[core]) != ESP_OK || gptimer_start(timers[core]) != ESP_OK) return;
+    }
+    gptimer_alarm_config_t alarm = { .alarm_count = us,.reload_count = 0,.flags.auto_reload_on_alarm = true };
+    gptimer_set_raw_count(timers[core],0);
+    sampleCount = 0;
+    gptimer_set_alarm_action(timers[core],&alarm);
+}
+
+void COMStartProfile(int core,int us) {
+    if (samples == NULL) samples = heap_caps_malloc(MOST_SAMPLES * 4,MALLOC_CAP_SPIRAM);
+    if (samples != NULL) esp_ipc_call_blocking(core,_StartSampling,(void *)(intptr_t)us);
+}
+
+int COMGetProfile(const uint32_t **where) { *where = samples;return sampleCount; }
+

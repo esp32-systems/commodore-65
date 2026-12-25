@@ -27,6 +27,8 @@
 static volatile SNDSOURCEFUNCTION soundSource = NULL;
 static volatile bool muted = false;                                                 // Silent, the source not called.
 static esp_codec_dev_handle_t codec = NULL;
+static int16_t recent[SOUND_RECENT * 2];                                            // The last played, a ring
+static volatile int recentNext = 0;
 
 /**
  * @brief      Returns the sample rate of the output
@@ -44,6 +46,16 @@ int SNDGetSampleFrequency(void) {
  */
 void SNDSetSource(SNDSOURCEFUNCTION source) {
     soundSource = source;
+}
+
+/**
+ * @brief      The last sound played, for tests : exactly what went to the hardware.
+ *
+ * @param      stereo  SOUND_RECENT pairs of samples
+ */
+void SNDGetRecent(int16_t *stereo) {
+    int start = recentNext;                                                         // (A sample or two may be newer.)
+    for (int i = 0;i < SOUND_RECENT * 2;i++) stereo[i] = recent[(start + i) % (SOUND_RECENT * 2)];
 }
 
 /**
@@ -71,7 +83,7 @@ void SNDSetVolume(int volume) {
  *
  * @param      arg   Not used
  */
-static void SoundTask(void *arg) {
+static void _SoundTask(void *arg) {
     static int16_t block[SOUND_BLOCK * 2];
     while (true) {
         SNDSOURCEFUNCTION source = soundSource;
@@ -85,6 +97,8 @@ static void SoundTask(void *arg) {
             _SNDBeepMix(&block[i*2],&block[i*2+1]);
             int16_t mono = (int16_t)(((int)block[i*2] + (int)block[i*2+1]) / 2);    // The ES8311 is mono : both
             block[i*2] = block[i*2+1] = mono;                                       // channels, mixed, on each slot.
+            recent[recentNext] = recent[recentNext+1] = mono;
+            recentNext = (recentNext + 2) % (SOUND_RECENT * 2);
         }
         esp_codec_dev_write(codec,block,sizeof(block));
     }
@@ -141,7 +155,7 @@ void SNDInitialise(void) {
     if (esp_codec_dev_open(codec,&info) != ESP_CODEC_DEV_OK) { ERROR("ES8311 open");return; }
     SNDSetVolume(SOUND_VOLUME);
 
-    xTaskCreatePinnedToCore(SoundTask,"sound",4096,NULL,SOUND_TASK_PRIORITY,NULL,SOUND_TASK_CORE);
+    xTaskCreatePinnedToCore(_SoundTask,"sound",4096,NULL,SOUND_TASK_PRIORITY,NULL,SOUND_TASK_CORE);
 }
 
 #endif

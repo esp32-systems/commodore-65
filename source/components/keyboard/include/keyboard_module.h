@@ -36,3 +36,9 @@ APIX uint8_t KBDGetKey(void);
 APIX bool KBDIsKeyAvailable(void);
 APIX bool KBDIsKeyDown(uint8_t key);
 APIX bool KBDIsUSBKeyDown(uint8_t usbCode);
+//
+//      Called for every key that goes down or up, modifiers ($E0-$E7) too.
+//
+typedef void (*KBDKEYHANDLER)(uint8_t usbCode,uint8_t modifierBits,bool isDown);
+void KBDSetKeyHandler(KBDKEYHANDLER handler);
+void KBDHoldKeys(uint8_t modifierBits,const uint8_t *codes,int count);              // As if a keyboard did (control.py)

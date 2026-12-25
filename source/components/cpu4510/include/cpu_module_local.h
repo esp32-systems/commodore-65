@@ -13,8 +13,6 @@
 
 extern const uint8_t cpuCyclesFast[256];                                            // 65CE02 cycles (3.5MHz)
 extern const uint8_t cpuCyclesSlow[256];                                            // 6502 cycles, for 1MHz (C64 timing)
-extern const uint32_t cpu6510Undocumented[8];                                       // A bit for each opcode the 6510 has, but
-#define CPU6510_UNDOCUMENTED(op)    ((cpu6510Undocumented[(op) >> 5] >> ((op) & 31)) & 1) // isn't in its manual.
 
 //
 //      Addressing modes, for the disassembler (cpuModes[]).

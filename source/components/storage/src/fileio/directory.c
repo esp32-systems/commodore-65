@@ -36,6 +36,18 @@ int32_t FSOpenDirectory(char *dirName) {
 }
 
 /**
+ * @brief      Fill in the structure from FatFs's.
+ */
+static void _FillInfo(FSOBJECTINFO *fso,const FILINFO *fInfo) {
+    strcpy(fso->name,fInfo->fname);
+    fso->isDirectory = (fInfo->fattrib & AM_DIR) != 0;
+    fso->isHidden = (fInfo->fattrib & (AM_HID|AM_SYS)) != 0;
+    fso->isProtected = (fInfo->fattrib & AM_RDO) != 0;
+    fso->size = fInfo->fsize;
+    fso->date = fInfo->fdate;fso->time = fInfo->ftime;
+}
+
+/**
  * @brief      Read the next directory record. Note this is not sorted.
  *
  * @param[in]  handle  Directory handle
@@ -54,9 +66,44 @@ int32_t FSReadDirectory(int32_t handle,FSOBJECTINFO *fso) {
     if (res != FR_OK) return FSMapErrorCode(res);                                   // All the other error codes (fInfo not valid)
     if (fInfo.fname[0] == 0) return FSERR_EOF;                                      // End of directory read, return EOF.
     if (strlen(fInfo.fname) > FS_MAXFILENAMESIZE) return FSERR_BADNAME;             // Name too long for the structure.
-    strcpy(fso->name,fInfo.fname);                                                  // Fill in the structure, name first (need to improve this)
-    fso->isDirectory = (fInfo.fattrib & AM_DIR) != 0;                               // Directory flag.
-    fso->size = fInfo.fsize;                                                        // Size of file.
+    _FillInfo(fso,&fInfo);
+    return 0;
+}
+
+/**
+ * @brief      Get the details of a file or directory (not the root).
+ *
+ * @param      fileName  Its name
+ * @param      fso       Pointer to an information structure
+ *
+ * @return     0 or error code
+ */
+int32_t FSStatus(char *fileName,FSOBJECTINFO *fso) {
+    CHECKFSAVAILABLE();                                                             // Storage available ?
+    FILINFO fInfo;
+    if (!FSProcessFileName(&fileName)) return FSERR_BADNAME;
+    FRESULT res = f_stat(fileName,&fInfo);
+    if (res != FR_OK) return FSMapErrorCode(res);
+    if (strlen(fInfo.fname) > FS_MAXFILENAMESIZE) return FSERR_BADNAME;
+    _FillInfo(fso,&fInfo);
+    return 0;
+}
+
+/**
+ * @brief      Get a file's 8.3 name.
+ *
+ * @param      fileName   Its name
+ * @param      shortName  FS_SHORTNAMESIZE + 1 characters
+ *
+ * @return     0 or error code
+ */
+int32_t FSGetShortName(char *fileName,char *shortName) {
+    CHECKFSAVAILABLE();                                                             // Storage available ?
+    FILINFO fInfo;
+    if (!FSProcessFileName(&fileName)) return FSERR_BADNAME;
+    FRESULT res = f_stat(fileName,&fInfo);
+    if (res != FR_OK) return FSMapErrorCode(res);
+    snprintf(shortName,FS_SHORTNAMESIZE + 1,"%.12s",fInfo.altname[0] != '\0' ? fInfo.altname : fInfo.fname);
     return 0;
 }
 
@@ -71,6 +118,7 @@ int32_t FSCloseDirectory(int32_t handle) {
     FF_DIR *pDir;
     int32_t err = FSGetValidateHandle(handle,true,(void **)&pDir);                  // Validate the handle and get the directory object.
     if (err != 0) return err;
-    FSFreeRecord(handle);                                                           // Free up the handle.
-    return FSMapErrorCode(f_closedir(pDir));                                        // Close it and return mapped error code.
+    FRESULT res = f_closedir(pDir);                                                 // Close it,
+    FSFreeRecord(handle);                                                           // free up the handle,
+    return FSMapErrorCode(res);                                                     // and return mapped error code.
 }

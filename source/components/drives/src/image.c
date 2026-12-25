@@ -1,7 +1,7 @@
 // *******************************************************************************************
 // *******************************************************************************************
 //
-//      Name :      c65_image.c
+//      Name :      image.c
 //      Purpose :   Commodore disk images (D64, D71, D81) as file systems : their sectors,
 //                  directories and block maps, for the drives (c65_drive.c).
 //      Date :      13th December 2026
@@ -30,9 +30,9 @@
 // *******************************************************************************************
 
 #include <string.h>
-#include "c65_module_local.h"
+#include <strings.h>
 #include "storage_module.h"
-#include "c65_drive.h"
+#include "drives_module.h"
 
 #define CACHE_SIZE      (4)
 
@@ -45,7 +45,7 @@ typedef struct {
 
 static CACHEENTRY cache[CACHE_SIZE];
 static uint32_t cacheClock;
-static int32_t handle = -1;                                                          // The image file open now,
+static int32_t handle = -1;                                                         // The image file open now,
 static char handlePath[IMG_PATH_SIZE];                                              // and its name.
 
 // *******************************************************************************************
@@ -114,6 +114,7 @@ bool IMGOpen(IMAGE *img,const char *path) {
     if (strcasecmp(ext,".d64") == 0) img->type = IMG_D64;
     else if (strcasecmp(ext,".d71") == 0) img->type = IMG_D71;
     else if (strcasecmp(ext,".d81") == 0) img->type = IMG_D81;
+    else if (strcasecmp(ext,".g64") == 0) img->type = IMG_G64;
     else return false;
     strcpy(img->path,path);
     IMGRelease();
@@ -122,9 +123,12 @@ bool IMGOpen(IMAGE *img,const char *path) {
     FSSeek(handle,0);
     uint8_t buffer[256];
     int32_t got;
-    while ((got = FSRead(handle,buffer,sizeof(buffer))) > 0) size += got;          // (No size call : read it.)
+    while ((got = FSRead(handle,buffer,sizeof(buffer))) > 0) size += got;           // (No size call : read it.)
     IMGRelease();
     switch (img->type) {
+        case IMG_G64:
+            img->tracks = 0;img->dirTrack = 18;                                     // (No sectors : it seems empty here.)
+            break;
         case IMG_D64:
             if (size == 174848 || size == 175531) img->tracks = 35;
             else if (size == 196608 || size == 197376) img->tracks = 40;
@@ -325,6 +329,7 @@ bool IMGDirectoryStart(IMAGE *img,IMGDIRPOS *pos) {
     uint8_t data[256];
     if (!IMGRead(img,img->dirTrack,0,data)) return false;
     pos->track = data[0];pos->sector = data[1];
+    if (img->type != IMG_D81) { pos->track = img->dirTrack;pos->sector = 1; }       // (Always, whatever the header says.)
     pos->index = -1;pos->count = 0;
     return pos->track != 0;
 }
@@ -392,4 +397,53 @@ void IMGFreeChain(IMAGE *img,int track,int sector) {
         IMGFreeSector(img,track,sector);
         track = data[0];sector = data[1];
     }
+}
+
+// *******************************************************************************************
+//
+//                                      A new disk
+//
+// *******************************************************************************************
+
+/**
+ * @brief      Make the disk empty.
+ *
+ * @param[in]  name    What to call it (PETSCII)
+ * @param[in]  length  Its length
+ * @param[in]  id      Two characters, or NULL to keep the one it has and leave the old files' sectors as they are
+ */
+bool IMGFormat(IMAGE *img,const uint8_t *name,int length,const uint8_t *id) {
+    uint8_t data[256],oldName[16],use[5];
+    const bool is81 = img->type == IMG_D81;
+    const int home = img->dirTrack,first = is81 ? 3 : 1;                            // Where the directory starts
+    if (!IMGHeader(img,oldName,use)) return false;
+    if (id != NULL) { use[0] = id[0];use[1] = id[1]; }
+    memset(data,0,256);
+    if (id != NULL) {
+        for (int t = 1;t <= img->tracks;t++) for (int s = 0;s < IMGSectors(img,t);s++) if (!IMGWrite(img,t,s,data)) return false;
+    }
+    data[0] = home;data[1] = first;data[2] = is81 ? 'D' : 'A';                      // The header, with the block map if it is there
+    const int at = is81 ? 4 : 0x90;
+    memset(data + at,0xA0,is81 ? 25 : 27);
+    memcpy(data + at,name,(length > 16) ? 16 : length);
+    data[at + 18] = use[0];data[at + 19] = use[1];
+    data[at + 21] = is81 ? '3' : '2';data[at + 22] = is81 ? 'D' : 'A';
+    if (img->type == IMG_D71) data[3] = 0x80;
+    if (!IMGWrite(img,home,0,data)) return false;
+    if (is81) for (int s = 1;s <= 2;s++) {
+        memset(data,0,256);
+        data[0] = (s == 1) ? 40 : 0;data[1] = (s == 1) ? 2 : 0xFF;
+        data[2] = 'D';data[3] = 0xBB;data[4] = use[0];data[5] = use[1];data[6] = 0xC0;
+        if (!IMGWrite(img,40,s,data)) return false;
+    }
+    if (img->type == IMG_D71) { memset(data,0,256);if (!IMGWrite(img,53,0,data)) return false; }
+    memset(data,0,256);data[1] = 0xFF;
+    if (!IMGWrite(img,home,first,data)) return false;
+    for (int t = 1;t <= img->tracks;t++) {                                          // Everything is free,
+        int ct,cs,co,mt,ms,mo;
+        if (!_BamPlace(img,t,&ct,&cs,&co,&mt,&ms,&mo) || (img->type == IMG_D71 && t == 53)) continue;
+        for (int s = 0;s < IMGSectors(img,t);s++) if (!_SetSector(img,t,s,false)) return false;
+    }
+    for (int s = 0;s <= first;s++) if (!_SetSector(img,home,s,true)) return false;  // but those.
+    return true;
 }

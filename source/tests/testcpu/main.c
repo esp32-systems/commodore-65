@@ -15,7 +15,7 @@
 //      as the C65's.
 //
 
-#include "c65pc.h"
+#include "c65.h"
 #ifndef RUNTIME
 #include "esp_heap_caps.h"
 #endif

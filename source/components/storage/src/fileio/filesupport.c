@@ -12,17 +12,15 @@
 #include "storage_module.h"
 #include "storage_module_local.h"
 
-#define MAXFILESDIRS    (8)                                                         // Max # of files/directories open.
+#define MAXFILESDIRS    (14)                                                        // Max # of files/directories open.
 
 //
 //      Each represents a file or directory.
 //
 struct _filedirRecord {
     enum { Unused, File, Directory } type;                                          // What each record holds.
-    union {
-        FIL     file;                                                               // FatFS file structure
-        FF_DIR  directory;                                                             // Directory object structure.
-    } ff;
+    void *object;                                                                   // Its FIL or FF_DIR. They are allocated, as a FIL
+                                                                                    // has a sector (4K) in it.
 } fsObject[MAXFILESDIRS];
 
 /**
@@ -48,7 +46,7 @@ int32_t FSGetValidateHandle(int32_t handle, bool isDirectory,void **fsObjectPtr)
     if (handle < 0 || handle >= MAXFILESDIRS) return FSERR_BADHANDLE;               // Handle out of range.
     if (fsObject[handle].type == Unused) return FSERR_BADHANDLE;                    // Not actually in use
     if (fsObject[handle].type != (isDirectory ? Directory:File)) return FSERR_TYPE; // Wrong type of handle.
-    *fsObjectPtr = (void *)&(fsObject[handle].ff);                                  // Return pointer to file/directory part.
+    *fsObjectPtr = fsObject[handle].object;                                         // Return pointer to file/directory part.
     return 0;
 }
 
@@ -66,15 +64,27 @@ int32_t FSMapErrorCode(FRESULT res) {
             code = 0;break;
         case FR_NO_FILE:             
         case FR_NO_PATH:             
-        case FR_EXIST:               
             code = FSERR_EXIST;break;
+
+        case FR_EXIST:               
+            code = FSERR_FOUND;break;
+
+        case FR_DISK_ERR:
+        case FR_NOT_READY:
+        case FR_NO_FILESYSTEM:
+            #ifndef RUNTIME
+            { extern void STGReportError(void);STGReportError(); }
+            #endif
+            code = FSERR_STORAGE;break;
 
         case FR_INVALID_NAME:        
             code = FSERR_BADNAME;break;
 
         case FR_DENIED:              
-        case FR_WRITE_PROTECTED:     
         case FR_LOCKED:
+            code = FSERR_DENIED;break;
+
+        case FR_WRITE_PROTECTED:     
             code = FSERR_PROTECTED;break;
 
         default:
@@ -100,16 +110,18 @@ bool FSProcessFileName(char **pFileName) {
  *
  * @param[in]  isDirectory  true for directory, false for file
  *
- * @return     handle of the record to used or -1 if none available.
+ * @return     handle of the record to used or an error if none available.
  */
 int32_t FSAllocateRecord(bool isDirectory) {
     for (int32_t i = 0;i < MAXFILESDIRS;i++) {                                      // Scan through looking for a blank
         if (fsObject[i].type == Unused) {
+            fsObject[i].object = malloc(isDirectory ? sizeof(FF_DIR) : sizeof(FIL));
+            if (fsObject[i].object == NULL) return FSERR_SYSTEM;
             fsObject[i].type = isDirectory ? Directory : File;
             return i;
         }
     }
-    return -1;                                                                      // Failed to allocate.
+    return FSERR_TOOMANY;                                                           // Failed to allocate.
 }
 
 /**
@@ -118,6 +130,7 @@ int32_t FSAllocateRecord(bool isDirectory) {
  * @param[in]  handle  The handle
  */
 void FSFreeRecord(int32_t handle) {
+    free(fsObject[handle].object);
     fsObject[handle].type = Unused;
 }
 

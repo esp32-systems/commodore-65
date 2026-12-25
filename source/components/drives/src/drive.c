@@ -1,7 +1,7 @@
 // *******************************************************************************************
 // *******************************************************************************************
 //
-//      Name :      c65_drive.c
+//      Name :      drive.c
 //      Purpose :   The drives : units 8-11, each in a directory on the storage or in a disk
 //                  image (D64, D71, D81), as an SD2IEC does. They replace the C65's own
 //                  drive and serial bus, in C65 and C64 modes.
@@ -11,18 +11,16 @@
 // *******************************************************************************************
 // *******************************************************************************************
 //
-//      The ROM's eight serial bus routines (TALK, LISTEN, TKSA, SECOND, ACPTR, CIOUT,
-//      UNTLK, UNLSN), in its C65 and its C64 kernal, are patched (c65_patches.c) to store
-//      to $D6F0-$D6F7 and return. The machine stops the CPU after the store, checks it came
-//      from a patch, and calls C65DriveTrap(), which does what the routine would : with
-//      the bus's devices, here. So everything that uses the kernal (LOAD, SAVE, OPEN, the
-//      BASIC disk commands, DIR) reaches these drives, on any unit; the C65's DOS and
-//      floppy controller are never used. Programs with their own drive code (fast loaders)
-//      don't work, as there is no 1541 to run it.
+//      The KERNAL's eight serial bus routines (TALK, LISTEN, TKSA, SECOND, ACPTR, CIOUT, UNTLK, UNLSN) are
+//      patched, in the copies of the C65's and the C64's that are used (c65_patches.c). The machine then calls
+//      DRVTrap(), which does what the routine would with the bus's devices, here. So everything that uses the
+//      KERNAL (LOAD, SAVE, OPEN, BASIC's disk commands) reaches these drives, and the C65's DOS and floppy
+//      controller are never used. Programs with their own drive code don't work, as there is no drive to run
+//      it : C64 mode can have a real 1541 instead (drive1541).
 //
 //      A unit is in a directory : its files are PRG, unless named .seq or .usr (shown
 //      without the extension, as .prg is), its directories and disk images are shown as
-//      DIR, and CD goes into either. In an image, it is a CBM DOS disk (c65_image.c).
+//      DIR, and CD goes into either. In an image, it is a CBM DOS disk (image.c).
 //
 //      Channels 0 (LOAD) and 1 (SAVE) and 2-14 are files ; 15 is the command channel :
 //      written, a command (CD MD RD S R I V UI) ; read, the status ("00, OK,00,00").
@@ -37,9 +35,9 @@
 #include <strings.h>
 #include <stdlib.h>
 #include <stdio.h>
-#include "c65_module_local.h"
+#include "common_module.h"
 #include "storage_module.h"
-#include "c65_drive.h"
+#include "drives_module.h"
 
 #define FIRST_UNIT      (8)
 #define CHANNELS        (16)
@@ -58,7 +56,7 @@
 #define TYPE_REL        (4)
 #define TYPE_DIR        (6)
 
-enum { CH_CLOSED,CH_BUFFER,CH_HOSTREAD,CH_HOSTWRITE,CH_IMGREAD,CH_IMGWRITE };
+enum { CH_CLOSED,CH_BUFFER,CH_HOSTREAD,CH_HOSTWRITE,CH_IMGREAD,CH_IMGWRITE,CH_DIRECT };
 
 typedef struct {
     int mode;                                                                       // CH_xxx
@@ -91,7 +89,7 @@ typedef struct {                                                                
     IMGDIRPOS pos;uint8_t entry[32];                                                // In an image : where, and the entry
 } FILEINFO;
 
-static UNIT units[C65_UNITS];
+static UNIT units[DRV_UNITS];
 static int listener = -1,talker = -1;                                               // Units on the bus, or -1
 static int listenChannel,listenCode,talkChannel;
 
@@ -137,17 +135,19 @@ static int _ToPetscii(const char *name,uint8_t *out,int size) {
 
 //
 //      Does a name match a pattern (* the rest, ? any one) ? A name longer than 16 is
-//      matched by its first 16, as that is all a listing shows.
+//      matched by its first 16, as that is all a listing shows. A disk fills a name up with $A0, so a
+//      pattern can too (Solitaire 128 does).
 //
 static bool _Match(const uint8_t *pattern,int pLength,const uint8_t *name,int nLength) {
     if (nLength > 16 && pLength == 16) nLength = 16;
     int i;
     for (i = 0;i < pLength;i++) {
         if (pattern[i] == '*') return true;
+        if (i >= nLength && i < 16 && pattern[i] == 0xA0) continue;
         if (i >= nLength) return false;
         if (pattern[i] != '?' && _Fold(pattern[i]) != _Fold(name[i])) return false;
     }
-    return i == nLength;
+    return i >= nLength;
 }
 
 static bool _HasWildcard(const uint8_t *name,int length) {
@@ -180,7 +180,7 @@ static bool _IsImageName(const char *name) {
     int n = strlen(name);
     if (n < 4) return false;
     return strcasecmp(name + n - 4,".d64") == 0 || strcasecmp(name + n - 4,".d71") == 0 ||
-           strcasecmp(name + n - 4,".d81") == 0;
+           strcasecmp(name + n - 4,".d81") == 0 || strcasecmp(name + n - 4,".g64") == 0;
 }
 
 // *******************************************************************************************
@@ -294,7 +294,7 @@ static void _ListEntry(OUTPUT *o,FILEINFO *f) {
     static const char *types[8] = { "DEL","SEQ","PRG","USR","REL","CBM","DIR","???" };
     int start = o->length;
     _LineStart(o,f->blocks);
-    for (int b = f->blocks;b < 1000;b *= 10) { _Put(o,' ');if (b == 0) b = 1; }      // Line the names up.
+    for (int b = f->blocks;b < 1000;b *= 10) { _Put(o,' ');if (b == 0) b = 1; }     // Line the names up.
     int n = f->nameLength > 16 ? 16 : f->nameLength;
     _Put(o,'"');
     for (int i = 0;i < n;i++) _Put(o,f->name[i]);
@@ -303,7 +303,7 @@ static void _ListEntry(OUTPUT *o,FILEINFO *f) {
     _Put(o,f->closed ? ' ' : '*');
     _PutText(o,types[f->type & 7]);
     _Put(o,f->locked ? '<' : ' ');
-    while (o->data != NULL && o->length - start < 31) _Put(o,' ');                 // A line is 32 bytes, as the DOS
+    while (o->data != NULL && o->length - start < 31) _Put(o,' ');                  // A line is 32 bytes, as the DOS
     _Put(o,0);                                                                      // sends them : BASIC 10's DIR
 }                                                                                   // relies on it.
 
@@ -340,7 +340,7 @@ static void _Listing(UNIT *u,const uint8_t *pattern,int pLength,OUTPUT *o) {
         free_ = IMGBlocksFree(&u->image);
     } else {
         const char *leaf = strrchr(u->dir,'/');
-        leaf = (leaf == NULL || leaf[1] == '\0') ? "sd card" : leaf + 1;               // (Lower case : unshifted.)
+        leaf = (leaf == NULL || leaf[1] == '\0') ? "sd card" : leaf + 1;            // (Lower case : unshifted.)
         memset(name,0xA0,16);_ToPetscii(leaf,name,16);
         memcpy(id,"SD 2A",5);
         free_ = 65535;
@@ -439,6 +439,11 @@ static void _NextBlock(UNIT *u,CHANNEL *c) {
  */
 static int _ReadChannel(UNIT *u,CHANNEL *c,bool *eoi) {
     *eoi = false;
+    if (c->mode == CH_DIRECT) {                                                     // A buffer goes round.
+        const int b = c->block[c->pos];
+        *eoi = c->pos == 255;c->pos = (c->pos + 1) & 255;
+        return b;
+    }
     if (c->mode != CH_BUFFER && c->mode != CH_HOSTREAD && c->mode != CH_IMGREAD) return -1;
     if (c->ended) return -1;
     while (c->pos >= c->len) {                                                      // (An empty block : the next.)
@@ -463,6 +468,7 @@ static bool _FlushImageBlock(UNIT *u,CHANNEL *c,bool final) {
 }
 
 static void _WriteChannel(UNIT *u,CHANNEL *c,uint8_t b) {
+    if (c->mode == CH_DIRECT) { c->block[c->pos] = b;c->pos = (c->pos + 1) & 255;return; }
     if (c->mode == CH_HOSTWRITE) {
         c->block[c->len++] = b;
         if (c->len == 256) { FSWrite(c->handle,c->block,256);c->len = 0; }
@@ -560,7 +566,7 @@ static void _OpenWrite(UNIT *u,CHANNEL *c,const uint8_t *name,int length,int typ
         _OK(u);
         return;
     }
-    if (append) { _Status(u,31," SYNTAX ERROR",0,0);return; }                     // (Not in images.)
+    if (append) { _Status(u,31," SYNTAX ERROR",0,0);return; }                       // (Not in images.)
     if (exists) {                                                                   // @ : the old one goes.
         IMGFreeChain(&u->image,f.entry[3],f.entry[4]);
         f.entry[2] = 0;
@@ -602,8 +608,8 @@ static void _Open(UNIT *u,int channel,uint8_t *name,int length) {
         _OK(u);
         return;
     }
-    if (length > 0 && name[0] == '#') {                                             // A buffer : not done (no block commands).
-        c->mode = CH_BUFFER;c->data = c->block;c->len = 0;c->pos = 0;c->ended = true;
+    if (length > 0 && name[0] == '#') {                                             // A buffer, for U1 and so on
+        c->mode = CH_DIRECT;c->pos = 0;memset(c->block,0,256);
         _OK(u);
         return;
     }
@@ -736,7 +742,79 @@ static bool _IsDirectory(char *path) {
     return h >= 0;
 }
 
+//
+//      Numbers in a command, after its letters : separated by spaces, commas or a colon.
+//
+static int _Numbers(const uint8_t *text,int length,int *numbers,int most) {
+    int count = 0;
+    for (int i = 0;i < length && count < most;) {
+        if (text[i] < '0' || text[i] > '9') { i++;continue; }
+        int n = 0;
+        while (i < length && text[i] >= '0' && text[i] <= '9') n = n * 10 + text[i++] - '0';
+        numbers[count++] = n;
+    }
+    return count;
+}
+
+//
+//      U1 (or UA) reads a sector into a channel's buffer, and U2 (UB) writes it : channel, drive, track, sector.
+//
+static void _DirectSector(UNIT *u,bool write,const uint8_t *text,int length) {
+    int n[4];
+    if (_Numbers(text,length,n,4) != 4 || n[0] >= CHANNELS) { _Status(u,30," SYNTAX ERROR",0,0);return; }
+    CHANNEL *c = &u->channels[n[0]];
+    if (c->mode != CH_DIRECT) { _Status(u,70," NO CHANNEL",0,0);return; }
+    if (!u->inImage) { _Status(u,74," DRIVE NOT READY",0,0);return; }
+    if (n[3] >= IMGSectors(&u->image,n[2])) { _Status(u,66," ILLEGAL TRACK OR SECTOR",n[2],n[3]);return; }
+    const bool ok = write ? IMGWrite(&u->image,n[2],n[3],c->block) : IMGRead(&u->image,n[2],n[3],c->block);
+    if (!write) c->pos = 0;
+    if (ok) _OK(u); else _Status(u,write ? 26 : 20,write ? " WRITE PROTECT ON" : " READ ERROR",n[2],n[3]);
+}
+
+//
+//      Past a drive ("0:") in front of a name.
+//
+static int _SkipDrive(const uint8_t *text,int at,int end) {
+    if (at < end && text[at] >= '0' && text[at] <= '9') { if (at + 1 < end && text[at+1] == ':') return at + 2; }
+    else if (at < end && text[at] == ':') return at + 1;
+    return at;
+}
+
+//
+//      C : copy a file, or some one after another, to a new one.
+//
+static void _Copy(UNIT *u,const uint8_t *arg,int length) {
+    static CHANNEL from,to;
+    int at = 0;
+    while (at < length && arg[at] != '=') at++;
+    if (at == 0 || at == length) { _Status(u,30," SYNTAX ERROR",0,0);return; }
+    const int newLength = at++;
+    from.mode = to.mode = CH_CLOSED;
+    while (at < length) {
+        const int start = _SkipDrive(arg,at,length);
+        for (at = start;at < length && arg[at] != ',';) at++;
+        FILEINFO f;
+        if (!_Find(u,arg + start,at - start,true,&f)) { _CloseChannel(u,&to);_Status(u,62," FILE NOT FOUND",0,0);return; }
+        if (to.mode == CH_CLOSED) {
+            _OpenWrite(u,&to,arg,newLength,f.type,false,false);
+            if (to.mode == CH_CLOSED) return;                                       // (It says why.)
+        }
+        _OpenRead(u,&from,arg + start,at - start,-1);
+        bool eoi;
+        for (int b;(b = _ReadChannel(u,&from,&eoi)) >= 0;) _WriteChannel(u,&to,b);
+        _CloseChannel(u,&from);
+        if (to.mode == CH_CLOSED) return;                                           // (Full)
+        at++;
+    }
+    _CloseChannel(u,&to);
+    _OK(u);
+}
+
 static void _Command(UNIT *u,uint8_t *text,int length) {
+    if (length >= 3 && text[0] == 'M' && text[1] == '-') {                          // (Binary : nothing is taken off its end.)
+        _OK(u);
+        return;
+    }
     while (length > 0 && (text[length-1] == 0x0D || text[length-1] == ' ')) length--;
     if (length == 0) return;
     int colon = -1;
@@ -762,13 +840,14 @@ static void _Command(UNIT *u,uint8_t *text,int length) {
         } else {
             if (!there) { _Status(u,62," FILE NOT FOUND",0,0);return; }
             FSDeleteDirectory(path);
-            if (_IsDirectory(path)) { _Status(u,63," FILE EXISTS",0,0);return; }  // (Not empty.)
+            if (_IsDirectory(path)) { _Status(u,63," FILE EXISTS",0,0);return; }    // (Not empty.)
         }
         _OK(u);
     } else if (c0 == 'S' && colon >= 0) {                                           // S:name,name
         int count = 0,start = 0;
         for (int i = 0;i <= argLength;i++) {
             if (i == argLength || arg[i] == ',') {
+                start = _SkipDrive(arg,start,i);
                 if (i > start) count += _Scratch(u,arg + start,i - start);
                 start = i + 1;
             }
@@ -778,9 +857,10 @@ static void _Command(UNIT *u,uint8_t *text,int length) {
         int eq = -1;
         for (int i = 0;i < argLength;i++) if (arg[i] == '=') { eq = i;break; }
         if (eq <= 0) { _Status(u,30," SYNTAX ERROR",0,0);return; }
+        const int old = _SkipDrive(arg,eq + 1,argLength);
         FILEINFO f,g;
         if (_Find(u,arg,eq,false,&g)) { _Status(u,63," FILE EXISTS",0,0);return; }
-        if (!_Find(u,arg + eq + 1,argLength - eq - 1,false,&f)) { _Status(u,62," FILE NOT FOUND",0,0);return; }
+        if (!_Find(u,arg + old,argLength - old,false,&f)) { _Status(u,62," FILE NOT FOUND",0,0);return; }
         if (u->inImage) {
             memset(f.entry + 5,0xA0,16);
             memcpy(f.entry + 5,arg,eq > 16 ? 16 : eq);
@@ -795,7 +875,29 @@ static void _Command(UNIT *u,uint8_t *text,int length) {
             if (FSRename(from,to) < 0) { _Status(u,62," FILE NOT FOUND",0,0);return; }
         }
         _OK(u);
-    } else if (c0 == 'U' && (c1 == 'I' || c1 == 'J' || c1 == ':' || c1 == ';')) {     // UI, UJ : reset
+    } else if (c0 == 'C' && colon >= 0) {                                           // C:new=old, or several, joined
+        _Copy(u,arg,argLength);
+    } else if (c0 == 'N' && colon >= 0) {                                           // N:name,id
+        int comma = 0;
+        while (comma < argLength && arg[comma] != ',') comma++;
+        if (!u->inImage) { _Status(u,74," DRIVE NOT READY",0,0);return; }
+        _CloseAll(u);
+        if (IMGFormat(&u->image,arg,comma,(comma + 2 < argLength) ? arg + comma + 1 : NULL)) _OK(u);
+        else _Status(u,26," WRITE PROTECT ON",0,0);
+    } else if (c0 == 'U' && (c1 == '1' || c1 == 'A' || c1 == '2' || c1 == 'B')) {
+        _DirectSector(u,c1 == '2' || c1 == 'B',text + 2,length - 2);
+    } else if (c0 == 'U' && c1 == '0') {                                            // A fast drive's commands, and it isn't one.
+        _Status(u,31," SYNTAX ERROR",0,0);
+    } else if (c0 == 'B' && c1 == '-' && length > 2) {
+        int n[2];
+        const uint8_t c2 = _Fold(text[2]);
+        if (c2 == 'P') {                                                            // B-P : channel, position
+            if (_Numbers(text + 3,length - 3,n,2) != 2 || n[0] >= CHANNELS) { _Status(u,30," SYNTAX ERROR",0,0);return; }
+            u->channels[n[0]].pos = n[1] & 255;
+            _OK(u);
+        } else if (c2 == 'R' || c2 == 'W') _DirectSector(u,c2 == 'W',text + 3,length - 3);
+        else _OK(u);
+    } else if (c0 == 'U' && (c1 == 'I' || c1 == 'J' || c1 == ':' || c1 == ';')) {   // UI, UJ : reset
         _CloseAll(u);
         _Status(u,73," C65 EMULATOR DRIVE V1.0",0,0);
     } else if (c0 == 'I' || c0 == 'V') {                                            // Initialise, validate : nothing to do.
@@ -826,28 +928,25 @@ static void _Log(UNIT *u,const char *what,int channel,const uint8_t *text,int le
 
 static int _Unit(uint8_t device) {
     int n = (device & 0x1F) - FIRST_UNIT;
-    return (n >= 0 && n < C65_UNITS) ? n : -1;
+    return (n >= 0 && n < DRV_UNITS) ? n : -1;
 }
 
 /**
- * @brief      A kernal serial routine, patched to come here. The CPU is stopped, after the
- *             patch's store : what the routine is given and gives back is in its registers,
- *             and ST ($90).
+ * @brief      Do what one of the KERNAL's serial bus routines would.
  *
  * @param[in]  function  0-7 : TALK LISTEN TKSA SECOND ACPTR CIOUT UNTLK UNLSN
- * @param[in]  c64       The C64 kernal's (rather than the C65's)
+ * @param[in]  a         What is in A
+ * @param      st        What to set in ST ($90)
+ *
+ * @return     What to leave in A.
  */
-void C65DriveTrap(int function,bool c64) {
-    uint16_t zp = cpu4510.b << 8;
-    uint8_t a = cpu4510.a,st = 0;
-    if (function == 0 ? _Unit(a) >= 0 : function != 1 || _Unit(a) >= 0) C65DriveBusy();   // (Not for a missing unit.)
+uint8_t DRVTrap(int function,uint8_t a,uint8_t *st) {
+    *st = 0;
     switch (function) {
         case 0:                                                                     // TALK
         case 1: {                                                                   // LISTEN
             if (function == 0) talker = _Unit(a); else { listener = _Unit(a);listenChannel = -1; }
-            if ((function == 0 ? talker : listener) < 0) st |= ST_NODEVICE;
-            uint16_t flag = zp | (c64 ? 0xC0 : 0xA2);                               // "Not the C65's own drive" : so
-            C65WriteCPU(flag,C65ReadCPU(flag) | 0x80);                              // LOAD doesn't use its DOS.
+            if ((function == 0 ? talker : listener) < 0) *st |= ST_NODEVICE;
             break;
         }
         case 2:                                                                     // TKSA
@@ -865,21 +964,21 @@ void C65DriveTrap(int function,bool c64) {
             break;
         case 4: {                                                                   // ACPTR
             a = 0x0D;
-            if (talker < 0) { st |= ST_TIMEOUT;break; }
+            if (talker < 0) { *st |= ST_TIMEOUT;break; }
             UNIT *u = &units[talker];
             if (talkChannel == 15) {
                 a = u->status[u->statusPos++];
-                if (u->status[u->statusPos] == '\0') { st |= ST_EOI;_OK(u); }      // Read : back to OK.
+                if (u->status[u->statusPos] == '\0') { *st |= ST_EOI;_OK(u); }       // Read : back to OK.
                 break;
             }
             bool eoi;
             int b = _ReadChannel(u,&u->channels[talkChannel],&eoi);
-            if (b < 0) st |= ST_TIMEOUT | ST_EOI;
-            else { a = b;if (eoi) st |= ST_EOI; }
+            if (b < 0) *st |= ST_TIMEOUT | ST_EOI;
+            else { a = b;if (eoi) *st |= ST_EOI; }
             break;
         }
         case 5: {                                                                   // CIOUT
-            if (listener < 0) { st |= ST_NODEVICE;break; }
+            if (listener < 0) { *st |= ST_NODEVICE;break; }
             UNIT *u = &units[listener];
             if (u->naming >= 0) {
                 if (u->nameLength < NAME_SIZE) u->name[u->nameLength++] = a;
@@ -912,13 +1011,7 @@ void C65DriveTrap(int function,bool c64) {
             IMGRelease();
             break;
     }
-    if (st != 0) C65WriteCPU(zp | 0x90,C65ReadCPU(zp | 0x90) | st);
-    if (c64) cpu4510.p &= ~CPU_P_I;                                                 // The C64's all end with CLI, and
-                                                                                    // programs rely on it (Turrican).
-    cpu4510.a = a;                                                                  // As if the routine ended with LDA :
-    cpu4510.p &= ~(CPU_P_C | CPU_P_N | CPU_P_Z);                                    // callers test the byte by the flags.
-    if (a == 0) cpu4510.p |= CPU_P_Z;
-    if (a & 0x80) cpu4510.p |= CPU_P_N;
+    return a;
 }
 
 // *******************************************************************************************
@@ -935,8 +1028,8 @@ void C65DriveTrap(int function,bool c64) {
  *
  * @return     false if it can't be used (the unit is where it was).
  */
-bool C65InsertDisk(int drive,const char *path) {
-    if (drive < 0 || drive >= C65_UNITS) return false;
+bool DRVInsert(int drive,const char *path) {
+    if (drive < 0 || drive >= DRV_UNITS) return false;
     UNIT *u = &units[drive];
     char full[PATH_SIZE];
     if (path == NULL || path[0] == '\0') path = "/";
@@ -951,17 +1044,19 @@ bool C65InsertDisk(int drive,const char *path) {
     } else {
         ok = _SetLocation(u,full,NULL);
     }
-    if (ok) LOG("Unit %d : %s",drive + FIRST_UNIT,C65GetDisk(drive));
+    if (ok) LOG("Unit %d : %s",drive + FIRST_UNIT,DRVWhere(drive));
     else LOG("Unit %d : can't use %s",drive + FIRST_UNIT,full);
     return ok;
 }
 
+bool DRVIs1541Disk(int drive) { return units[drive].inImage && (units[drive].image.type == IMG_D64 || units[drive].image.type == IMG_G64); }
+
 /**
  * @brief      Where a unit is : a disk image, or a directory (ending in /).
  */
-const char *C65GetDisk(int drive) {
+const char *DRVWhere(int drive) {
     static char buffer[PATH_SIZE+1];
-    if (drive < 0 || drive >= C65_UNITS) return "";
+    if (drive < 0 || drive >= DRV_UNITS) return "";
     UNIT *u = &units[drive];
     if (u->inImage) return u->image.path;
     snprintf(buffer,sizeof(buffer),"%s%s",u->dir,strcmp(u->dir,"/") == 0 ? "" : "/");
@@ -972,11 +1067,11 @@ const char *C65GetDisk(int drive) {
  * @brief      Reset : files closed (and written), the status "73", the bus free. Where the
  *             units are is kept.
  */
-void C65DriveReset(void) {
+void DRVReset(void) {
     static bool first = true;
-    for (int i = 0;i < C65_UNITS;i++) {
+    for (int i = 0;i < DRV_UNITS;i++) {
         UNIT *u = &units[i];
-        if (first) { strcpy(u->dir,"/");u->inImage = false; }
+        if (first) { strcpy(u->dir,_IsDirectory("/c65") ? "/c65" : "/");u->inImage = false; }
         _CloseAll(u);
         u->naming = -1;u->commandLength = 0;
         _Status(u,73," C65 EMULATOR DRIVE V1.0",0,0);

@@ -13,8 +13,8 @@
 #include "usb_module.h"
 #include "usb_module_local.h"
 
-static void process_kbd_report(hid_keyboard_report_t const *report);
-static void process_mouse_report(hid_mouse_report_t const * report);
+static void _ProcessKeyboardReport(hid_keyboard_report_t const *report);
+static void _ProcessMouseReport(hid_mouse_report_t const * report);
 
 /**
  * @brief      Called every USB tick, but doesn't actually do anything at the moment.
@@ -80,15 +80,15 @@ void tuh_hid_report_received_cb(uint8_t dev_addr, uint8_t instance, uint8_t cons
 
     switch (itf_protocol) {
         case HID_ITF_PROTOCOL_KEYBOARD:
-            process_kbd_report( (hid_keyboard_report_t const*) report );
+            _ProcessKeyboardReport( (hid_keyboard_report_t const*) report );
             break;
 
         case HID_ITF_PROTOCOL_MOUSE:
-            process_mouse_report( (hid_mouse_report_t const*) report );
+            _ProcessMouseReport( (hid_mouse_report_t const*) report );
             break;
 
         default:                                                                    // Anything else, as it is (with its report
-            USBQueueReport('G',dev_addr,instance,vid,pid,report,len);  // ID if it has them).
+            USBQueueReport('G',dev_addr,instance,vid,pid,report,len);               // ID if it has them).
             break;
     }
 
@@ -110,7 +110,7 @@ void tuh_hid_report_received_cb(uint8_t dev_addr, uint8_t instance, uint8_t cons
  * @param      report   report to process
  */
 
-static void process_kbd_report(hid_keyboard_report_t const *report)
+static void _ProcessKeyboardReport(hid_keyboard_report_t const *report)
 {
     static uint8_t keyboardReport[8];                                               // Unpack into a simple 8 byte buffer.
     keyboardReport[0] = report->modifier;                                           // Okay, this could change but it isn't going to anytime soon.
@@ -118,7 +118,7 @@ static void process_kbd_report(hid_keyboard_report_t const *report)
     for (int i = 0;i < 6;i++) {
         keyboardReport[i+2] = report->keycode[i];
     }
-    USBQueueReport('K',0,0,0,0,keyboardReport,sizeof(keyboardReport));                // Tell the handler about it.
+    USBQueueReport('K',0,0,0,0,keyboardReport,sizeof(keyboardReport));              // Tell the handler about it.
 }
 
 // *******************************************************************************************
@@ -132,7 +132,7 @@ static void process_kbd_report(hid_keyboard_report_t const *report)
  *
  * @param      report  report
  */
-static void process_mouse_report(hid_mouse_report_t const * report)
+static void _ProcessMouseReport(hid_mouse_report_t const * report)
 {
     uint8_t mouseReport[9];
     mouseReport[0] = report->x & 0xFF;

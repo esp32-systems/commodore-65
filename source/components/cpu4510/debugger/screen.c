@@ -2,62 +2,51 @@
 // *******************************************************************************************
 //
 //      Name :      screen.c
-//      Purpose :   4510 debugger screen, as a grid of characters.
-//      Date :      11th December 2026
+//      Purpose :   4510 and 6510 debugger screen, as a grid of characters.
+//      Date :      24th December 2026
 //      Author :    Paul Robson (paul@robsons.org.uk) and claude.ai
 //
 // *******************************************************************************************
 // *******************************************************************************************
 //
-//      A grid of GRID_WIDTH x GRID_HEIGHT characters (the Neo6502 emulator's 5 x 7 font in
-//      6 x 8 cells), which platform.c shows. The rows and columns below are from 0, after a
-//      blank row at the top and a blank column on the left (and there is a blank row at
-//      the bottom, and a blank column on the right) :
+//      A grid of GRID_WIDTH x GRID_HEIGHT characters (5 x 7 font in 6 x 8 cells), which
+//      platform.c shows. Columns are from 0, after a blank column on the left :
 //
-//          Rows 0-15, columns 0-20     Disassembly from the code address (the longest
-//                                      instruction is 14 characters, from column 5)
-//          Rows 0-9, columns 23-33     Registers, one a line (as the Neo6502's), and the
-//                                      breakpoint
-//          Rows 11-12, columns 23-35   The mapping, from the last MAP : the offset of the
-//                                      lower (ML) and upper (MH) 32K, and which of their
-//                                      8K blocks are mapped (block 3 or 7 first)
-//          Rows 0-7, columns 36-38     Flags, one a line, 0 or 1
-//          Row 9, columns 36-38        MAP, if interrupts are held off until EOM
-//          Rows 17-24                  Memory from the data address, 38 columns, centred
-//                                      under the 40 above
+//          Rows 0-15, columns 0-20     Disassembly from the code address
+//          Rows 0-7, columns 22-30     Registers
+//          Rows 0-7, columns 32-36     Flags N V - B D I Z C, or with E
+//          Rows 9-14, columns 22-39    The machine's own, with the breakpoint, interrupt and halted
+//          Row 16                      The page the memory is, if it isn't what the CPU sees
+//          Rows 17-24                  Memory from the data address
+//
+//      Beside the disassembly there are two columns, each of names in one colour and values in another.
 //
 
+#include <ctype.h>
 #include <stdio.h>
 #include <string.h>
 #include "common_module.h"
+#include "c65_module.h"
+#include "c65_c64.h"
 #include "cpu_module.h"
 #include "cpu_debugger.h"
 #include "debugger_local.h"
 
-#define CODE_LINES      (16)                                                        // Disassembly lines
-#define MEMORY_LINES    (8)                                                         // Memory rows
-#define MEMORY_WIDTH    (38)                                                        // Memory row : address, 8 bytes, 8 characters
-#define LEFT_MARGIN     (1)                                                         // A blank column each side,
-#define TOP_MARGIN      (1)                                                         // and a blank row above and below.
+#define CODE_LINES      (16)
+#define MEMORY_LINES    (8)
+#define LEFT_MARGIN     (1)
+#define COLUMN1         (22)                                                        // Names, with their values
+#define COLUMN2         (32)                                                        // this far after them
+#define VALUE           (4)
+#define MACHINE_ROW     (9)
 
-DBGCELL dbgGrid[GRID_HEIGHT][GRID_WIDTH];                                           // What is shown,
+DBGCELL dbgGrid[GRID_HEIGHT][GRID_WIDTH];
 uint8_t dbgRowShift[GRID_HEIGHT];
-static DBGCELL work[GRID_HEIGHT][GRID_WIDTH];                                       // and where the screen is drawn first : only
-static uint8_t workShift[GRID_HEIGHT];                                              // the changes are copied.
-const uint16_t dbgColours[5] = { 0x004,0x0F0,0x0FF,0xFF0,0xF00 };                   // As the Neo6502's.
+static DBGCELL work[GRID_HEIGHT][GRID_WIDTH];
+static uint8_t workShift[GRID_HEIGHT];
+const uint16_t dbgColours[5] = { 0x004,0x0F0,0x0FF,0xFF0,0xF00 };
 
-/**
- * @brief      Put text in the grid. (Not inlined : GCC's array bounds check, -O2, then
- *             wrongly thinks it runs past the end of the strings.)
- *
- * @param[in]  col         Column
- * @param[in]  row         Row
- * @param[in]  text        Text
- * @param[in]  colour      Colour
- * @param[in]  background  Background colour
- */
-static __attribute__((noinline)) void Text(int col,int row,const char *text,int colour,int background) {
-    row += TOP_MARGIN;
+static __attribute__((noinline)) void _Text(int col,int row,const char *text,int colour,int background) {
     for (col += LEFT_MARGIN;*text != '\0' && col < GRID_WIDTH - LEFT_MARGIN;text++,col++) {
         int c = (uint8_t)*text;
         if (c < 0x20 || c > 0x7F) c = '?';
@@ -66,13 +55,30 @@ static __attribute__((noinline)) void Text(int col,int row,const char *text,int 
     }
 }
 
-/**
- * @brief      Put a hex number in the grid
- */
-static void Hex(int col,int row,uint32_t value,int digits,int colour,int background) {
+static void _Hex(int col,int row,uint32_t value,int digits,int colour,int background) {
     char buffer[12];
     snprintf(buffer,sizeof(buffer),"%0*X",digits,(unsigned)value);
-    Text(col,row,buffer,colour,background);
+    _Text(col,row,buffer,colour,background);
+}
+
+//
+//      A name, and its value.
+//
+static void _Named(int column,int row,const char *name,const char *value) {
+    _Text(column,row,name,DBG_ADDRESS,DBG_BACKGROUND);
+    _Text(column + VALUE,row,value,DBG_DATA,DBG_BACKGROUND);
+}
+
+/**
+ * @brief      Make an instruction lower case, but not its hexadecimal numbers.
+ */
+static void _LowerCase(char *s) {
+    bool isNumber = false;
+    for (;*s != '\0';s++) {
+        if (*s == '$') isNumber = true;
+        else if (!isxdigit((uint8_t)*s)) isNumber = false;
+        if (!isNumber) *s = tolower((uint8_t)*s);
+    }
 }
 
 /**
@@ -86,58 +92,66 @@ void DBGDrawScreen(void) {
             work[row][col].colours = DBG_BACKGROUND;
         }
     }
-
     char buffer[48];
     uint16_t a = dbg.codeAddress;                                                   // Disassembly
+    const bool isC64 = C64IsOn();
     for (int row = 0;row < CODE_LINES;row++) {
-        bool isPC = (a == cpu4510.pc);
-        Hex(0,row,a,4,isPC ? DBG_HIGHLIGHT : DBG_ADDRESS,(a == dbg.breakpoint) ? DBG_BREAKPOINT : DBG_BACKGROUND);
-        int size = DBGDisassemble(a,buffer);
-        buffer[16] = '\0';                                                         // Longer than any there is.
-        Text(5,row,buffer,isPC ? DBG_HIGHLIGHT : DBG_DATA,DBG_BACKGROUND);
+        bool isPC = (a == DBGGetPC());
+        _Hex(0,row,a,4,isPC ? DBG_HIGHLIGHT : DBG_ADDRESS,(a == dbg.breakpoint) ? DBG_BREAKPOINT : DBG_BACKGROUND);
+        int size = isC64 ? M65Disassemble(a,dbgPeek,buffer) : CPUDisassemble(a,dbgPeek,buffer);
+        _LowerCase(buffer);
+        buffer[16] = '\0';
+        _Text(5,row,buffer,isPC ? DBG_HIGHLIGHT : DBG_DATA,DBG_BACKGROUND);
         a += size;
     }
 
-    struct { const char *name;uint32_t value;int digits; } regs[] = {               // Registers
+    struct { const char *name;int value,digits; } regs6510[] = {                    // Registers
+        { "A",cpu6510.a,2 },{ "X",cpu6510.x,2 },{ "Y",cpu6510.y,2 },{ "SP",0x100 + cpu6510.s,4 },{ "PC",cpu6510.pc,4 },
+        { "PRT",C64Port(),2 },{ "IRQ",dbgPeek(0x0314) + dbgPeek(0x0315) * 256,4 },{ "VEC",dbgPeek(0xFFFE) + dbgPeek(0xFFFF) * 256,4 }
+    },regs4510[] = {
         { "A",cpu4510.a,2 },{ "X",cpu4510.x,2 },{ "Y",cpu4510.y,2 },{ "Z",cpu4510.z,2 },
-        { "B",cpu4510.b,2 },{ "SP",(cpu4510.sph << 8) | cpu4510.s,4 },{ "PC",cpu4510.pc,4 },
-        { "P",cpu4510.p,2 },{ "CY",(uint32_t)(cpu4510.totalCycles - cpu4510.frameStart),8 }
-    };
-    int count = sizeof(regs)/sizeof(regs[0]);
-    for (int i = 0;i < count;i++) {
-        Text(23,i,regs[i].name,DBG_ADDRESS,DBG_BACKGROUND);
-        Hex(26,i,regs[i].value,regs[i].digits,DBG_DATA,DBG_BACKGROUND);
-    }
-    Text(23,count,"BP",DBG_ADDRESS,DBG_BACKGROUND);                                 // The breakpoint, if there is one.
-    if (dbg.breakpoint >= 0) Hex(26,count,dbg.breakpoint,4,DBG_DATA,DBG_BACKGROUND);
-    else Text(26,count,"----",DBG_DATA,DBG_BACKGROUND);
-
-    static const char *flags[8] = { "N","V","E","B","D","I","Z","C" };             // Flags, 0 or 1
+        { "B",cpu4510.b,2 },{ "SP",(cpu4510.sph << 8) | cpu4510.s,4 },{ "PC",cpu4510.pc,4 },{ "VEC",dbgPeek(0xFFFE) + dbgPeek(0xFFFF) * 256,4 }
+    },*regs = isC64 ? regs6510 : regs4510;
     for (int i = 0;i < 8;i++) {
-        Text(36,i,flags[i],DBG_ADDRESS,DBG_BACKGROUND);
-        Text(38,i,(cpu4510.p & (0x80 >> i)) ? "1" : "0",DBG_DATA,DBG_BACKGROUND);
-    }
-    if (cpu4510.mapInhibit) Text(36,9,"MAP",DBG_HIGHLIGHT,DBG_BACKGROUND);          // Interrupts held off until EOM.
-
-    for (int half = 0;half < 2;half++) {                                            // The mapping, from MAP's A X (lower)
-        uint8_t low = cpu4510.map[half * 2],high = cpu4510.map[half * 2 + 1];       // and Y Z (upper) : offset, block mask.
-        Text(23,11 + half,half ? "MH" : "ML",DBG_ADDRESS,DBG_BACKGROUND);
-        Hex(26,11 + half,((high & 15) << 16) | (low << 8),5,DBG_DATA,DBG_BACKGROUND);
-        char mask[5];
-        for (int i = 0;i < 4;i++) mask[i] = (high & (0x80 >> i)) ? '1' : '0';
-        mask[4] = '\0';
-        Text(32,11 + half,mask,DBG_DATA,DBG_BACKGROUND);
+        snprintf(buffer,sizeof(buffer),"%0*X",regs[i].digits,(unsigned)regs[i].value);
+        _Named(COLUMN1,i,regs[i].name,buffer);
     }
 
-    a = dbg.dataAddress;                                                            // Memory, centred.
+    const char *flags = isC64 ? "NV-BDIZC" : "NVEBDIZC";                            // Flags, 0 or 1
+    const uint8_t p = isC64 ? cpu6510.p : cpu4510.p;
+    for (int i = 0;i < 8;i++) {
+        const char name[2] = { flags[i],'\0' };
+        _Named(COLUMN2,i,name,(p & (0x80 >> i)) ? "1" : "0");
+    }
+
+    if (dbgInfo != NULL) {                                                          // The machine's own
+        static const uint8_t rows[9] = { 0,1,2,3,4,5,0,4,5 };
+        for (int i = 0;i < 9;i++) {
+            const char *name = "";
+            buffer[0] = '\0';
+            dbgInfo(i,&name,buffer);
+            _Named(i < 6 ? COLUMN1 : COLUMN2,MACHINE_ROW + rows[i],name,buffer);
+        }
+    }
+    if (dbg.breakpoint >= 0) snprintf(buffer,sizeof(buffer),"%04X",dbg.breakpoint); else strcpy(buffer,"----");
+    _Named(COLUMN2,MACHINE_ROW + 1,"BP",buffer);
+    _Named(COLUMN2,MACHINE_ROW + 2,"IRQ",(isC64 ? (cpu6510.lines & M65_LINE_IRQ) || cpu6510.held : cpu4510.lines & CPU_LINE_IRQ) ? "1" : "0");
+    if (isC64) _Named(COLUMN2,MACHINE_ROW + 3,"JAM",cpu6510.jammed ? "1" : "0");
+    else _Named(COLUMN2,MACHINE_ROW + 3,"INH",cpu4510.mapInhibit ? "1" : "0");      // Interrupts held off until EOM
+
+    if (dbg.page >= 0) {                                                            // Which page the memory is
+        snprintf(buffer,sizeof(buffer),"%d",dbg.page);
+        _Text(0,CODE_LINES,"BANK",DBG_ADDRESS,DBG_BACKGROUND);
+        _Text(5,CODE_LINES,buffer,DBG_DATA,DBG_BACKGROUND);
+    }
+    a = dbg.dataAddress;                                                            // Memory, in line with what is above.
     for (int row = CODE_LINES+1;row < CODE_LINES+1+MEMORY_LINES;row++) {
-        workShift[row + TOP_MARGIN] = (GRID_WIDTH - 2 * LEFT_MARGIN - MEMORY_WIDTH) * CELL_WIDTH / 2;
-        Hex(0,row,a,4,DBG_ADDRESS,DBG_BACKGROUND);
+        _Hex(0,row,a,4,DBG_ADDRESS,DBG_BACKGROUND);
         for (int col = 0;col < 8;col++) {
-            uint8_t c = CPUPeek(a);
-            Hex(5+col*3,row,c,2,DBG_DATA,DBG_BACKGROUND);
+            uint8_t c = DBGReadData(a);
+            _Hex(5+col*3,row,c,2,DBG_DATA,DBG_BACKGROUND);
             char ch[2] = { (char)((c >= 0x20 && c < 0x7F) ? c : '.'),'\0' };
-            Text(30+col,row,ch,DBG_DATA,DBG_BACKGROUND);
+            _Text(COLUMN2+col,row,ch,DBG_DATA,DBG_BACKGROUND);
             a++;
         }
     }

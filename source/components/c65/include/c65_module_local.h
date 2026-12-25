@@ -16,10 +16,7 @@
 
 #include "c65_module.h"
 #include "cpu_module.h"
-#include "cia_module.h"
 #include "dma_module.h"
-#include "vic3_module.h"
-#include "sid_module.h"
 
 //
 //      The memory : RAM $00000-$1FFFF (the colour RAM is its last 2K, $1F800), the ROM
@@ -30,12 +27,8 @@
 #define IO_VIRTUAL      (0x110000)                                                  // $D000-$DFFF is mapped here,
 #define IO_START        (0x10FF00)                                                  // and anything from here is I/O.
 
-extern uint8_t *c65Memory;
-extern uint8_t *c65Expansion;                                                       // The expansion RAM (NULL : none)
 extern uint8_t c65ExpansionControl;                                                 // Its controller's register ($D0A0)
 void C65SetExpansionControl(uint8_t data);                                          // Write it
-extern CIASTATE c65CIA1,c65CIA2;
-extern SIDSTATE c65SID[2];                                                          // $D400 (right), $D440 (left)
 extern uint8_t c65PortD607;
 
 void C65ApplyMemoryConfig(void);
@@ -45,28 +38,28 @@ void C65WritePhysical(uint32_t address,uint8_t data);
 uint8_t C65IORead(uint32_t address);
 void C65IOWrite(uint32_t address,uint8_t data);
 void C65FDCInitialise(void);
-void C65DriveTrap(int function,bool c64);                                           // A patched kernal serial routine
-void C65DriveReset(void);
 void C65DriveBusy(void);                                                            // Flat out for a while
 void C65DriveTrapRequest(int function);                                             // ($D6F0-$D6F9 written)
 #define C65_TRAP_C65MODE    (8)                                                     // $D6F8 : the C65's reset is running
 #define C65_TRAP_C64MODE    (9)                                                     // $D6F9 : the C64 kernal's is
 #define C65_MODE_CODE       (0xFB97)                                                // Where the patches that write them are
-uint8_t C65FetchCPU(uint16_t address);                                              // For the 6510 core (c65_6510.c)
-void C65WriteCPUTwice(uint16_t address,uint8_t old,uint8_t data);
 extern const uint16_t c65DriveTraps[2][8];                                          // The patched routines : C65, C64
 void C65FDCReset(void);
 uint8_t C65FDCRead(int reg);
 void C65FDCWrite(int reg,uint8_t data);
-void C65KeyboardUpdate(void);
-bool C65KeyboardRestore(void);
-uint8_t C65KeyboardReadB(uint8_t select,uint8_t effect);
-uint8_t C65KeyboardReadA(uint8_t select,uint8_t effect);
+void KEYUpdate(void);                                                               // Once a frame
+uint8_t KEYReadA(uint8_t a,uint8_t b);                                              // CIA 1's ports, from what they put out
+uint8_t KEYReadB(uint8_t a,uint8_t b,uint8_t extra);                                // ($D607 bit 1 is the ninth row.)
+bool KEYRestore(void);
+uint8_t KEYReadPaddle(int axis,int select);                                         // $D419 and $D41A
 void C65UartReset(void);                                                            // The UART, $D600-$D606
 uint8_t C65UartRead(int reg);
 void C65UartWrite(int reg,uint8_t data);
 void C65UartUpdate(void);                                                           // (Each scanline.)
 void C65UartInterrupts(bool irq,bool nmi);                                          // (Its interrupt lines.)
-uint8_t C65MousePot(int axis);                                                      // (1351 mouse)
 extern uint8_t c65FramesDrawn;                                                      // Frames drawn, ever (the low byte)
-extern bool c65FastMode;                                                            // Flat out                                                      // 1351 mouse : 0 X, 1 Y
+extern int64_t c65Clock;                                                            // Cycles of the 1MHz clock, ever
+extern uint64_t c65Cycles;                                                          // The CPU's
+extern bool c65Turbo;
+void C65WantC65Mode(void);                                                          // Leave C64 mode, after this frame
+void C65Starting(bool on);                                                          // Flat out, until BASIC says READY.

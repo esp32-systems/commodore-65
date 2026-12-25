@@ -20,6 +20,10 @@
 #define DSP_BYTES_PER_PIXEL (3)                                                     // RGB888 : blue, green, red in memory.
 #define DSP_STRIDE          (DSP_WIDTH * DSP_BYTES_PER_PIXEL)                       // Bytes from one line to the next.
 
+void DSPSetRefresh(int hertz);                                                      // (Board) 50 or 60, before it is started
+int DSPGetRefresh(void);
+bool DSPGetSync(uint64_t *at,uint32_t *period);                                     // When its last frame began, and how long
+                                                                                    // one is, in microseconds. false : not known
 APIX void DSPInitialise(void);                                                      // Start the display, all black.
 APIX uint8_t *DSPGetFrameBuffer(void);                                              // The frame buffer, which is shown.
 APIX void DSPFlush(int y,int lines);                                                // Make lines written show (cache).

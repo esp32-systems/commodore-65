@@ -2,143 +2,174 @@
 // *******************************************************************************************
 //
 //      Name :      usb_keycodes.h
-//      Purpose :   USB Keycode values
-//      Date :      4th December 2026
-//      Author :    MightyPork
+//      Purpose :   The codes of the keys on a USB keyboard.
+//      Date :      23rd December 2026
+//      Author :    Paul Robson (paul@robsons.org.uk) and claude.ai
 //
 // *******************************************************************************************
 // *******************************************************************************************
+//
+//      The numbers are from the USB HID Usage Tables, section 10, the Keyboard/Keypad page.
+//      A keyboard's report has a byte with a bit for each modifier key, then the codes of the
+//      other keys that are down.
+//
 
 #pragma once
 
 //
-//      Modifier codes
+//      The modifiers' bits in the report's first byte.
 //
-#define KEY_MOD_LCTRL  0x01
-#define KEY_MOD_LSHIFT 0x02
-#define KEY_MOD_LALT   0x04
-#define KEY_MOD_LMETA  0x08
-#define KEY_MOD_RCTRL  0x10
-#define KEY_MOD_RSHIFT 0x20
-#define KEY_MOD_RALT   0x40
-#define KEY_MOD_RMETA  0x80
+#define KEY_MOD_LCTRL       (0x01)                                                  // Left Ctrl
+#define KEY_MOD_LSHIFT      (0x02)
+#define KEY_MOD_LALT        (0x04)
+#define KEY_MOD_LMETA       (0x08)                                                  // The Windows key
+#define KEY_MOD_RCTRL       (0x10)                                                  // Right Ctrl
+#define KEY_MOD_RSHIFT      (0x20)
+#define KEY_MOD_RALT        (0x40)                                                  // AltGr
+#define KEY_MOD_RMETA       (0x80)
 
 //
-//      Scan codes
+//      Letters, then digits (1 to 9, then 0).
 //
-#define KEY_A 0x04 // Keyboard a and A
-#define KEY_B 0x05 // Keyboard b and B
-#define KEY_C 0x06 // Keyboard c and C
-#define KEY_D 0x07 // Keyboard d and D
-#define KEY_E 0x08 // Keyboard e and E
-#define KEY_F 0x09 // Keyboard f and F
-#define KEY_G 0x0a // Keyboard g and G
-#define KEY_H 0x0b // Keyboard h and H
-#define KEY_I 0x0c // Keyboard i and I
-#define KEY_J 0x0d // Keyboard j and J
-#define KEY_K 0x0e // Keyboard k and K
-#define KEY_L 0x0f // Keyboard l and L
-#define KEY_M 0x10 // Keyboard m and M
-#define KEY_N 0x11 // Keyboard n and N
-#define KEY_O 0x12 // Keyboard o and O
-#define KEY_P 0x13 // Keyboard p and P
-#define KEY_Q 0x14 // Keyboard q and Q
-#define KEY_R 0x15 // Keyboard r and R
-#define KEY_S 0x16 // Keyboard s and S
-#define KEY_T 0x17 // Keyboard t and T
-#define KEY_U 0x18 // Keyboard u and U
-#define KEY_V 0x19 // Keyboard v and V
-#define KEY_W 0x1a // Keyboard w and W
-#define KEY_X 0x1b // Keyboard x and X
-#define KEY_Y 0x1c // Keyboard y and Y
-#define KEY_Z 0x1d // Keyboard z and Z
+#define KEY_A               (0x04)
+#define KEY_B               (0x05)
+#define KEY_C               (0x06)
+#define KEY_D               (0x07)
+#define KEY_E               (0x08)
+#define KEY_F               (0x09)
+#define KEY_G               (0x0A)
+#define KEY_H               (0x0B)
+#define KEY_I               (0x0C)
+#define KEY_J               (0x0D)
+#define KEY_K               (0x0E)
+#define KEY_L               (0x0F)
+#define KEY_M               (0x10)
+#define KEY_N               (0x11)
+#define KEY_O               (0x12)
+#define KEY_P               (0x13)
+#define KEY_Q               (0x14)
+#define KEY_R               (0x15)
+#define KEY_S               (0x16)
+#define KEY_T               (0x17)
+#define KEY_U               (0x18)
+#define KEY_V               (0x19)
+#define KEY_W               (0x1A)
+#define KEY_X               (0x1B)
+#define KEY_Y               (0x1C)
+#define KEY_Z               (0x1D)
+#define KEY_1               (0x1E)
+#define KEY_2               (0x1F)
+#define KEY_3               (0x20)
+#define KEY_4               (0x21)
+#define KEY_5               (0x22)
+#define KEY_6               (0x23)
+#define KEY_7               (0x24)
+#define KEY_8               (0x25)
+#define KEY_9               (0x26)
+#define KEY_0               (0x27)
 
-#define KEY_1 0x1e // Keyboard 1 and !
-#define KEY_2 0x1f // Keyboard 2 and @
-#define KEY_3 0x20 // Keyboard 3 and #
-#define KEY_4 0x21 // Keyboard 4 and $
-#define KEY_5 0x22 // Keyboard 5 and %
-#define KEY_6 0x23 // Keyboard 6 and ^
-#define KEY_7 0x24 // Keyboard 7 and &
-#define KEY_8 0x25 // Keyboard 8 and *
-#define KEY_9 0x26 // Keyboard 9 and (
-#define KEY_0 0x27 // Keyboard 0 and )
+//
+//      The rest of the main block : what they are on a US keyboard.
+//
+#define KEY_ENTER           (0x28)                                                  // Return
+#define KEY_ESC             (0x29)
+#define KEY_BACKSPACE       (0x2A)
+#define KEY_TAB             (0x2B)
+#define KEY_SPACE           (0x2C)
+#define KEY_MINUS           (0x2D)                                                  // - _
+#define KEY_EQUAL           (0x2E)                                                  // = +
+#define KEY_LEFTBRACE       (0x2F)                                                  // [ {
+#define KEY_RIGHTBRACE      (0x30)                                                  // ] }
+#define KEY_BACKSLASH       (0x31)                                                  // \ |
+#define KEY_HASHTILDE       (0x32)                                                  // # ~ (not US)
+#define KEY_SEMICOLON       (0x33)                                                  // ; :
+#define KEY_APOSTROPHE      (0x34)                                                  // ' "
+#define KEY_GRAVE           (0x35)                                                  // ` ~
+#define KEY_COMMA           (0x36)                                                  // , <
+#define KEY_DOT             (0x37)                                                  // . >
+#define KEY_SLASH           (0x38)                                                  // / ?
+#define KEY_CAPSLOCK        (0x39)
 
-#define KEY_ENTER 0x28 // Keyboard Return (ENTER)
-#define KEY_ESC 0x29 // Keyboard ESCAPE
-#define KEY_BACKSPACE 0x2a // Keyboard DELETE (Backspace)
-#define KEY_TAB 0x2b // Keyboard Tab
-#define KEY_SPACE 0x2c // Keyboard Spacebar
-#define KEY_MINUS 0x2d // Keyboard - and _
-#define KEY_EQUAL 0x2e // Keyboard = and +
-#define KEY_LEFTBRACE 0x2f // Keyboard [ and {
-#define KEY_RIGHTBRACE 0x30 // Keyboard ] and }
-#define KEY_BACKSLASH 0x31 // Keyboard \ and |
-#define KEY_HASHTILDE 0x32 // Keyboard Non-US # and ~
-#define KEY_SEMICOLON 0x33 // Keyboard ; and :
-#define KEY_APOSTROPHE 0x34 // Keyboard ' and "
-#define KEY_GRAVE 0x35 // Keyboard ` and ~
-#define KEY_COMMA 0x36 // Keyboard , and <
-#define KEY_DOT 0x37 // Keyboard . and >
-#define KEY_SLASH 0x38 // Keyboard / and ?
-#define KEY_CAPSLOCK 0x39 // Keyboard Caps Lock
+//
+//      Function keys.
+//
+#define KEY_F1              (0x3A)
+#define KEY_F2              (0x3B)
+#define KEY_F3              (0x3C)
+#define KEY_F4              (0x3D)
+#define KEY_F5              (0x3E)
+#define KEY_F6              (0x3F)
+#define KEY_F7              (0x40)
+#define KEY_F8              (0x41)
+#define KEY_F9              (0x42)
+#define KEY_F10             (0x43)
+#define KEY_F11             (0x44)
+#define KEY_F12             (0x45)
+#define KEY_F13             (0x68)
+#define KEY_F14             (0x69)
+#define KEY_F15             (0x6A)
+#define KEY_F16             (0x6B)
+#define KEY_F17             (0x6C)
+#define KEY_F18             (0x6D)
+#define KEY_F19             (0x6E)
+#define KEY_F20             (0x6F)
+#define KEY_F21             (0x70)
+#define KEY_F22             (0x71)
+#define KEY_F23             (0x72)
+#define KEY_F24             (0x73)
 
-#define KEY_F1 0x3a // Keyboard F1
-#define KEY_F2 0x3b // Keyboard F2
-#define KEY_F3 0x3c // Keyboard F3
-#define KEY_F4 0x3d // Keyboard F4
-#define KEY_F5 0x3e // Keyboard F5
-#define KEY_F6 0x3f // Keyboard F6
-#define KEY_F7 0x40 // Keyboard F7
-#define KEY_F8 0x41 // Keyboard F8
-#define KEY_F9 0x42 // Keyboard F9
-#define KEY_F10 0x43 // Keyboard F10
-#define KEY_F11 0x44 // Keyboard F11
-#define KEY_F12 0x45 // Keyboard F12
+//
+//      The block to the right.
+//
+#define KEY_SYSRQ           (0x46)                                                  // Print Screen
+#define KEY_SCROLLLOCK      (0x47)
+#define KEY_PAUSE           (0x48)
+#define KEY_INSERT          (0x49)
+#define KEY_HOME            (0x4A)
+#define KEY_PAGEUP          (0x4B)
+#define KEY_DELETE          (0x4C)
+#define KEY_END             (0x4D)
+#define KEY_PAGEDOWN        (0x4E)
+#define KEY_RIGHT           (0x4F)                                                  // The cursor keys
+#define KEY_LEFT            (0x50)
+#define KEY_DOWN            (0x51)
+#define KEY_UP              (0x52)
 
-#define KEY_SYSRQ 0x46 // Keyboard Print Screen
-#define KEY_SCROLLLOCK 0x47 // Keyboard Scroll Lock
-#define KEY_PAUSE 0x48 // Keyboard Pause
-#define KEY_INSERT 0x49 // Keyboard Insert
-#define KEY_HOME 0x4a // Keyboard Home
-#define KEY_PAGEUP 0x4b // Keyboard Page Up
-#define KEY_DELETE 0x4c // Keyboard Delete Forward
-#define KEY_END 0x4d // Keyboard End
-#define KEY_PAGEDOWN 0x4e // Keyboard Page Down
-#define KEY_RIGHT 0x4f // Keyboard Right Arrow
-#define KEY_LEFT 0x50 // Keyboard Left Arrow
-#define KEY_DOWN 0x51 // Keyboard Down Arrow
-#define KEY_UP 0x52 // Keyboard Up Arrow
+//
+//      The number pad.
+//
+#define KEY_NUMLOCK         (0x53)
+#define KEY_KPSLASH         (0x54)
+#define KEY_KPASTERISK      (0x55)
+#define KEY_KPMINUS         (0x56)
+#define KEY_KPPLUS          (0x57)
+#define KEY_KPENTER         (0x58)
+#define KEY_KP1             (0x59)
+#define KEY_KP2             (0x5A)
+#define KEY_KP3             (0x5B)
+#define KEY_KP4             (0x5C)
+#define KEY_KP5             (0x5D)
+#define KEY_KP6             (0x5E)
+#define KEY_KP7             (0x5F)
+#define KEY_KP8             (0x60)
+#define KEY_KP9             (0x61)
+#define KEY_KP0             (0x62)
+#define KEY_KPDOT           (0x63)
 
-#define KEY_NUMLOCK 0x53 // Keyboard Num Lock and Clear
-#define KEY_KPSLASH 0x54 // Keypad /
-#define KEY_KPASTERISK 0x55 // Keypad *
-#define KEY_KPMINUS 0x56 // Keypad -
-#define KEY_KPPLUS 0x57 // Keypad +
-#define KEY_KPENTER 0x58 // Keypad ENTER
-#define KEY_KP1 0x59 // Keypad 1 and End
-#define KEY_KP2 0x5a // Keypad 2 and Down Arrow
-#define KEY_KP3 0x5b // Keypad 3 and PageDn
-#define KEY_KP4 0x5c // Keypad 4 and Left Arrow
-#define KEY_KP5 0x5d // Keypad 5
-#define KEY_KP6 0x5e // Keypad 6 and Right Arrow
-#define KEY_KP7 0x5f // Keypad 7 and Home
-#define KEY_KP8 0x60 // Keypad 8 and Up Arrow
-#define KEY_KP9 0x61 // Keypad 9 and Page Up
-#define KEY_KP0 0x62 // Keypad 0 and Insert
-#define KEY_KPDOT 0x63 // Keypad . and Delete
+//
+//      Others.
+//
+#define KEY_102ND           (0x64)                                                  // The extra key of a 105 key keyboard
+#define KEY_COMPOSE         (0x65)                                                  // The menu key
 
-#define KEY_102ND 0x64 // Keyboard Non-US \ and |
-#define KEY_COMPOSE 0x65 // Keyboard Application
-#define KEY_POWER 0x66 // Keyboard Power
-#define KEY_KPEQUAL 0x67 // Keypad =
-
-#define KEY_LEFTCTRL 0xe0 // Keyboard Left Control
-#define KEY_LEFTSHIFT 0xe1 // Keyboard Left Shift
-#define KEY_LEFTALT 0xe2 // Keyboard Left Alt
-#define KEY_LEFTMETA 0xe3 // Keyboard Left GUI
-#define KEY_RIGHTCTRL 0xe4 // Keyboard Right Control
-#define KEY_RIGHTSHIFT 0xe5 // Keyboard Right Shift
-#define KEY_RIGHTALT 0xe6 // Keyboard Right Alt
-#define KEY_RIGHTMETA 0xe7 // Keyboard Right GUI
-
+//
+//      The modifiers, as keys.
+//
+#define KEY_LEFTCTRL        (0xE0)
+#define KEY_LEFTSHIFT       (0xE1)
+#define KEY_LEFTALT         (0xE2)
+#define KEY_LEFTMETA        (0xE3)
+#define KEY_RIGHTCTRL       (0xE4)
+#define KEY_RIGHTSHIFT      (0xE5)
+#define KEY_RIGHTALT        (0xE6)
+#define KEY_RIGHTMETA       (0xE7)

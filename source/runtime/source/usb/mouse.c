@@ -10,6 +10,7 @@
 // *******************************************************************************************
 
 #include "runtime.h"
+#include "hid_module.h"
 
 static bool hasMousePacket = false;
 static int lastX,lastY;
@@ -29,6 +30,7 @@ void SYSUpdateMouse(int wheel) {
     if (!hasMousePacket) {                                                          // First time, no movement : start from here.
         lastX = x;lastY = y;hasMousePacket = true;
     }
+    HIDSetPointer(x,y);
     int dx = x - lastX;                                                             // Convert back to an offset.
     int dy = y - lastY;
     for (int i = 0;i < 9;i++) packet[i] = 0;                                        // Erase the packet data.

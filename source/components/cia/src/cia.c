@@ -2,218 +2,261 @@
 // *******************************************************************************************
 //
 //      Name :      cia.c
-//      Purpose :   MOS 6526 CIA emulation.
-//      Date :      11th December 2026
+//      Purpose :   The two 6526 CIAs.
+//      Date :      24th December 2026
 //      Author :    Paul Robson (paul@robsons.org.uk) and claude.ai
 //
-//      Adapted from xemu's CIA emulation (cia6526.c), by LGB (Gabor Lenart),
-//      https://github.com/lgblgblgb/xemu, GPL v2 or later.
+// *******************************************************************************************
+// *******************************************************************************************
 //
-// *******************************************************************************************
-// *******************************************************************************************
+//      A timer goes past 0 every latch + 1 cycles, so one set to a frame's cycles less one stays in step with
+//      the screen. It never shows 0, but what it is loaded with, twice. It starts 2 cycles after it is told to
+//      (3 if it is loaded as well), and goes on for 2 when it is stopped. B, when it counts A, is 1 behind it.
+//      For a cycle after it is stopped or loaded it still shows what it did.
+//      These are the 8521s of the C128D with an 8568, not a 6526 : the interrupt is in the same cycle as the
+//      timer's flag, unless the flags were read the cycle before. Then it is a cycle later.
+//      (source/tests/timing compares all of this with VICE.)
+//
 
+#include <string.h>
 #include "cia_module.h"
 
-/**
- * @brief      Set bit 7 of the interrupt flags if an enabled one is set, and the interrupt
- *             line with it.
- */
-static void _CIACheckInterrupt(CIASTATE *cia) {
-    bool on = (cia->icrMask & cia->icrData & 31) != 0;
-    if (on) cia->icrData |= 0x80; else cia->icrData &= 0x7F;
-    if (on != cia->interrupt) {
-        cia->interrupt = on;
-        cia->setInterrupt(on);
-    }
+#define START           (0x01)                                                      // Control register bits
+#define ONCE            (0x08)
+#define LOAD            (0x10)
+#define OUTPUT          (0x02)                                                      // On port B : A's is bit 6, B's is bit 7
+#define TOGGLES         (0x04)                                                      // It changes each time, not on for a cycle
+#define COUNT_CNT       (0x20)                                                      // It counts CNT's pulses : there are none
+#define COUNT_A         (0x40)                                                      // (B's) It counts A's
+#define START_DELAY     (2)                                                         // Cycles
+#define IRQ_DELAY       (2)                                                         // An instruction ending sooner doesn't see it :
+                                                                                    // the CPU looks a cycle before the last.
+#define ALARM           (0x80)                                                      // (B's) Writing sets the alarm
+
+CIA cia1,cia2;
+
+static void KEEPINRAM(_CheckAt)(CIA *c,bool early) {
+    const bool on = (c->flags & 0x80) || (c->mask & c->flags & 31) != 0;            // (Only reading it takes one back,
+    if (on) c->flags |= 0x80;                                                       // not the mask.)
+    if (on != c->interrupt) { c->interrupt = on;c->setInterrupt(on,early); }
 }
+static void _Check(CIA *c) { _CheckAt(c,false); }
 
-static void _CIASetFlags(CIASTATE *cia,uint8_t flags) {
-    cia->icrData |= flags & 31;
-    _CIACheckInterrupt(cia);
+void CIAFlag(CIA *c,int bit) { c->flags |= 1 << bit;_Check(c); }
+
+static int _Count(const CIATIMER *t,int64_t now) {
+    if (!t->running) return t->count;
+    const int n = (int)(t->zero - now);
+    return (n > t->most) ? t->most : (n < 0) ? 0 : n;
 }
+static int _Reads(const CIATIMER *t,int64_t now) { return (now == t->changedAt + 1) ? t->before : _Count(t,now); }
+static void _Start(CIATIMER *t,int64_t now) { t->running = true;t->most = t->count;t->zero = now + t->count + START_DELAY; }
 
-static void _DefaultOut(uint8_t data) {}
-static uint8_t _DefaultIn(void) { return 0xFF; }
-static void _DefaultInterrupt(bool asserted) {}
-
-/**
- * @brief      Set up a CIA, and reset it.
- *
- * @param      cia           The CIA
- * @param[in]  outA, outB    Called when a port is written (NULL : nothing)
- * @param[in]  inA, inB      Called when a port is read (NULL : $FF)
- * @param[in]  setInterrupt  Called when the interrupt line changes (NULL : nothing)
- */
-void CIAInitialise(CIASTATE *cia,void (*outA)(uint8_t),void (*outB)(uint8_t),
-                   uint8_t (*inA)(void),uint8_t (*inB)(void),void (*setInterrupt)(bool)) {
-    cia->outA = outA ? outA : _DefaultOut;
-    cia->outB = outB ? outB : _DefaultOut;
-    cia->inA = inA ? inA : _DefaultIn;
-    cia->inB = inB ? inB : _DefaultIn;
-    cia->setInterrupt = setInterrupt ? setInterrupt : _DefaultInterrupt;
-    CIAReset(cia);
-}
-
-/**
- * @brief      Reset a CIA : everything zero, the interrupt off.
- */
-void CIAReset(CIASTATE *cia) {
-    cia->pra = cia->prb = cia->ddra = cia->ddrb = 0;
-    cia->timerA = cia->timerB = 0;
-    cia->cra = cia->crb = 0;
-    cia->latchAL = cia->latchAH = cia->latchBL = cia->latchBH = 0;
-    cia->icrMask = cia->icrData = 0;
-    cia->sdr = 0;
-    for (int i = 0;i < 4;i++) cia->tod[i] = cia->todAlarm[i] = 0;
-    cia->interrupt = false;
-    cia->setInterrupt(false);
-}
-
-/**
- * @brief      Read a register
- *
- * @param      cia   The CIA
- * @param[in]  reg   Register (0-15)
- *
- * @return     Its value. Reading the interrupt flags clears them.
- */
-KEEPINRAM(uint8_t CIARead(CIASTATE *cia,int reg)) {
-    uint8_t temp;
-    switch (reg & 15) {
-        case 0:     return cia->inA();
-        case 1:     return cia->inB();
-        case 2:     return cia->ddra;
-        case 3:     return cia->ddrb;
-        case 4:     return cia->timerA & 0xFF;
-        case 5:     return (cia->timerA >> 8) & 0xFF;
-        case 6:     return cia->timerB & 0xFF;
-        case 7:     return (cia->timerB >> 8) & 0xFF;
-        case 8:     return cia->tod[0];
-        case 9:     return cia->tod[1];
-        case 10:    return cia->tod[2];
-        case 11:    return cia->tod[3];
-        case 12:    return cia->sdr;
-        case 13:
-            temp = cia->icrData;
-            cia->icrData = 0;
-            _CIACheckInterrupt(cia);
-            return temp;
-        case 14:    return cia->cra;
-        default:    return cia->crb;
+static void KEEPINRAM(_Zero)(CIA *c,int n,int64_t at) {
+    CIATIMER *t = &c->timer[n];
+    t->outAt = at;t->toggle = !t->toggle;
+    c->flags |= 1 << n;c->interruptAt = at + (c->readAt == at - 1);
+    if ((c->control[n] & ONCE) || t->onceTill == at) { t->running = false;t->count = t->latch;c->control[n] &= ~START; }
+    if (n == 0 && (c->control[1] & (COUNT_A | START)) == (COUNT_A | START)) {
+        c->countAt = c->timer[0].zero - c->timer[0].latch;                          // (Its next has been worked out.)
     }
 }
 
 /**
- * @brief      Write a register
- *
- * @param      cia   The CIA
- * @param[in]  reg   Register (0-15)
- * @param[in]  data  The value
+ * @brief      B counts one of A's.
  */
-KEEPINRAM(void CIAWrite(CIASTATE *cia,int reg,uint8_t data)) {
-    switch (reg & 15) {
-        case 0:     cia->pra = data;cia->outA(data);break;
-        case 1:     cia->prb = data;cia->outB(data);break;
-        case 2:     if (cia->ddra != data) { cia->ddra = data;cia->outA(cia->pra); } break;
-        case 3:     if (cia->ddrb != data) { cia->ddrb = data;cia->outB(cia->prb); } break;
-        case 4:     cia->latchAL = data;break;
-        case 5:                                                                     // The high latch loads a stopped timer.
-            cia->latchAH = data;
-            if (!(cia->cra & 1) || (cia->cra & 16)) cia->timerA = cia->latchAL | (cia->latchAH << 8);
-            break;
-        case 6:     cia->latchBL = data;break;
-        case 7:
-            cia->latchBH = data;
-            if (!(cia->crb & 1) || (cia->crb & 16)) cia->timerB = cia->latchBL | (cia->latchBH << 8);
-            break;
-        case 8:     if (cia->crb & 0x80) cia->todAlarm[0] = data & 15; else cia->tod[0] = data & 15; break;
-        case 9:     if (cia->crb & 0x80) cia->todAlarm[1] = data & 127; else cia->tod[1] = data & 127; break;
-        case 10:    if (cia->crb & 0x80) cia->todAlarm[2] = data & 127; else cia->tod[2] = data & 127; break;
-        case 11:    if (cia->crb & 0x80) cia->todAlarm[3] = data; else cia->tod[3] = data; break;
-        case 12:                                                                    // Serial out : sent at once.
-            cia->sdr = data;
-            if (cia->cra & 0x40) _CIASetFlags(cia,8);
-            break;
-        case 13:                                                                    // Interrupt mask : bit 7 sets or clears.
-            if (data & 0x80) cia->icrMask |= data & 31; else cia->icrMask &= ~(data & 31);
-            _CIACheckInterrupt(cia);
-            break;
-        case 14:
-            cia->cra = data;
-            if (data & 16) {                                                        // Force load (a strobe, reads as 0).
-                cia->cra &= ~16;
-                cia->timerA = cia->latchAL | (cia->latchAH << 8);
-            }
-            break;
-        case 15:
-            cia->crb = data;
-            if (data & 16) {
-                cia->crb &= ~16;
-                cia->timerB = cia->latchBL | (cia->latchBH << 8);
-            }
-            break;
-    }
+static void KEEPINRAM(_CountB)(CIA *c) {
+    CIATIMER *b = &c->timer[1];
+    const int64_t at = c->countAt;
+    c->countAt = CIA_NEVER;
+    if (b->count == 0) { b->count = b->latch;_Zero(c,1,at); } else { b->count--;c->countedAt = at; }
 }
 
-/**
- * @brief      Count a timer down, as the 6526 does : from its latch to 0, then it underflows
- *             and reloads the latch, so it underflows every latch + 1 cycles. (A timer set
- *             to one frame's cycles less one, as games and demos do, then stays in step
- *             with the screen.)
- *
- * @param      timer    The counter
- * @param[in]  latch    Its latch
- * @param[in]  count    Cycles (or timer A underflows) passed
- * @param[in]  oneShot  Stops after its underflow
- *
- * @return     The underflows (0 if none)
- */
-static int _CountDown(int32_t *timer,int latch,int count,bool oneShot) {
-    *timer -= count;
-    if (*timer >= 0) return 0;
-    if (oneShot) { *timer = latch;return 1; }
-    int period = latch + 1;
-    int underflows = (-*timer + period - 1) / period;
-    *timer += underflows * period;
-    return underflows;
-}
-
-/**
- * @brief      Run the timers.
- *
- * @param      cia     The CIA
- * @param[in]  cycles  Cycles (of the 1MHz clock) passed
- */
-KEEPINRAM(void CIATick(CIASTATE *cia,int cycles)) {
-    int underflowsA = 0;
-    if (cia->cra & 1) {                                                             // Timer A
-        underflowsA = _CountDown(&cia->timerA,cia->latchAL | (cia->latchAH << 8),cycles,(cia->cra & 8) != 0);
-        if (underflowsA > 0) {
-            _CIASetFlags(cia,1);
-            if (cia->cra & 8) cia->cra &= ~1;                                       // One shot : stops.
+static void KEEPINRAM(_RunOne)(CIA *c,int64_t now,int delay) {
+    if (c->countAt <= now) _CountB(c);
+    for (int n = 0;n < 2;n++) {
+        CIATIMER *t = &c->timer[n];
+        while (t->running && t->zero <= now) {
+            const int64_t at = t->zero;
+            t->zero += t->latch + 1;t->most = t->latch;
+            _Zero(c,n,at);
+            if (c->countAt <= now) _CountB(c);
         }
     }
-    if (cia->crb & 1) {                                                             // Timer B : counting timer A's
-        int count = (cia->crb & 0x40) ? underflowsA : cycles;                       // underflows, or the clock.
-        if (count > 0 && _CountDown(&cia->timerB,cia->latchBL | (cia->latchBH << 8),count,(cia->crb & 8) != 0) > 0) {
-            _CIASetFlags(cia,2);
-            if (cia->crb & 8) cia->crb &= ~1;
+    if (c->interruptAt <= now) {
+        c->assertedAt = c->interruptAt;
+        const bool early = c->interruptAt + delay <= now;
+        c->interruptAt = CIA_NEVER;_CheckAt(c,early);
+    }
+}
+
+void KEEPINRAM(CIARunAfter)(int64_t now,int more) { _RunOne(&cia1,now,IRQ_DELAY + more);_RunOne(&cia2,now,IRQ_DELAY + more); }
+void CIARun(int64_t now) { CIARunAfter(now,0); }
+
+/**
+ * @return     When a timer next goes past 0, if anything would notice.
+ */
+int64_t KEEPINRAM(CIANext)(void) {
+    int64_t next = CIA_NEVER;
+    for (int i = 0;i < 2;i++) {
+        const CIA *c = i ? &cia2 : &cia1;
+        for (int n = 0;n < 2;n++) {
+            const bool matters = (c->mask & (1 << n)) || (n == 0 && (c->control[1] & COUNT_A));
+            if (matters && c->timer[n].running && c->timer[n].zero + IRQ_DELAY < next) next = c->timer[n].zero + IRQ_DELAY;
         }
+        if (c->interruptAt < CIA_NEVER && c->interruptAt + IRQ_DELAY < next) next = c->interruptAt + IRQ_DELAY;
+        if (c->countAt < CIA_NEVER && c->countAt + IRQ_DELAY < next) next = c->countAt + IRQ_DELAY;
+    }
+    return next;
+}
+
+/**
+ * @brief      The timers' outputs, instead of port B's top bits.
+ */
+static uint8_t _Outputs(const CIA *c,uint8_t d,int64_t now) {
+    for (int n = 0;n < 2;n++) {
+        if (!(c->control[n] & OUTPUT)) continue;
+        const bool on = (c->control[n] & TOGGLES) ? c->timer[n].toggle : (c->timer[n].outAt == now);
+        d = on ? (d | (0x40 << n)) : (d & ~(0x40 << n));
+    }
+    return d;
+}
+
+uint8_t KEEPINRAM(CIARead)(CIA *c,int reg,int64_t now) {
+    _RunOne(c,now,IRQ_DELAY - 1);
+    switch (reg & 15) {
+        case 0:     return c->inA();
+        case 1:     return ((c->control[0] | c->control[1]) & OUTPUT) ? _Outputs(c,c->inB(),now) : c->inB();
+        case 2:     return c->directionA;
+        case 3:     return c->directionB;
+        case 4:     return _Reads(&c->timer[0],now);
+        case 5:     return _Reads(&c->timer[0],now) >> 8;
+        case 6:     return _Reads(&c->timer[1],now) + (now == c->countedAt);        // (It is seen a cycle later.)
+        case 7:     return _Reads(&c->timer[1],now) >> 8;
+        case 8: {                                                                   // The tenths let it go on.
+            const uint8_t d = c->todLatched ? c->latched[0] : c->tod[0];
+            c->todLatched = false;
+            return d;
+        }
+        case 11:    if (!c->todLatched) { memcpy(c->latched,c->tod,4);c->todLatched = true; }
+                    return c->latched[3];
+        case 9: case 10:
+                    return c->todLatched ? c->latched[(reg & 15) - 8] : c->tod[(reg & 15) - 8];
+        case 12:    return c->serial;
+        case 13: {
+            const uint8_t flags = c->flags;
+            c->flags = 0;c->interruptAt = CIA_NEVER;c->readAt = now;
+            _CheckAt(c,c->interrupt && c->assertedAt < now);                        // (Too late to stop it.)
+            return flags;
+        }
+        case 14:    return c->control[0];
+        default:    return c->control[1];
     }
 }
 
 /**
- * @brief      Set the time of day clock (12 hour, BCD) from a time.
- *
- * @param      cia   The CIA
- * @param[in]  ms    Milliseconds since midnight
+ * @brief      A timer's latch was written. If it is loaded in this cycle, it gets the new one.
  */
-void CIASetTimeOfDay(CIASTATE *cia,uint32_t ms) {
-    #define BCD(n) ((((n) / 10) << 4) | ((n) % 10))
-    uint32_t s = ms / 1000,h = (s / 3600) % 24;
-    cia->tod[0] = (ms / 100) % 10;
-    cia->tod[1] = BCD(s % 60);
-    cia->tod[2] = BCD((s / 60) % 60);
-    cia->tod[3] = BCD((h % 12 == 0) ? 12 : h % 12) | ((h >= 12) ? 0x80 : 0);
-    #undef BCD
+static void _Latched(CIATIMER *t,int64_t now) {
+    if (t->outAt != now) return;
+    if (t->running) { t->zero = now + t->latch + 1;t->most = t->latch; } else t->count = t->latch;
+}
+
+static void _Control(CIA *c,int n,uint8_t d,int64_t now) {
+    CIATIMER *t = &c->timer[n];
+    const bool counts = (d & START) && !(d & ((n == 1) ? (COUNT_A | COUNT_CNT) : COUNT_CNT));
+    if ((d & START) && !(c->control[n] & START)) t->toggle = true;
+    t->onceTill = (c->control[n] & ONCE) ? now + 1 : -1;                            // (It takes a cycle to clear.)
+    if (t->running && counts && !(d & LOAD)) { c->control[n] = d;return; }          // It goes on as it was.
+    t->changedAt = now;t->before = (t->running && t->zero <= now + 1) ? t->latch : _Count(t,now + 1);
+    if (t->running && t->zero <= now + START_DELAY - (counts ? 0 : 1)) {            // It goes past 0 before it stops. (Stopped
+                                                                                    // just as it gets there, it stays at 0.)
+        const int64_t at = t->zero;
+        t->zero += t->latch + 1;t->most = t->latch;
+        c->control[n] = d & ~LOAD;                                                  // (That can stop it, if it's now to stop at 0.)
+        _Zero(c,n,at);
+        if (!t->running) d = (d & LOAD) | c->control[n];
+    } else if (!t->running && t->count == 0 && counts && (d & LOAD)) {              // It is at 0 : it goes past it, then loads.
+        c->control[n] = d & ~LOAD;
+        t->running = true;_Zero(c,n,now + START_DELAY);
+        if (!t->running) d = (d & LOAD) | c->control[n];
+    }
+    t->count = _Count(t,now + START_DELAY);t->running = false;
+    c->control[n] = d & ~LOAD;
+    if (d & LOAD) t->count = t->latch;
+    if (counts && (d & START)) _Start(t,now + ((d & LOAD) ? 1 : 0));
+}
+
+void KEEPINRAM(CIAWrite)(CIA *c,int reg,uint8_t d,int64_t now) {
+    _RunOne(c,now,IRQ_DELAY - 1);
+    switch (reg & 15) {
+        case 0:     c->portA = d;c->changed();break;
+        case 1:     c->portB = d;c->changed();break;
+        case 2:     c->directionA = d;c->changed();break;
+        case 3:     c->directionB = d;c->changed();break;
+        case 4: case 6: {
+            CIATIMER *t = &c->timer[(reg & 15) == 6];
+            t->latch = (t->latch & 0xFF00) | d;_Latched(t,now);
+            break;
+        }
+        case 5: case 7: {
+            CIATIMER *t = &c->timer[(reg & 15) == 7];
+            t->latch = (t->latch & 0xFF) | (d << 8);_Latched(t,now);
+            if (!t->running && !(c->control[(reg & 15) == 7] & START)) t->count = t->latch;
+            break;
+        }
+        case 8: case 9: case 10: case 11: {
+            const int n = (reg & 15) - 8;
+            if (c->control[1] & ALARM) c->alarm[n] = d;
+            else { c->tod[n] = d;if (n == 3) c->todStopped = true;if (n == 0) c->todStopped = false; }
+            break;
+        }
+        case 12:    c->serial = d;if (c->control[0] & 0x40) { c->flags |= 8;_Check(c);if (c->sent != NULL) c->sent(d); }
+                    break;
+        case 13:    if (d & 0x80) c->mask |= d & 31; else c->mask &= ~(d & 31);
+                    _Check(c);break;
+        case 14:    _Control(c,0,d,now);break;
+        case 15:    _Control(c,1,d,now);break;
+    }
+}
+
+static bool _BCD(uint8_t *p,uint8_t limit) {
+    if ((++*p & 15) == 10) *p += 6;
+    if (*p != limit) return false;
+    *p = 0;
+    return true;
+}
+
+/**
+ * @brief      The time of day, from the mains, 50 times a second.
+ */
+void CIAFrame(CIA *c) {
+    if (c->todStopped || ++c->todCount < ((c->control[0] & 0x80) ? 5 : 6)) return;
+    c->todCount = 0;
+    if (++c->tod[0] == 10) {
+        c->tod[0] = 0;
+        if (_BCD(&c->tod[1],0x60) && _BCD(&c->tod[2],0x60)) {
+            uint8_t h = c->tod[3] & 0x1F,pm = c->tod[3] & 0x80;
+            if (h == 0x11) pm ^= 0x80;
+            if (h == 0x12) h = 1; else if (h == 9) h = 0x10; else h++;
+            c->tod[3] = h | pm;
+        }
+    }
+    if (memcmp(c->tod,c->alarm,4) == 0) CIAFlag(c,2);
+}
+
+/**
+ * @brief      Reset one. What it is connected to stays.
+ */
+void CIAReset(CIA *c) {
+    c->portA = c->portB = c->directionA = c->directionB = c->serial = 0;
+    memset(c->timer,0,sizeof(c->timer));
+    for (int n = 0;n < 2;n++) { c->timer[n].latch = c->timer[n].count = 0xFFFF;c->timer[n].outAt = c->timer[n].onceTill = -1;c->timer[n].changedAt = -2; }
+    memset(c->control,0,sizeof(c->control));
+    c->countAt = CIA_NEVER;c->countedAt = -1;
+    c->interruptAt = CIA_NEVER;c->readAt = -1;
+    c->mask = c->flags = 0;c->interrupt = false;
+    memset(c->tod,0,4);memset(c->alarm,0,4);
+    c->tod[3] = 1;c->todStopped = true;c->todLatched = false;c->todCount = 0;
+    c->setInterrupt(false,false);
 }

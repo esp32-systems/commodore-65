@@ -1,14 +1,15 @@
-  -disk <image>    the disk (.d81) in drive 0, rather than default.d81
-  -disk1 <image>   a disk in drive 1
-  -load <file>     put a program (.prg) straight into memory, as DLOAD would
-  -type <text>     type something : \n or {return} is RETURN ; {stop}, {f1} etc. are keys
-  -run             type RUN
-  -go64            start in C64 mode (a C64 program loads at $0801)
-  -4510            C64 mode without the 6510 : only a real C65's CPU
-  -fast            run flat out
-  -rom <file>      use another ROM (128K), rather than the built in one or c65.rom
+  -c65 -c64          start in this mode (otherwise the menu's)
+  -4510              C64 mode as a real C65's : its 4510 and VIC-III, not a C64
+  -turbo             the CPU as fast as it will go
+  -fastdrive         C64 mode's drive 8 isn't a 1541, so is faster
+  -8580              the newer SIDs
+  -8 -9 -10 -11 <what>   what is in that drive : a D64, D71 or D81, or a directory, on the storage
+  -speed <n>         run at n times the speed, 1-16 ; 0 is flat out
+  -frames <n>        run for n frames, then close
+  -screenshot <file> save the display (a PPM file on the PC) when it closes
+  -dump <file>       save the 128K of RAM when it closes
+  -debug             start stopped, in the debugger (Scroll Lock)
+  -load <file>       a program (from the PC, not the storage) : loaded and run
+  -type <text>       type this once BASIC is ready. \n is RETURN
 
-Disks and ROMs are on the storage ; -load's file is a file on the PC. Loading and typing
-wait until the C65 (or the C64) says READY.
-
-Example : c65 -disk games.d81 -load demos/keyboard.prg -run
+Example : c65 -storage mycard -8 game.d64

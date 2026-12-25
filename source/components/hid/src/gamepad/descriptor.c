@@ -17,8 +17,8 @@
 //      collections. See the USB "Device Class Definition for HID" 6.2.2.
 //
 //      Only the inputs inside an application collection that is a joystick, gamepad or
-//      multi axis controller are kept, and of those only the ones for the D-pad and 4 buttons :
-//      the X and Y axes (many pads send the D-pad as these), the hat switch, the D-pad usages
+//      multi axis controller are kept, and of those only the ones a gamepad has :
+//      the axes (many pads send the D-pad as X and Y), the hat switch, the D-pad usages
 //      and buttons 1-16 (which are A, B, X and Y depends on the pad). Anything else (a
 //      keyboard's media keys, a mouse) is not a gamepad.
 //
@@ -27,6 +27,7 @@
 #include "hid_module_local.h"
 
 #define PAGE_DESKTOP    (0x01)                                                      // Usage pages
+#define PAGE_SIMULATION (0x02)
 #define PAGE_BUTTON     (0x09)
 
 typedef struct _Globals {                                                           // The global items in force.
@@ -47,9 +48,12 @@ static int _HIDFieldKind(uint32_t usage,uint8_t *button) {
     uint16_t page = usage >> 16,id = usage & 0xFFFF;
     if (page == PAGE_DESKTOP) {
         if (id == 0x30 || id == 0x31) return HF_X + (id - 0x30);                    // X Y
+        if (id >= 0x32 && id <= 0x35) return HF_Z + (id - 0x32);                    // Z Rx Ry Rz
         if (id == 0x39) return HF_HAT;
         if (id >= 0x90 && id <= 0x93) return HF_UP + (id - 0x90);                   // D-pad up, down, right, left
     }
+    if (page == PAGE_SIMULATION && id == 0xC5) return HF_BRAKE;                     // Triggers, on Xbox pads by Bluetooth
+    if (page == PAGE_SIMULATION && id == 0xC4) return HF_ACCELERATOR;               // and others
     if (page == PAGE_BUTTON && id >= 1 && id <= 16) {
         *button = id;
         return HF_BUTTON;
@@ -93,7 +97,7 @@ bool HIDParseDescriptor(const uint8_t *d,int len,HIDLAYOUT *layout) {
         int32_t s = (size == 1) ? (int8_t)u : (size == 2) ? (int16_t)u : (int32_t)u;
         i += size;
         int type = (prefix >> 2) & 3,tag = prefix >> 4;
-        uint32_t full = (size == 4) ? u : ((uint32_t)g.page << 16) | u;              // A usage, with its page.
+        uint32_t full = (size == 4) ? u : ((uint32_t)g.page << 16) | u;             // A usage, with its page.
 
         if (type == 1) {                                                            // Global items
             switch(tag) {

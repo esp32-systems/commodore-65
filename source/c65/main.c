@@ -3,286 +3,208 @@
 //
 //      Name :      main.c
 //      Purpose :   The Commodore 65.
-//      Date :      11th December 2026
+//      Date :      24th December 2026
 //      Author :    Paul Robson (paul@robsons.org.uk) and claude.ai
 //
 // *******************************************************************************************
 // *******************************************************************************************
 //
-//      Runs the C65 in real time, a frame every 50th of a second. default.d81, in the top
-//      directory of the SD card (the runtime's storage directory), is put in unit 8 ; units
-//      9-11 use the top directory. The
-//      Scroll Lock key stops the C65, in the debugger (make run ARGS=-debug starts it
-//      stopped). Print Screen is the disk menu. It can be controlled from the PC with
-//      scripts/control.py (in the runtime, make run ARGS=-control).
+//      In the runtime, these options can be given (help.txt has them too) :
 //
-//      In the runtime, these options can be given too (as make run ARGS="...") :
-//
-//          -rom <file>         The ROM (a file on the PC, 128K) instead of the one built in
-//          -disk <image>       Unit 8's disk (default.d81) : -disk1 to -disk3 for units
-//                              9-11. A D64, D71 or D81 image, or a directory (ending /)
-//          -load <file.prg>    Put a program (a file on the PC) in memory, as DLOAD would
-//          -type <text>        Type it : \n and {return} are RETURN, {stop} {home} {clr}
-//                              {del} {inst} {up} {down} {left} {right} {f1}-{f8} {esc}
-//                              {tab} {help} are keys
-//          -run                Type RUN
-//          -fast               Run flat out
-//          -go64               Go to C64 mode (GO64, then Y), before loading and typing
-//          -4510               C64 mode without the 6510 (as a real C65 : see limits.md)
-//
-//      A 128K file c65.rom in the top directory of the SD card (the runtime's storage) is the
-//      ROM, if it is there and there is no -rom. Otherwise it is documents/reference/c65-system.rom,
-//      built in.
-//
-//      Loading and typing are done when the C65 first says READY (with -go64, when the C64
-//      does). Until then it runs flat out, so it starts quickly.
+//          -c65 -c64           Start in this mode (otherwise the menu's)
+//          -4510               C64 mode as a real C65's : its 4510 and VIC-III, not a C64
+//          -turbo              The CPU as fast as it will go
+//          -fastdrive          C64 mode's drive 8 isn't a 1541, so is faster
+//          -8580               The newer SIDs
+//          -8 -9 -10 -11 <what>  What is in that drive : a D64, D71 or D81, or a directory, on the storage
+//          -speed <n>          Run at n times the speed, 1-16 ; 0 is flat out
+//          -frames <n>         Run for n frames, then close
+//          -screenshot <file>  Save the display (a PPM file on the PC) when it closes
+//          -dump <file>        Save the 128K of RAM when it closes
+//          -debug              Start stopped, in the debugger (Scroll Lock)
+//          -load <file>        A program (from the PC, not the storage) : loaded and run
+//          -type <text>        Type this once BASIC is ready. \n is RETURN
 //
 
-#include "c65pc.h"
-#include "cpu_module.h"
+#include "c65.h"
+#include "c65_module.h"
+#include "vic_module.h"
 #include "vic3_module.h"
+#include "cpu_module.h"
+#include "control_module.h"
+#include "drives_module.h"
+#include "input.h"
+#include "sid_module.h"
+#include "menu.h"
 #include <string.h>
-#include <strings.h>
 #include <stdlib.h>
+#ifdef CPU_DEBUGGER
+#include "cpu_debugger.h"
+#endif
+#ifndef RUNTIME
+#include "esp_heap_caps.h"
+#endif
 
-extern const uint8_t c65Rom[];                                                      // c65_rom.c, made from the ROM.
-extern const uint32_t c65Rom_size;
+#define FLAT_OUT_US     (14000)
+#define START_FRAMES    (20)                                                        // Before what is on the screen can be believed
+#define READY_FRAMES    (180)                                                       // BASIC is, by then, if it doesn't say so
 
-#define FRAME_US        (20000)                                                     // 50 frames a second
-#define STARTUP_DISK    "default.d81"                                               // In drive 0 at the start
-#define STORAGE_ROM     "c65.rom"                                                   // A ROM on the SD card, used if there
+enum { ROM_SYSTEM,ROM_1541 };
+static ROMFILE roms[] = { { "911210.bin",C65_ROM_SIZE },{ "dos1541-325302-01+901229-05.bin",0x4000 },{ NULL } };
 
-static const char *disks[C65_UNITS] = { STARTUP_DISK };                                // The command line's options
-static const char *loadFile = NULL,*typeText = NULL,*romFile = NULL;
-static bool runProgram = false,fastOption = false,go64 = false;
-static int go64Stage = 0;                                                           // -go64 : 1 typed, 2 READY gone
-static bool started = false;                                                        // Loaded and typed
-static bool booted = false;                                                         // BASIC has said READY.
+static int speed = -1;
+static const char *disks[DRV_UNITS];
+static uint32_t framesWanted = 0;
+static const char *pictureFile = NULL,*dumpFile = NULL,*typeText = NULL,*loadFile = NULL;
 
-/**
- * @brief      Read the command line (the runtime's ; the board has none).
- */
 static void _Options(void) {
     for (int i = 0;i < COMArgumentCount();i++) {
-        char *option = COMArgument(i),*value = COMArgument(i + 1);
-        if (strcmp(option,"-fast") == 0) fastOption = true;
-        if (strcmp(option,"-run") == 0) runProgram = true;
-        if (strcmp(option,"-go64") == 0) go64 = true;
+        const char *option = COMArgument(i),*value = COMArgument(i + 1);
+        if (strcmp(option,"-c65") == 0) SETSetStart(START_C65);
+        if (strcmp(option,"-c64") == 0) SETSetStart(START_C64);
         if (strcmp(option,"-4510") == 0) C65SetOnly4510(true);
+        #ifdef CPU_DEBUGGER
+        if (strcmp(option,"-debug") == 0) DBGStartStopped();
+        #endif
+        if (strcmp(option,"-fastdrive") == 0) C65SetReal1541(false);
+        if (strcmp(option,"-8580") == 0) SETSet8580(1);
+        if (strcmp(option,"-turbo") == 0) C65SetTurbo(true);
         if (value == NULL) continue;
-        if (strcmp(option,"-disk") == 0) disks[0] = value;
-        for (int d = 1;d < C65_UNITS;d++) {
-            if (strncmp(option,"-disk",5) == 0 && option[5] == '0' + d && option[6] == '\0') disks[d] = value;
-        }
-        if (strcmp(option,"-load") == 0) loadFile = value;
+        if (option[0] == '-' && atoi(option + 1) >= 8 && atoi(option + 1) < 8 + DRV_UNITS) disks[atoi(option + 1) - 8] = value;
+        if (strcmp(option,"-speed") == 0) speed = atoi(value);
+        if (strcmp(option,"-frames") == 0) framesWanted = atoi(value);
+        if (strcmp(option,"-screenshot") == 0) pictureFile = value;
+        if (strcmp(option,"-dump") == 0) dumpFile = value;
         if (strcmp(option,"-type") == 0) typeText = value;
-        if (strcmp(option,"-rom") == 0) romFile = value;
+        if (strcmp(option,"-load") == 0) loadFile = value;
     }
-    started = (loadFile == NULL && typeText == NULL && !runProgram);                // Nothing to do.
 }
 
-/**
- * @brief      Read a ROM : -rom's file on the PC, or c65.rom on the storage.
- *
- * @return     The ROM (128K, to be freed), or NULL to use the one built in.
- */
-static uint8_t *_ReadRom(void) {
-    uint8_t *rom = malloc(C65_ROM_SIZE);
-    if (rom == NULL) return NULL;
-    bool ok = false;
-    if (romFile != NULL) {                                                          // -rom : a file on the PC
-        FILE *f = fopen(romFile,"rb");
-        if (f != NULL) {
-            ok = fread(rom,1,C65_ROM_SIZE,f) == C65_ROM_SIZE && fgetc(f) == EOF;
-            fclose(f);
-        }
-        if (!ok) LOG("%s is not a 128K ROM",romFile);
-    } else if (STGIsAvailable()) {                                                  // c65.rom on the storage
-        int32_t h = FSOpen(STORAGE_ROM);
-        if (h >= 0) {
-            uint8_t extra;
-            ok = FSRead(h,rom,C65_ROM_SIZE) == C65_ROM_SIZE && FSRead(h,&extra,1) <= 0;
-            FSClose(h);
-            if (!ok) LOG("%s is not a 128K ROM",STORAGE_ROM);
-        }
-    }
-    if (!ok) { free(rom);return NULL; }
-    LOG("ROM : %s",romFile != NULL ? romFile : STORAGE_ROM);
-    return rom;
+static bool _SavePicture(void) {
+    FILE *f = fopen(pictureFile,"wb");
+    if (f == NULL) { LOG("Can't write %s",pictureFile);return false; }
+    C65DrawNextFrame();C65RunFrame(true);
+    fprintf(f,"P6\n%d %d\n255\n",DSP_WIDTH,DSP_HEIGHT);
+    const uint8_t *p = DSPGetFrameBuffer();
+    for (int i = 0;i < DSP_WIDTH * DSP_HEIGHT;i++,p += 3) { fputc(p[2],f);fputc(p[1],f);fputc(p[0],f); }
+    return fclose(f) == 0;
 }
 
-/**
- * @brief      Load a PRG file from the PC into memory, where it says, as DLOAD would.
- */
-static void _Load(const char *name) {
-    FILE *f = fopen(name,"rb");
-    if (f == NULL) { LOG("Can't open %s",name);return; }
-    int low = fgetc(f),high = fgetc(f),c;
-    uint32_t address = low | (high << 8),start = address;
-    while ((c = fgetc(f)) != EOF) C65WritePhysicalMemory(address++,c);
-    fclose(f);
-    if (start == 0x2001) {                                                          // BASIC : where it ends.
-        C65WritePhysicalMemory(0x82,address & 0xFF);C65WritePhysicalMemory(0x83,address >> 8);
-    }
-    if (start == 0x0801) {                                                          // C64 BASIC : the same.
-        C65WritePhysicalMemory(0x2D,address & 0xFF);C65WritePhysicalMemory(0x2E,address >> 8);
-    }
-    LOG("Loaded %s, $%04X-$%04X",name,(unsigned)start,(unsigned)address - 1);
+static bool _SaveMemory(void) {
+    FILE *f = fopen(dumpFile,"wb");
+    if (f == NULL) { LOG("Can't write %s",dumpFile);return false; }
+    fwrite(c65Memory,1,C65_RAM_SIZE,f);
+    return fclose(f) == 0;
 }
 
-/**
- * @brief      Add text to type, with its {key}s and \n, to a buffer.
- */
-static void _AddTyping(char *buffer,int size,const char *text) {
-    static const char *names[] = { "return","stop","home","clr","del","inst","down","up","right","left",
-                                   "f1","f2","f3","f4","f5","f6","f7","f8","esc","tab","help",NULL };
-    static const uint8_t codes[] = { 0x0D,0x03,0x13,0x93,0x14,0x94,0x11,0x91,0x1D,0x9D,
-                                     0x85,0x89,0x86,0x8A,0x87,0x8B,0x88,0x8C,0x1B,0x09,0x1F };
-    int n = strlen(buffer);
-    while (*text != '\0' && n < size - 1) {
-        uint8_t c = *text++;
-        if (c == '\\' && *text == 'n') { c = 0x0D;text++; }
-        if (c == '{') {
-            const char *end = strchr(text,'}');
-            for (int i = 0;end != NULL && names[i] != NULL;i++) {
-                if (strncasecmp(text,names[i],end - text) == 0 && (int)strlen(names[i]) == end - text) {
-                    c = codes[i];text = end + 1;break;
-                }
-            }
-        }
-        buffer[n++] = c;
-    }
-    buffer[n] = '\0';
-}
+#ifdef CPU_DEBUGGER
+static uint8_t _ReadPage(int page,uint16_t a) { return c65Memory[page * 0x10000 + a]; } // 0 and 1 RAM, 2 and 3 the ROM
 
 /**
- * @brief      Load and type, once BASIC is ready.
+ * @brief      The machine's own part of the debugger's screen. The cycles are the CPU's in C65 mode, and 1MHz ones in C64 mode.
  */
-static void _Start(void) {
-    static char typing[256];
-    if (loadFile != NULL) _Load(loadFile);
-    typing[0] = '\0';
-    if (typeText != NULL) _AddTyping(typing,sizeof(typing),typeText);
-    if (runProgram) _AddTyping(typing,sizeof(typing),"run\n");
-    if (typing[0] != '\0') C65TypeText(typing);
-    started = true;
-}
-
-/**
- * @brief      -go64 : when the C65 is ready, type GO64 and Y ; when READY has gone and come
- *             back (the C64's), it has started.
- */
-static void _Go64(void) {
-    bool ready = C65IsReady();
-    if (go64Stage == 0 && ready) { C65TypeText("go64\ry\r");go64Stage = 1; }
-    if (go64Stage == 1 && !ready && !C65IsTyping()) go64Stage = 2;
-    if (go64Stage == 2 && ready) go64 = false;                                      // (The C64's READY : carry on.)
-}
-
-static struct { uint64_t us,cycles; } faster;                                       // The frames flat out or in turbo (since
-                                                                                    // the log)
-
-/**
- * @brief      Log what each core has been doing, as percentages of its time : core 0 runs
- *             the C65 (all of it but the sound), core 1 the tasks for the sound (the SIDs),
- *             USB, and the VIC-III's output. On the PC, only the first (it is one thread, on any core).
- *
- *             The C65's parts are timed one frame in 8, so they are not exact. If the C65 can't
- *             keep up, not all its frames are drawn ; if that isn't enough, there are fewer than 50.
- *
- * @param[in]  all     Microseconds since the last time
- * @param[in]  busy    Those running the C65
- * @param[in]  frames  The C65's frames in it
- * @param[in]  drawn   Those drawn
- */
-#define LOG_US      (5000000)
-#define TENTHS(t)   (unsigned)((t) * 1000 / all / 10),(unsigned)((t) * 1000 / all % 10)
-
-static void _LogTimes(uint64_t all,uint64_t busy,uint32_t frames,uint32_t drawn) {
-    static COMTASKTIME tasks[24];
-    static const struct { const char *task,*name; } names[] = {
-        { "sound","SIDs and sound" },{ "usb","USB" },{ "vic","VIC-III output" },{ "IDLE0","idle" },{ "IDLE1","idle" }
-    };
-    #define RATE(n) (unsigned)(((n) * 10000000ULL / all + 5) / 10)
-    LOG("%u frames a second, %u of them drawn, %uK of on chip memory free",RATE(frames),RATE(drawn),(unsigned)(COMGetFreeSystemMemory() / 1024));
-    LOG("Core 0 : C65 %u.%u%%, of which CPU %u.%u%%, DMA %u.%u%%, VIC-III %u.%u%%, CIAs and UART %u.%u%%",
-        TENTHS(busy),TENTHS(c65TimeCPU),TENTHS(c65TimeDMA),TENTHS(c65TimeVIC),TENTHS(c65TimeOther));
-    LOG("Core 0 : VIC-III's sprites %u.%u%%, waiting for core 1 %u.%u%%, the rest drawing lines",
-        TENTHS(vicTimeSprites),TENTHS(vicTimeOutput));
-    int count = COMGetTaskTimes(tasks,24);
-    for (int core = 0;core < 2;core++) {                                            // The tasks. Core 0's main task is
-        for (int i = 0;i < count;i++) {                                             // the C65, above, and never idle.
-            const char *name = tasks[i].name;
-            if (tasks[i].core != core || strcmp(name,"main") == 0) continue;
-            for (int n = 0;n < sizeof(names) / sizeof(names[0]);n++) if (strcmp(name,names[n].task) == 0) name = names[n].name;
-            if (tasks[i].us * 1000ULL / all > 0) LOG("Core %d : %s %u.%u%%",core,name,TENTHS(tasks[i].us * 1ULL));
+static void _Information(int item,const char **name,char *value) {
+    static const char *names[] = { "CPU","LIN","CYC","D11","D16","P1","MHZ","ML","MH" };
+    const bool isC64 = C64IsOn();
+    *name = names[item];
+    #define REG(r)  (isC64 ? vic.reg[r] : VIC3Register(r))
+    switch (item) {
+        case 0:     strcpy(value,isC64 ? "6510" : "4510");break;
+        case 1:     sprintf(value,"%d",isC64 ? vic.raster : VIC3Read(0x12) | ((VIC3Read(0x11) & 0x80) << 1));break;
+        case 2:     sprintf(value,"%d",C65FrameCycle());break;
+        case 3:     sprintf(value,"%02X",REG(0x11));break;
+        case 4:     sprintf(value,"%02X",REG(0x16));break;
+        case 5:     sprintf(value,"%02X",c65Memory[1]);break;
+        case 6:     strcpy(value,(isC64 || cpu4510.slow) ? "1" : "3.5");break;
+        case 7: case 8: {                                                           // MAP's offset for each half, and its blocks
+            const uint8_t *m = &cpu4510.map[(item - 7) * 2];
+            if (isC64) strcpy(value,"-"); else sprintf(value,"%X%02X:%X",m[1] & 15,m[0],m[1] >> 4);
+            break;
         }
     }
-    if (faster.us > 0) {                                                            // Cycles a microsecond is MHz.
-        unsigned mhz = (unsigned)(faster.cycles * 100 / faster.us);
-        unsigned times = (unsigned)(faster.cycles * 100 * FRAME_US / (faster.us * VIC_LINES_PER_FRAME * VIC_FAST_CYCLES));
-        LOG("%s : the C65's CPU at %u.%02uMHz, %u.%02u times its speed",C65IsTurbo() ? "Turbo" : "Flat out",
-            mhz / 100,mhz % 100,times / 100,times % 100);
-    }
-    memset(&faster,0,sizeof(faster));
-    c65TimeCPU = c65TimeDMA = c65TimeVIC = c65TimeOther = vicTimeOutput = vicTimeSprites = 0;
+}
+static void _DebuggerReset(void) { INPStart(SETGetStart()); }
+#endif
+
+static void _Type(void) {
+    char *text = strdup(typeText),*to = text;
+    for (const char *p = typeText;*p != '\0';p++) if (p[0] == '\\' && p[1] == 'n') { *to++ = '\n';p++; } else *to++ = *p;
+    *to = '\0';
+    KEYType(text);
+    free(text);typeText = NULL;
 }
 
 /**
- * @brief      Run the C65.
- *
- * @return     Never returns on the board.
+ * @brief      Load a program where it says, and run it if it is a BASIC one.
  */
+static void _Load(void) {
+    FILE *f = fopen(loadFile,"rb");
+    static uint8_t data[0x10002];
+    const int size = (f == NULL) ? 0 : (int)fread(data,1,sizeof(data),f);
+    if (f != NULL) fclose(f);
+    loadFile = NULL;
+    if (size < 3) { LOG("It can't be loaded");return; }
+    const int address = data[0] | (data[1] << 8),end = address + size - 2;
+    for (int i = 0;i < size - 2;i++) C65WritePhysicalMemory(address + i,data[i + 2]);
+    const int pointer = C64IsOn() ? 0x2D : 0x82;                                    // Where the program ends
+    C65WritePhysicalMemory(pointer,end & 0xFF);C65WritePhysicalMemory(pointer + 1,end >> 8);
+    if (address == (C64IsOn() ? 0x0801 : 0x2001)) KEYType("run\n");
+}
+
 int MAINPROGRAM(void) {
+    STGInitialise();SETReadDisplay();                                               // (It says what the display is.)
     DSPInitialise();
     HIDInitialise();
     SNDInitialise();
-    STGInitialise();
+    NETInitialise();
+    if (!C65Initialise()) { LOG("Not enough memory");return 1; }
+    CTLSetWaiting(true);
+    if (!ROMLoad("c65",roms,CTLUpdate)) return 1;
+    C65SetROMs(roms[ROM_SYSTEM].data,roms[ROM_1541].data);
+    ROMFree(&roms[ROM_SYSTEM]);
+    CTLSetWaiting(false);
+    if (SIDInitialise(SNDGetSampleFrequency())) SNDSetSource(SIDFill);
+    INPInitialise();
+    DRVReset();
+    SETSetVolume(SETGetVolume());
+    SETLoad();
+    #ifdef CPU_DEBUGGER
+    DBGSetMachine(C65Peek,_Information,_DebuggerReset);
+    DBGSetPages(_ReadPage,4,0);
+    DBGSetIdle(CTLUpdate);                                                          // Commands work in it too.
+    #endif
     _Options();
-    uint8_t *rom = _ReadRom();                                                      // Another ROM, or NULL
-    bool ok = (rom != NULL) ? C65Initialise(rom) : (c65Rom_size == C65_ROM_SIZE && C65Initialise(c65Rom));
-    free(rom);                                                                      // (It is copied.)
-    if (!ok) {
-        LOG("Cannot start the C65");
-        while (COMAppRunning()) COMUpdate();
-        return 1;
-    }
-    C65SetFast(true);                                                               // Flat out until BASIC has started.
-    for (int d = 0;d < C65_UNITS;d++) {
-        if (STGIsAvailable() && disks[d] != NULL) C65InsertDisk(d,disks[d]);        // (Logged if it isn't there.)
-    }
-    LOG("C65 running at $%04X",cpu4510.pc);
-    uint64_t next = COMClockMicroseconds(),busy = 0,logged = next;
-    uint32_t frames = 0,drawn = 0;
+    for (int i = 0;i < DRV_UNITS;i++) if (disks[i] != NULL) DRVInsert(i,disks[i]);
+    INPStart(SETGetStart());
+    if (speed >= 0) C65SetSpeed(speed);
+    #ifndef RUNTIME
+    LOG("Internal memory : %d free, %d of it for DMA",(int)heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT),
+        (int)heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_DMA));
+    #endif
+    LOG("Commodore 65 started");
+    C65STATISTICS *s = C65GetStatistics(),last = *s;
     while (COMAppRunning()) {
-        CTLUpdate();                                                                // Commands from the PC
-        bool menu = C65DiskMenuUpdate();                                            // The disk menu (Print Screen)
-        uint64_t now = COMClockMicroseconds();
-        if (C65IsRunningFast() && next > now) next = now;                           // Flat out : no waiting, but late if
-                                                                                    // slower than the C65's speed.
-        if (now >= next && !CTLIsPaused() && !menu) {
-            if (now - next > 10 * FRAME_US) next = now;                             // Too far behind : catch up.
-            static uint64_t lastFrame = 0,lastCycles = 0;                           // From one frame's start to the next's :
-            static bool lastFast = false;                                           // was that one faster ?
-            if (lastFast) { faster.us += now - lastFrame;faster.cycles += c65Cycles - lastCycles; }
-            lastFrame = now;lastCycles = c65Cycles;lastFast = C65IsRunningFast() || C65IsTurbo();
-            bool late = now - next >= FRAME_US;                                     // A frame behind : don't draw this one.
-            next += FRAME_US;
-            if (C65RunFrame(late)) drawn++;
-            if (!booted && go64) _Go64();                                           // -go64 : to C64 mode first.
-            if (!booted && !go64 && C65IsReady()) {                                 // Started : the C65's speed (or -fast),
-                booted = true;                                                      // then the command line's load and typing.
-                C65SetFast(fastOption);
-                if (!started) _Start();
+        const uint64_t from = COMClockMicroseconds();
+        bool enough = false;
+        static bool isReady = false;
+        CTLUpdate();
+        if (MENUpdate()) { COMUpdate();continue; }
+        INPUpdate();
+        while (C65Update()) {
+            enough = framesWanted != 0 && s->frames >= framesWanted;
+            if (loadFile != NULL || typeText != NULL) isReady = isReady || (s->frames % 8 == 0 && s->frames > START_FRAMES && C65IsReady()) || s->frames >= READY_FRAMES;
+            if (loadFile != NULL && isReady) _Load();
+            if (typeText != NULL && isReady) _Type();
+            if (s->frames % 500 == 0 && framesWanted == 0) {
+                LOG("%d%% busy, %d of 500 drawn, %dus out of step",(int)((s->busy - last.busy) / (500 * 200)),(int)(s->drawn - last.drawn),s->outOfStep);
+                last = *s;
             }
-            busy += COMClockMicroseconds() - now;
-            frames++;
+            if (enough || C65GetSpeed() != 0 || COMClockMicroseconds() - from >= FLAT_OUT_US) break;
         }
-        if (now - logged >= LOG_US) {                                               // Every 5 seconds, how busy.
-            _LogTimes(now - logged,busy,frames,drawn);
-            logged = now;busy = 0;frames = drawn = 0;
-        }
+        if (enough) break;
         COMUpdate();
     }
+    if (pictureFile != NULL && !_SavePicture()) return 1;
+    if (dumpFile != NULL && !_SaveMemory()) return 1;
     return 0;
 }

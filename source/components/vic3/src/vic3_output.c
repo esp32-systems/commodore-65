@@ -9,17 +9,17 @@
 // *******************************************************************************************
 // *******************************************************************************************
 //
-//      vic3.c draws each line into a buffer from VICOutputBuffer(), then VICOutputLine() puts
+//      vic3.c draws each line into a buffer from VIC3OutputBuffer(), then VIC3OutputLine() puts
 //      it on the display : if it is not what is there already (a hash of each line is kept),
 //      it is scaled, and copied to the frame buffer.
 //
 //      On the board that is as much work as drawing, so a task on core 1 does it, while core
 //      0 carries on with the C65. The buffers are a ring : core 0 fills the one at head, core
 //      1 empties the one at tail, in order. If they are all full core 0 waits. Only core 1 uses
-//      the hashes, and what core 0 knows of the display comes with each line (VICOUTPUT).
+//      the hashes, and what core 0 knows of the display comes with each line (VIC3OUTPUT).
 //
 //      Anything else that draws on the display gets it from DSPGetFrameBuffer(), which waits
-//      for the lines queued here first (DSPSetWait()).
+//      for the lines queued here first (VIDFlush(), in c65_c64video.c).
 //
 
 #include <string.h>
@@ -48,7 +48,7 @@ _Static_assert(SCREEN_WIDTH % 8 == 0 && OUT_X % 4 == 0 && DSP_WIDTH % 4 == 0,"Li
  * @param      source  The line
  * @param[in]  o       What it is, and where it goes
  */
-static void _Output(uint32_t *source,const VICOUTPUT *o) {
+static void _Output(uint32_t *source,const VIC3OUTPUT *o) {
     int count = o->wide ? SCREEN_WIDTH * 2 : SCREEN_WIDTH;
     if (o->mono) {                                                                  // No colour : grey.
         for (int i = 0;i < count;i++) {
@@ -103,14 +103,16 @@ static void _Output(uint32_t *source,const VICOUTPUT *o) {
 
 static uint32_t buffer[SCREEN_WIDTH * 2];
 
-void VICOutputInitialise(void) {
+void VIC3OutputInitialise(void) {
 }
+void VIC3Flush(void) { }
+bool VIC3IsOutputting(void) { return false; }
 
-uint32_t *VICOutputBuffer(void) {
+uint32_t *VIC3OutputBuffer(void) {
     return buffer;
 }
 
-void VICOutputLine(const VICOUTPUT *out) {
+void VIC3OutputLine(const VIC3OUTPUT *out) {
     _Output(buffer,out);
 }
 
@@ -131,7 +133,7 @@ void VICOutputLine(const VICOUTPUT *out) {
 #define LINES           (16)                                                       // In the ring (a power of 2)
 
 static uint32_t buffers[LINES][SCREEN_WIDTH * 2];
-static VICOUTPUT outputs[LINES];
+static VIC3OUTPUT outputs[LINES];
 static uint32_t head = 0,tail = 0;                                                  // Lines queued, and done, ever.
 static bool sleeping = false;                                                       // The task is waiting to be told.
 static TaskHandle_t task = NULL;
@@ -155,31 +157,31 @@ static void _OutputTask(void *arg) {
 /**
  * @brief      Wait until all the lines have been output (the frame buffer is wanted).
  */
-static void _WaitForLines(void) {
+void VIC3Flush(void) {
     while (GET(tail) != GET(head)) { }
 }
+bool VIC3IsOutputting(void) { return xTaskGetCurrentTaskHandle() == task; }
 
 /**
  * @brief      Start the task.
  */
-void VICOutputInitialise(void) {
+void VIC3OutputInitialise(void) {
     if (task != NULL) return;
-    xTaskCreatePinnedToCore(_OutputTask,"vic",4096,NULL,OUTPUT_PRIORITY,&task,OUTPUT_CORE);
-    DSPSetWait(_WaitForLines);
+    xTaskCreatePinnedToCore(_OutputTask,"vic3",4096,NULL,OUTPUT_PRIORITY,&task,OUTPUT_CORE);
 }
 
 /**
  * @return     Where to draw the next line : waits for one to be free.
  */
-uint32_t *VICOutputBuffer(void) {
+uint32_t *VIC3OutputBuffer(void) {
     while (head - GET(tail) == LINES) { }
     return buffers[head % LINES];
 }
 
 /**
- * @brief      Queue the line drawn in the last VICOutputBuffer().
+ * @brief      Queue the line drawn in the last VIC3OutputBuffer().
  */
-void VICOutputLine(const VICOUTPUT *out) {
+void VIC3OutputLine(const VIC3OUTPUT *out) {
     outputs[head % LINES] = *out;
     SET(head,head + 1);
     if (GET(sleeping)) xTaskNotifyGive(task);

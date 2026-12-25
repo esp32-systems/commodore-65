@@ -26,6 +26,7 @@
 
 #include <string.h>
 #include "c65_module_local.h"
+#include "c65_c64.h"
 
 typedef struct {
     const char *name;
@@ -291,7 +292,7 @@ void C65PatchROM(uint8_t *rom) {
 //      there are no drives.
 //
 //      The C64 kernal's own serial routines, at the C64's addresses ($ED09 TALK ...),
-//      become JMPs to those : C64 programs' loaders often call them directly.
+//      become JMPs to those : C64 programs' loaders often call them directly. C65PatchC64() does the C64's.
 //
 // *******************************************************************************************
 
@@ -341,6 +342,10 @@ static void _PatchModes(uint8_t *rom) {
     }
 }
 
+static bool patched = false;
+static const uint16_t setUps[2] = { 0xF7A6,0xF7C1 };                                // JSR $FDA3, then the C65's part : a reset's,
+                                                                                    // and RUN/STOP and RESTORE's
+
 /**
  * @brief      Send the kernal's serial bus routines to the drives, if it is the ROM the
  *             patches are for.
@@ -359,16 +364,34 @@ bool C65PatchDrives(uint8_t *rom) {
             }
         }
     }
-    for (int k = 0;k < 2;k++) {
-        for (int f = 0;f < 8;f++) {
-            uint8_t *p = rom + c65DriveTraps[k][f];
-            p[0] = 0x8D;p[1] = 0xF0 + f;p[2] = 0xD6;p[3] = 0x60;                    // STA $D6Fn : RTS
-        }
+    for (int f = 0;f < 8;f++) {
+        uint8_t *p = rom + c65DriveTraps[0][f];
+        p[0] = 0x8D;p[1] = 0xF0 + f;p[2] = 0xD6;p[3] = 0x60;                    // STA $D6Fn : RTS
     }
     _PatchModes(rom);
-    for (int f = 0;f < 8;f++) {
-        uint8_t *p = rom + c64Serial[f];
-        p[0] = 0x4C;p[1] = c65DriveTraps[1][f] & 0xFF;p[2] = c65DriveTraps[1][f] >> 8; // JMP to it
-    }
+    patched = true;
+    C65PatchC64(C64_SERIAL_C65);
     return true;
+}
+
+/**
+ * @brief      What the C64 KERNAL's serial routines are, and its set up of the CIAs, in the copy of the ROM that is
+ *             used.
+ *
+ *             C64_SERIAL_C65 is for the 4510. The other two are for C64 mode's 6510 : its set up mustn't use the
+ *             4510's instructions, and the routines are caught (C64_CATCH), or are the C64's own, for a real 1541.
+ */
+void C65PatchC64(C64SERIAL how) {
+    uint8_t *rom = c65Memory + C65_RAM_SIZE;
+    if (!patched) return;
+    for (int i = 0;i < 2;i++) rom[setUps[i]] = (how == C64_SERIAL_C65) ? 0x20 : 0x4C; // JMP to the C64's, for the 6510
+    for (int f = 0;f < 8;f++) {
+        uint8_t *own = rom + c64Serial[f],*used = rom + c65DriveTraps[1][f];
+        const uint16_t to = (how == C64_SERIAL_REAL) ? c64Serial[f] : c65DriveTraps[1][f];
+        const uint8_t jump[3] = { 0x4C,to & 0xFF,to >> 8 };
+        const uint8_t store[4] = { 0x8D,0xF0 + f,0xD6,0x60 };                       // STA $D6Fn : RTS
+        memcpy(own,(how == C64_SERIAL_REAL) ? c64SerialOriginal[f] : jump,3);
+        if (how == C64_SERIAL_REAL) memcpy(used,jump,3); else memcpy(used,store,4);
+        if (how == C64_SERIAL_CAUGHT) used[0] = C64_CATCH;
+    }
 }

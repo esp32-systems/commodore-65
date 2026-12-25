@@ -22,6 +22,7 @@
 
 #if USESDCARD
 
+#include <stdio.h>
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "driver/gpio.h"
@@ -30,9 +31,27 @@
 #include "esp_vfs_fat.h"
 #include "sd_pwr_ctrl_by_on_chip_ldo.h"
 #include "esp_log.h"
+#include "esp_heap_caps.h"
 
 #define SD_MOUNT_POINT  "/sd"
 #define SD_ATTEMPTS     (3)
+
+static sdmmc_card_t *card = NULL;
+
+/**
+ * @brief      Log why the card can't be read : FATFS only says that it can't.
+ */
+void STGReportError(void) {
+    static bool said = false;
+    if (said || card == NULL) return;
+    uint8_t *sector = heap_caps_malloc(512,MALLOC_CAP_DMA | MALLOC_CAP_INTERNAL);
+    const esp_err_t status = sdmmc_get_status(card);
+    const esp_err_t err = (sector == NULL) ? ESP_ERR_NO_MEM : sdmmc_read_sectors(card,sector,0,1);
+    printf("The SD card : status %s, reading %s. %u for DMA, %u together\n",esp_err_to_name(status),esp_err_to_name(err),
+        (unsigned)heap_caps_get_free_size(MALLOC_CAP_DMA | MALLOC_CAP_INTERNAL),(unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_DMA | MALLOC_CAP_INTERNAL));
+    heap_caps_free(sector);
+    said = true;
+}
 
 /**
  * @brief      Power the card and mount it.
@@ -63,7 +82,6 @@ bool STGMount(void) {
 
     esp_vfs_fat_sdmmc_mount_config_t mountConfig = {
         .format_if_mount_failed = false,.max_files = 4,.allocation_unit_size = 16 * 1024 };
-    sdmmc_card_t *card = NULL;
     for (int attempt = 0;attempt < SD_ATTEMPTS;attempt++) {
         if (esp_vfs_fat_sdmmc_mount(SD_MOUNT_POINT,&host,&slot,&mountConfig,&card) == ESP_OK) {
             LOG("SD card : %s, %u MB",card->cid.name,

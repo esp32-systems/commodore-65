@@ -18,7 +18,7 @@
 //      a program (source/scripts/control.py) can use it as it does the board's USB-C
 //      port. One connection at a time; the log stays on stdout, separate.
 //
-//      With -uart, the C65's UART is a TCP port too (127.0.0.1:6511) : on the board it is
+//      With -uart, the UART is a TCP port too (127.0.0.1:6511) : on the board it is
 //      the UEXT connector's serial lines. Without it, what the UART sends is lost, and it
 //      receives nothing.
 //
@@ -60,8 +60,8 @@ typedef struct _link {
 #define SEND_FLAGS  0
 #endif
 
-static LINK control = { NOSOCKET,NOSOCKET };                                       // -control : the serial link
-static LINK uart = { NOSOCKET,NOSOCKET };                                          // -uart : the C65's UART
+static LINK control = { NOSOCKET,NOSOCKET };                                        // -control : the serial link
+static LINK uart = { NOSOCKET,NOSOCKET };                                           // -uart : the UART
 
 static void _NonBlocking(SOCKETHANDLE s) {
     #ifdef _WIN32
@@ -118,12 +118,12 @@ static void _Drop(LINK *link) {
 static int _Send(LINK *link,const uint8_t *data,int count) {
     _Accept(link);
     if (link->client == NOSOCKET) return 0;
-    int sent = send(link->client,(const char *)data,count,SEND_FLAGS);            // (Not SIGPIPE if it has gone.)
+    int sent = send(link->client,(const char *)data,count,SEND_FLAGS);              // (Not SIGPIPE if it has gone.)
     if (sent > 0) return sent;
     #ifdef _WIN32
     if (WSAGetLastError() != WSAEWOULDBLOCK) _Drop(link);
     #else
-    if (sent == 0 || (errno != EAGAIN && errno != EWOULDBLOCK)) _Drop(link);       // (Gone : not just full.)
+    if (sent == 0 || (errno != EAGAIN && errno != EWOULDBLOCK)) _Drop(link);        // (Gone : not just full.)
     #endif
     return 0;
 }
@@ -160,7 +160,7 @@ bool SERListen(int port) {
 }
 
 /**
- * @brief      Connect the C65's UART to a TCP port on this computer (-uart).
+ * @brief      Connect the UART to a TCP port on this computer (-uart).
  *
  * @param[in]  port  The port
  *
@@ -187,7 +187,7 @@ void COMSerialWriteBlock(const uint8_t *data,int count) {
     _Accept(&control);
     while (count > 0 && control.client != NOSOCKET && COMClock() - start < 1000) {
         int sent = _Send(&control,data,count);
-        if (sent > 0) { data += sent;count -= sent; } else SDL_Delay(1);           // (Full : wait for room.)
+        if (sent > 0) { data += sent;count -= sent; } else SDL_Delay(1);            // (Full : wait for room.)
     }
 }
 

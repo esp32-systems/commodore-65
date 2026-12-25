@@ -1,11 +1,11 @@
 // *******************************************************************************************
 // *******************************************************************************************
 //
-//      Name :      debugger_font.c
-//      Purpose :   5 x 7 font for the debugger screen, characters $20-$7F, 5 bytes each (a
+//      Name :      font.c
+//      Purpose :   5 x 7 font for the debugger and menu, characters $20-$7F, 5 bytes each (a
 //                  column each, bit 0 the top row). From the Neo6502 emulator
 //                  (neo6502-firmware/core/emulator/include/font.h, MIT License).
-//      Date :      11th December 2026
+//      Date :      12th December 2026
 //      Author :    Paul Robson (paul@robsons.org.uk) and claude.ai
 //
 // *******************************************************************************************
@@ -13,7 +13,7 @@
 
 #include <stdint.h>
 
-uint8_t debuggerFont[] = {                                                          // Not const : in RAM, for the board's display (core 1).
+uint8_t commonFont[]   = {                                                          // Not const : in RAM, for the board's display (core 1).
     0x00, 0x00, 0x00, 0x00, 0x00,   // 0x20 (space)
 	0x00, 0x00, 0x5F, 0x00, 0x00,   // 0x21 '!'
 	0x00, 0x07, 0x00, 0x07, 0x00,   // 0x22 '"'

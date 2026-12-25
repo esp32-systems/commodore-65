@@ -58,6 +58,8 @@ typedef struct {
 } COMTASKTIME;
 
 int COMGetTaskTimes(COMTASKTIME *times,int max);
+void COMStartProfile(int core,int us);                                              // Where a core is, each so many microseconds
+int COMGetProfile(const uint32_t **where);                                          // The addresses so far (the board, 8192 at most)
 
 bool COMAppRunning(void);
 void COMAddUpdateFunction(COMUPDATEFUNCTION updateFunc);
@@ -69,7 +71,7 @@ APIX void COMSerialWrite(uint8_t byte);                                         
 APIX int COMSerialRead(void);                                                       // USB-C port the log uses) : next byte, or -1.
 APIX void COMSerialWriteBlock(const uint8_t *data,int count);                       // Bytes, waiting for room (up to a second).
 APIX void COMSetLogging(bool on);                                                   // Log on or off (off : the link is in use).
-APIX void COMUartSetup(int baud,int dataBits,int parity);                          // The UART (UEXT) : parity 0 none, 1 odd, 2 even
+APIX void COMUartSetup(int baud,int dataBits,int parity);                           // The UART (UEXT) : parity 0 none, 1 odd, 2 even
 APIX bool COMUartWrite(uint8_t byte);                                               // Send : false if there is no room.
 APIX int COMUartRead(void);                                                         // Next byte received, or -1.
 
@@ -79,6 +81,8 @@ APIX int COMUartRead(void);                                                     
 //
 #ifdef RUNTIME
 bool SYSYield(void);
+const char *SYSProgramDirectory(void);                                              // Where the program is, with a / at the end
+bool SYSIsUnattended(void);                                                         // No window, and nothing controlling it
 void SYSExit(int code);                                                             // Close the runtime, with an exit code
 #define KEEPINRAM(x) x
 #else
@@ -89,3 +93,5 @@ void *COMGetI2CBus(void);                                                       
 #endif
 #define MAINPROGRAM MainApplication
 int MAINPROGRAM(void);
+
+extern uint8_t commonFont[];                                                        // 5 x 7, $20-$7F, 5 bytes each (a column each)

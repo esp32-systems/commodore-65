@@ -34,6 +34,7 @@ typedef bool (*USBHANDLERFUNCTION)(USBREPORT *report);                          
 
 void USBInitialise(void);                                                           // USB prototypes
 bool USBInstallHandler(USBHANDLERFUNCTION handler);
+void USBPretend(USBREPORT *r);                                                      // As if a device had sent it, for tests
 APIX void USBWaitForDevices(void);                                                  // Wait until the devices plugged in are set up.
 APIX bool USBDevicesSettled(void);                                                  // True if there's no need to wait for them.
 APIX uint32_t USBDeviceChanges(void);                                               // Count of devices mounted and unmounted.

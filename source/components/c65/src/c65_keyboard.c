@@ -35,16 +35,18 @@
 //
 
 #include <string.h>
-#include <ctype.h>
+#include "common_module.h"
 #include "c65_module_local.h"
+#include "c65_c64.h"
 #include "keyboard_module.h"
 #include "usb_keycodes.h"
 #include "hid_module.h"
 
 #define SHIFTED         (8)
 #define RIGHT_SHIFT     (0x64)
+#define ROWS            (9)
 #define EXTRA_ROW       (8)                                                         // The C65's own keys
-#define RESTORE         (0x90)
+#define NOTHING         (0xFF)
 
 static const uint8_t keyMap[][2] = {
     { KEY_BACKSPACE,0x00 },{ KEY_ENTER,0x01 },{ KEY_KPENTER,0x01 },
@@ -71,56 +73,35 @@ static const uint8_t keyMap[][2] = {
     { KEY_TAB,0x81 },{ KEY_RIGHTALT,0x82 },{ KEY_PAGEUP,0x83 },
     { KEY_F9,0x84 },{ KEY_F10,0x84|SHIFTED },{ KEY_F11,0x85 },{ KEY_F12,0x85|SHIFTED },
     { KEY_ESC,0x87 },
-    { KEY_PAGEDOWN,RESTORE },
 };
 
-static uint8_t matrix[10];                                                          // Bit clear : pressed
-static bool restore;
-static uint8_t joystick[2] = { 0xFF,0xFF };                                         // Ports 1 and 2 : bit clear, pressed
-static uint8_t mousePot[2] = { 0,0 };                                               // 1351 mouse in port 1 : X, Y
-
 //
-//      The numeric keypad as a joystick in port 2 : directions (up, down, left, right) and fire.
+//      The keypad is a joystick in port 2 : up, down, left, right, fire.
 //
-static const uint8_t keypadJoystick[][2] = {
-    { KEY_KP8,0x01 },{ KEY_KP2,0x02 },{ KEY_KP4,0x04 },{ KEY_KP6,0x08 },
-    { KEY_KP7,0x05 },{ KEY_KP9,0x09 },{ KEY_KP1,0x06 },{ KEY_KP3,0x0A },
-    { KEY_KP0,0x10 },{ KEY_KP5,0x10 }
+static const uint8_t keypad[][2] = {
+    { KEY_KP8,0x01 },{ KEY_KP2,0x02 },{ KEY_KP4,0x04 },{ KEY_KP6,0x08 },{ KEY_KP7,0x05 },
+    { KEY_KP9,0x09 },{ KEY_KP1,0x06 },{ KEY_KP3,0x0A },{ KEY_KP0,0x10 },{ KEY_KP5,0x10 }
 };
 
-/**
- * @brief      A gamepad's joystick bits (up, down, left, right, fire : clear if pressed).
- *
- * @param[in]  player  The gamepad : only a real one (not the keyboard's stand in)
- */
-static uint8_t _ReadPad(int player) {
-    HIDGAMEPAD *pad = HIDReadGamepad(player);
-    if (pad == NULL || !pad->connected) return 0xFF;
-    uint8_t bits = 0;
-    if (pad->dy < 0) bits |= 0x01;
-    if (pad->dy > 0) bits |= 0x02;
-    if (pad->dx < 0) bits |= 0x04;
-    if (pad->dx > 0) bits |= 0x08;
-    if (pad->a || pad->b || pad->x || pad->y) bits |= 0x10;
-    return ~bits;
-}
+static uint8_t matrix[ROWS];                                                        // Bit clear : pressed
+static bool restore = false;
+static uint8_t pads[2] = { 0xFF,0xFF },joystick[2] = { 0xFF,0xFF };                 // Ports 1 and 2
 
+// *******************************************************************************************
 //
-//      Typing : characters, and their keys (SHIFTED for the shifted ones).
+//                                          Typing
 //
-static const char typeChars[] = "abcdefghijklmnopqrstuvwxyz0123456789 \r\n\":;,.=+-*/()!$<>?#%&'@[]^";
+// *******************************************************************************************
+
+static const char typeChars[] = "abcdefghijklmnopqrstuvwxyz0123456789 \n\":;,.=+-*/()!$<>?#%&'@[]^";
 static const uint8_t typeKeys[] = {
-    0x12,0x34,0x24,0x22,0x16,0x25,0x32,0x35,0x41,0x42,0x45,0x52,0x44,                // a-m
-    0x47,0x46,0x51,0x76,0x21,0x15,0x26,0x36,0x37,0x11,0x27,0x31,0x14,                // n-z
-    0x43,0x70,0x73,0x10,0x13,0x20,0x23,0x30,0x33,0x40,                               // 0-9
-    0x74,0x01,0x01,0x73|SHIFTED,0x55,0x62,0x57,0x54,0x65,0x50,0x53,0x61,0x67,        // space ... /
+    0x12,0x34,0x24,0x22,0x16,0x25,0x32,0x35,0x41,0x42,0x45,0x52,0x44,               // a-m
+    0x47,0x46,0x51,0x76,0x21,0x15,0x26,0x36,0x37,0x11,0x27,0x31,0x14,               // n-z
+    0x43,0x70,0x73,0x10,0x13,0x20,0x23,0x30,0x33,0x40,                              // 0-9
+    0x74,0x01,0x73|SHIFTED,0x55,0x62,0x57,0x54,0x65,0x50,0x53,0x61,0x67,            // space ... /
     0x33|SHIFTED,0x40|SHIFTED,0x70|SHIFTED,0x13|SHIFTED,0x57|SHIFTED,0x54|SHIFTED,0x67|SHIFTED,
-    0x10|SHIFTED,0x20|SHIFTED,0x23|SHIFTED,0x30|SHIFTED,0x56,0x55|SHIFTED,0x62|SHIFTED,0x66 // # ... ^ (up arrow)
+    0x10|SHIFTED,0x20|SHIFTED,0x23|SHIFTED,0x30|SHIFTED,0x56,0x55|SHIFTED,0x62|SHIFTED,0x66
 };
-
-//
-//      Special keys, as the C64's control codes.
-//
 static const uint8_t typeSpecial[][2] = {
     { 0x0D,0x01 },{ 0x03,0x77 },{ 0x13,0x63 },{ 0x93,0x63|SHIFTED },                 // RETURN, RUN/STOP, HOME, CLR
     { 0x14,0x00 },{ 0x94,0x00|SHIFTED },                                             // DEL, INST
@@ -130,128 +111,106 @@ static const uint8_t typeSpecial[][2] = {
     { 0x1B,0x87 },{ 0x09,0x81 },{ 0x1F,0x83 },                                       // ESC, TAB, HELP
 };
 
-#define TYPE_FRAMES     (3)                                                         // Frames a key is down, and up
+#define TYPE_FRAMES     (3)                                                         // A key is down, then up for 2
 
-static char typeBuffer[256];
-static int typePosition = -1,typeFrame;                                             // -1 : not typing
-
-/**
- * @brief      Type some text, as if on the keyboard : a key every 6 frames. Letters are
- *             typed unshifted (upper case on the C65), \n is RETURN, and the C64's control
- *             codes are their keys ($0D RETURN, $03 RUN/STOP, $13 HOME, $93 CLR, $14 DEL,
- *             $94 INST, $11 $91 $1D $9D down up right left, $85-$8C F1-F8) and $1B ESC,
- *             $09 TAB, $1F HELP.
- *
- * @param[in]  text  The text (up to 255 characters); it is copied.
- */
-void C65TypeText(const char *text) {
-    strncpy(typeBuffer,text,sizeof(typeBuffer) - 1);typeBuffer[sizeof(typeBuffer) - 1] = '\0';
-    typePosition = 0;typeFrame = 0;
-}
+static char typing[512];
+#define TYPE_WAIT       (10)                                                        // Frames the cursor must have been there
+static int typeAt = -1,typeFrame = 0,typeWait = 0;                                  // -1 : not typing
 
 /**
- * @brief      The SID's paddle registers ($D419, $D41A) : the 1351 mouse in port 1.
- *
- * @param[in]  axis  0 X, 1 Y
- *
- * @return     Its position, mod 64, in bits 1-6.
+ * @brief      Type some text : a key every 5 frames.
  */
-uint8_t C65MousePot(int axis) {
-    return mousePot[axis & 1];
+void KEYType(const char *text) {
+    strncpy(typing,text,sizeof(typing) - 1);
+    typeAt = 0;typeFrame = typeWait = 0;
 }
+bool KEYIsTyping(void) { return typeAt >= 0; }
 
-/**
- * @return     true if C65TypeText() is still typing.
- */
-bool C65IsTyping(void) {
-    return typePosition >= 0;
-}
-
-//
-//      Press the next typed key, if typing.
-//
-static void _PressTyped(void);
-
-static void _Press(int pos) {
-    matrix[pos >> 4] &= ~(1 << (pos & 7));
-}
-
-/**
- * @brief      Read the USB keyboard into the matrix (once a frame).
- */
-void C65KeyboardUpdate(void) {
-    memset(matrix,0xFF,sizeof(matrix));
-    restore = false;
-    for (unsigned i = 0;i < sizeof(keyMap) / sizeof(keyMap[0]);i++) {
-        if (KBDIsUSBKeyDown(keyMap[i][0])) {
-            int pos = keyMap[i][1];
-            if (pos == RESTORE) { restore = true;continue; }
-            _Press(pos);
-            if (pos & SHIFTED) _Press(RIGHT_SHIFT);
-        }
-    }
-    _PressTyped();
-    joystick[0] = _ReadPad(1);                                                      // Port 1 : the second pad,
-    int32_t mx,my,buttons;                                                          // and the mouse, a 1351 : its
-    HIDGetMouseStatus(&mx,&my,&buttons);                                            // position (mod 64) in the paddles,
-    mousePot[0] = (mx & 63) << 1;                                                   // Y up the screen, left button
-    mousePot[1] = (-my & 63) << 1;                                                  // fire, right button up.
-    if (buttons & 1) joystick[0] &= ~0x10;
-    if (buttons & 4) joystick[0] &= ~0x01;
-    joystick[1] = _ReadPad(0);                                                      // Port 2 : the first, and the keypad.
-    for (unsigned i = 0;i < sizeof(keypadJoystick) / sizeof(keypadJoystick[0]);i++) {
-        if (KBDIsUSBKeyDown(keypadJoystick[i][0])) joystick[1] &= ~keypadJoystick[i][1];
-    }
+static void _Press(int at) {
+    matrix[at >> 4] &= ~(1 << (at & 7));
+    if (at & SHIFTED) matrix[RIGHT_SHIFT >> 4] &= ~(1 << (RIGHT_SHIFT & 7));
 }
 
 static void _PressTyped(void) {
-    if (typePosition < 0) return;
-    uint8_t c = (uint8_t)typeBuffer[typePosition];
-    if (c == '\0') { typePosition = -1;return; }
-    if (c >= 'A' && c <= 'Z') c = c - 'A' + 'a';
-    if (typeFrame < TYPE_FRAMES) {                                                  // Down
-        int pos = -1;
-        const char *p = (c < 0x80 && c != 0x0D && c != 0x09) ? strchr(typeChars,c) : NULL;
-        if (p != NULL && c != 0) pos = typeKeys[p - typeChars];
-        for (unsigned i = 0;i < sizeof(typeSpecial) / sizeof(typeSpecial[0]);i++) {
-            if (typeSpecial[i][0] == c) pos = typeSpecial[i][1];
-        }
-        if (pos >= 0) {
-            _Press(pos);
-            if (pos & SHIFTED) _Press(RIGHT_SHIFT);
-        }
+    if (typeAt < 0) return;
+    uint8_t c = typing[typeAt];
+    if (c == '\0') { typeAt = -1;return; }
+    if (typeFrame == 0 && typeAt > 0 && typing[typeAt - 1] == '\n' && typeWait < TYPE_WAIT) {
+        const bool ready = C64IsOn() && c65Memory[0xCC] == 0 && c65Memory[0xC6] == 0;
+        typeWait = (ready || !C64IsOn()) ? typeWait + 1 : 0;                        // A new line : BASIC must want it, if this is
+        if (C64IsOn()) return;                                                      // C64 mode, where that is easily seen.
     }
-    if (++typeFrame == TYPE_FRAMES * 2) { typeFrame = 0;typePosition++; }           // then up, then the next.
+    typeWait = 0;
+    if (typeFrame < TYPE_FRAMES) {
+        const bool upper = c >= 'A' && c <= 'Z';
+        const char *p = strchr(typeChars,upper ? c + 32 : c);
+        int at = (p != NULL) ? typeKeys[p - typeChars] | (upper ? SHIFTED : 0) : NOTHING;
+        for (unsigned i = 0;i < sizeof(typeSpecial) / 2;i++) if (typeSpecial[i][0] == c) at = typeSpecial[i][1];
+        if (at != NOTHING) _Press(at);
+    }
+    if (++typeFrame == TYPE_FRAMES + 2) { typeFrame = 0;typeAt++; }
 }
 
+// *******************************************************************************************
+//
+//                                      What is pressed
+//
+// *******************************************************************************************
+
+static uint8_t held[2];                                                             // By the control link, set is pressed
+void KEYSetJoystick(int port,uint8_t bits) { pads[port & 1] = bits & ~held[port & 1]; }
+void KEYHoldJoystick(int port,uint8_t bits) { held[port & 1] = bits; }
+
 /**
- * @return     true if RESTORE is pressed (it is not in the matrix : it is NMI).
+ * @brief      A 1351 mouse : port 0 or 1, or -1 for none. Its position is how far it has moved, up being more.
  */
-bool C65KeyboardRestore(void) {
-    return restore;
+static int mousePort = -1,mouseX,mouseY;
+void KEYSetMouse(int port,int x,int y,bool left,bool right) {
+    mousePort = port;mouseX = x;mouseY = y;
+    if (port >= 0) pads[port] &= ~((left ? 0x10 : 0) | (right ? 0x01 : 0));
 }
 
 /**
- * @brief      Read the columns (CIA1 port B).
+ * @brief      Read the SID's paddle inputs.
  *
- * @param[in]  select  The rows selected (port A's outputs, 0 selects)
- * @param[in]  effect  Port B's own outputs (0 pulls a line low)
+ * @param      axis    0 X, 1 Y
+ * @param      select  Bits 6 and 7 of CIA 1's port A : 1 for port 1, 2 for port 2
+ *
+ * @return     From a mouse, bits 1-6 are its position. 0xFF if nothing is there.
  */
-uint8_t C65KeyboardReadB(uint8_t select,uint8_t effect) {
-    uint8_t result = effect & joystick[0];                                         // (Port B : joystick 1 too.)
-    for (int r = 0;r < 8;r++) if (!(select & (1 << r))) result &= matrix[r];
-    if (!(c65PortD607 & 2)) result &= matrix[EXTRA_ROW];
+uint8_t KEYReadPaddle(int axis,int select) {
+    if (mousePort < 0 || (select & 3) == (2 >> mousePort)) return 0xFF;              // (Neither or both : a C65 program may not say)
+    return (((axis ? mouseY : mouseX) & 63) << 1) + 64;
+}
+
+void KEYUpdate(void) {
+    memset(matrix,0xFF,sizeof(matrix));
+    for (unsigned i = 0;i < sizeof(keyMap) / 2;i++) if (KBDIsUSBKeyDown(keyMap[i][0])) _Press(keyMap[i][1]);
+    memcpy(joystick,pads,sizeof(joystick));
+    for (unsigned i = 0;i < sizeof(keypad) / 2;i++) if (KBDIsUSBKeyDown(keypad[i][0])) joystick[1] &= ~keypad[i][1];
+    _PressTyped();
+    restore = KBDIsUSBKeyDown(KEY_PAGEDOWN);
+}
+
+bool KEYRestore(void) { return restore; }
+
+/**
+ * @brief      Port B : the columns of the rows that are selected.
+ */
+uint8_t KEYReadB(uint8_t a,uint8_t b,uint8_t extra) {
+    uint8_t result = b & joystick[0];
+    const uint8_t rows = a & joystick[1];                                           // (A joystick selects rows too.)
+    for (int r = 0;r < 8;r++) if (!(rows & (1 << r))) result &= matrix[r];
+    if (!(extra & 2)) result &= matrix[EXTRA_ROW];
     return result;
 }
 
 /**
- * @brief      Read the rows (CIA1 port A), the other way round.
- *
- * @param[in]  select  The columns selected (port B's outputs, 0 selects)
- * @param[in]  effect  Port A's own outputs
+ * @brief      Port A : the rows, for the columns that port B has low.
  */
-uint8_t C65KeyboardReadA(uint8_t select,uint8_t effect) {
-    uint8_t columns = ~select,result = 0;
-    for (int r = 0;r < 8;r++) if ((matrix[r] & columns) == columns) result |= (1 << r);
-    return result & effect & joystick[1];                                           // (Port A : joystick 2 too.)
+uint8_t KEYReadA(uint8_t a,uint8_t b) {
+    uint8_t result = a & joystick[1];
+    const uint8_t columns = ~(b & joystick[0]);
+    for (int r = 0;r < 8;r++) if (~matrix[r] & columns) result &= ~(1 << r);
+    return result;
 }
