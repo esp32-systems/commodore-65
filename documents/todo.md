@@ -22,7 +22,6 @@ Outstanding work only. **When something is done, take it out of here.** As of 25
 
 ## Later, if wanted
 
-- VIC-III : registers changed in the middle of a line, and sprites in the top and bottom borders.
-- DMA : XY_MOD, and the interrupt.
+- VIC-III : sprites in the top and bottom borders.
 - UART : synchronous mode, and line errors.
 - Drives : REL files, HEADER and COPY.
