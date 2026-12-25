@@ -23,7 +23,7 @@ adapted from it.
 Repository : https://codeberg.org/paulscottrobson/c65-emulator  (Codeberg, not GitHub)
 Owner      : Paul Robson. Code is written with Claude ("and claude.ai" in file headers).
 The same user has sister emulators on the same board, which share fixes with this one :
-commodore-256's VIC-II and CIA fixes were ported here (commits 36b96da, e659d37), and an
+commodore-256's VIC-II and CIA fixes were ported here (commits 544fd24, 6bcae45), and an
 ESP-IDF start-up problem was found by the NABU emulator. (Neither is in /aux/claude.)
 
 
@@ -147,9 +147,9 @@ Recently done :
   Rainbow Islands (rainbowi.d64 on the SD card) loads and runs in C64 mode.
 - 1MHz is 63 cycles a line (PAL C64 frame 19656) ; the CIAs tick before the CPU each line.
   Both were needed for Rainbow Islands' CIA timed screen splits.
-- The VIC-III can show 128K of the expansion RAM ($D0A0 bits 0-2), 29db145.
-- $D0A0 reads $70 plus its bits (fixes a boot failure, below), 73008bb.
-- ESP-IDF's clk.c in internal RAM (start-up "Cache error"), be1ab7c.
+- The VIC-III can show 128K of the expansion RAM ($D0A0 bits 0-2), 6f58c2b.
+- $D0A0 reads $70 plus its bits (fixes a boot failure, below), c1f61cc.
+- ESP-IDF's clk.c in internal RAM (start-up "Cache error"), 35bbb72.
 - The PC emulator runs in the current directory (or -storage), --help, build/, run/.
 - CIA timers underflow every latch + 1 cycles ; VIC-III sprites can be moved while
   showing (multiplexers) and raster splits are clean (both from commodore-256).
