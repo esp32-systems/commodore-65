@@ -11,4 +11,4 @@ makedisk.py games.d81 "games" invaders.prg build/snake.prg
 - The disk is new each time : anything in an image of the same name is replaced.
 - It uses `control.py`'s D81 code, on an image in memory, so it needs nothing else (pyserial is not needed). Both must be in the same directory.
 
-The demos' Makefile (`source/demos/Makefile`) makes `default.d81` with it. To change a disk that already exists, on the SD card or the PC's storage, use `control.py d81 put` (see [control.md](control.md)).
+The demos' Makefile (`source/demos/Makefile`) makes `default.d81` with it. To change a disk that already exists, on the SD card or the PC's storage, use `control.py d81 put` (`control.py -h`).

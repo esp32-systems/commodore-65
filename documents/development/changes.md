@@ -2,6 +2,24 @@
 
 What has changed, newest first, from the commits (their ids are in brackets) ; `git log` has the details. Speeds are the board's.
 
+## 25th December 2026
+
+### C64 mode is a C64
+
+- **C64 mode has the Commodore 128 emulator's 6502 core, VIC-II and 1541**, timed to the cycle, in place of the 4510, VIC-III and a 6510 that worked a line at a time. Games' fast loaders work, as there is a real 1541 in drive 8 for a D64 or G64. The old way is still there, but with only the 4510 : `-4510`, or the menu.
+- `SYS 64738` in C64 mode restarts it.
+
+### It follows the reference design
+
+- **The ROMs are files on the SD card**, in `/roms/c65/`, and aren't in the repository or built in. `../roms.md`.
+- **The menu, settings, drives, debugger and `control.py` are the C128's**, and so are the shared parts : display, sound, storage, USB, network. The menu keeps its settings.
+- The SIDs and CIAs are the C128's too : digis, the ADSR bug and mixed waveforms are done now, and there is a 6581 or an 8580.
+- The display can be 50Hz.
+- There is a Windows version, `make windows`.
+- **Options that changed** : `-go64` is `-c64`, `-disk` is `-8`, `-disk1` to `-disk3` are `-9` to `-11`, `-fast` is `-speed 0`, `-run` isn't needed as `-load` does it, and `-rom` has gone. `control.py`'s `mount` is `disk 8`, `run` is for frames, and `deldisk` is `rm`.
+- The licence is GPL version 3, with the parts by others in `NOTICE`.
+- The documents are in the reference's layout.
+
 ## 23rd December 2026
 
 ### C64 mode (`39cd68d`)

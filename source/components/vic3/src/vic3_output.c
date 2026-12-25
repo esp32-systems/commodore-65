@@ -126,13 +126,14 @@ void VIC3OutputLine(const VIC3OUTPUT *out) {
 
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
+#include "esp_heap_caps.h"
 
 #define OUTPUT_CORE     (1)
 #define OUTPUT_PRIORITY (3)                                                         // Below the sound's and USB's : they
                                                                                     // are short, and can't wait.
 #define LINES           (16)                                                       // In the ring (a power of 2)
 
-static uint32_t buffers[LINES][SCREEN_WIDTH * 2];
+static uint32_t (*buffers)[SCREEN_WIDTH * 2];                                       // LINES of them : 90K
 static VIC3OUTPUT outputs[LINES];
 static uint32_t head = 0,tail = 0;                                                  // Lines queued, and done, ever.
 static bool sleeping = false;                                                       // The task is waiting to be told.
@@ -167,6 +168,9 @@ bool VIC3IsOutputting(void) { return xTaskGetCurrentTaskHandle() == task; }
  */
 void VIC3OutputInitialise(void) {
     if (task != NULL) return;
+    const int size = LINES * sizeof(buffers[0]);
+    buffers = heap_caps_calloc(1,size,MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
+    if (buffers == NULL) { LOG("VIC-III : its lines are in PSRAM");buffers = heap_caps_calloc(1,size,MALLOC_CAP_SPIRAM); }
     xTaskCreatePinnedToCore(_OutputTask,"vic3",4096,NULL,OUTPUT_PRIORITY,&task,OUTPUT_CORE);
 }
 

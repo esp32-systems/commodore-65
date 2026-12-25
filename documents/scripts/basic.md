@@ -30,5 +30,5 @@ The demos build their BASIC programs with it : `source/demos/common.mk` has a ru
 - Lines are not checked : a syntax error shows only when the C65 runs the line.
 - Graphics characters can only be given as `{$xx}` codes, or by capitals (shifted letters).
 
-**A ROM bug**, to know when writing programs : in a program, `RUN "NAME"` gives ?BREAK ERROR on a real C65 (typed, it works). The emulator fixes it (`documents/rompatch.md`), but for programs that should work anywhere use `DLOAD "NAME"` : in a program it loads the program and runs it from the start. The demo menu does this.
+**A ROM bug**, to know when writing programs : in a program, `RUN "NAME"` gives ?BREAK ERROR on a real C65 (typed, it works). The emulator fixes it (`documents/components/rompatch.md`), but for programs that should work anywhere use `DLOAD "NAME"` : in a program it loads the program and runs it from the start. The demo menu does this.
 

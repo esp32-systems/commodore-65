@@ -9,17 +9,17 @@ Adapted from xemu's (`targets/c65/vic3.c`), by LGB (Gábor Lénárt), https://gi
 ## Usage
 
 ```c
-static const VICACCESS access = { setInterrupt,romMappingChanged,speedChanged };
-VICInitialise(&access,memory);              // RAM $00000-$1FFFF, ROM $20000-$3FFFF
-VICWrite(reg,data);  data = VICRead(reg);   // $D000-$D07F
-VICWritePalette(index,data);                // $D100-$D3FF
-VICSelectBank(bank);                        // from CIA2 port A
-VICSelectRAM(seen);                         // 128K it sees as RAM (NULL : the RAM), from $D0A0
-endOfFrame = VICRenderScanline();           // once a scanline (312 a frame)
-VICCheckRasterInterrupt();                  // after it
+static const VIC3ACCESS access = { setInterrupt,romMappingChanged,speedChanged };
+VIC3Initialise(&access,memory);              // RAM $00000-$1FFFF, ROM $20000-$3FFFF
+VIC3Write(reg,data);  data = VIC3Read(reg);   // $D000-$D07F
+VIC3WritePalette(index,data);                // $D100-$D3FF
+VIC3SelectBank(bank);                        // from CIA2 port A
+VIC3SelectRAM(seen);                         // 128K it sees as RAM (NULL : the RAM), from $D0A0
+endOfFrame = VIC3RenderScanline();           // once a scanline (312 a frame)
+VIC3CheckRasterInterrupt();                  // after it
 ```
 
-`VICIsNewMode()` is true once the VIC-III's registers are unlocked (writing $A5 then $96 to $D02F); until then the I/O is the C64's. `VICSetFrameSkip(true)` stops drawing (the debugger is showing).
+`VIC3IsNewMode()` is true once the VIC-III's registers are unlocked (writing $A5 then $96 to $D02F); until then the I/O is the C64's. `VIC3SetFrameSkip(true)` stops drawing (the debugger is showing).
 
 ## The display
 
@@ -27,7 +27,7 @@ The screen, 640 by 200 with a border (704 by 232), is scaled by 1.5 across and 3
 
 Each line is drawn into a line buffer, and copied to the display only if it is not what is there already (a hash of each line is kept), which saves most of the copying on the board.
 
-On the board, that (the hash, scaling the line and copying it) is done by a task on core 1, `vic3_output.c`, while core 0 carries on with the C65. `vic3.c` draws each line into one of a ring of 16 buffers, and waits only if they are all full. What is on the display is worked out by core 0, and goes with each line, so the cores share nothing else. `DSPGetFrameBuffer()` (the debugger, the disk menu, `control.py shot`) waits for the lines queued. On the PC it is done at once.
+On the board, that (the hash, scaling the line and copying it) is done by a task on core 1, `vic3_output.c`, while core 0 carries on with the C65. `vic3.c` draws each line into one of a ring of 16 buffers, and waits only if they are all full. What is on the display is worked out by core 0, and goes with each line, so the cores share nothing else. `DSPGetFrameBuffer()` (the debugger, the menu, `control.py shot`) waits for the lines queued. On the PC it is done at once.
 
 Before that, a line is not drawn at all if it is drawn from the same as last frame : a key (a hash) of all it is drawn from is kept for each line : the mode and its registers, the memory it uses, the palette (and a count of writes to it), the row, and for each column the screen, colour and character (or bitmap) bytes it shows. That reads 40 or 80 columns of bytes, not 640 pixels drawn and hashed, so a still screen costs almost nothing : on the board the VIC-III's share of a C65 BASIC screen went from 41% to 10%. Lines with a sprite showing are always drawn (sprites are drawn, and collide, every time), as are the bitplanes and H1280.
 

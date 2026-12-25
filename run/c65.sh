@@ -6,7 +6,7 @@
 #       It is run in that directory, so file names are in it, and can have directories in
 #       them ; a full path on the PC also works. Options are passed on, e.g.
 #
-#           run/c65.sh -disk default.d81 -fast
+#           run/c65.sh -8 default.d81 -speed 0
 #           run/c65.sh --help
 #
 #       The emulator itself is build/c65 (make emulator in source/c65, or make

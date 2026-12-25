@@ -3,7 +3,7 @@
 //
 //      Name :      image.c
 //      Purpose :   Commodore disk images (D64, D71, D81) as file systems : their sectors,
-//                  directories and block maps, for the drives (c65_drive.c).
+//                  directories and block maps, for the drives (drive.c).
 //      Date :      13th December 2026
 //      Author :    Paul Robson (paul@robsons.org.uk) and claude.ai
 //

@@ -35,7 +35,7 @@
 ;       switches.
 ;
 ;       On the emulator, the board's gamepads (or the PC's) are the joysticks, and the
-;       keypad is port 2 (see gettingstarted.md).
+;       keypad is port 2 (see usage.md).
 ;
 ;       Sprites
 ;       -------

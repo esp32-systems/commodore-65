@@ -19,7 +19,7 @@
 //      A disk is a D81 image file (80 tracks, 2 sides, 10 512 byte sectors a side) : a
 //      sector is read or written by opening the file, so it is on the card at once.
 //
-//      No disk is put in it now : the drives (c65_drive.c) take the kernal's disk
+//      No disk is put in it now : the drives (components/drives) take the kernal's disk
 //      routines, so the C65's DOS never uses it. It is here as the ROM looks for it as it
 //      starts, and for anything that reads its registers.
 //

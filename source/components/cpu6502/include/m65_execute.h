@@ -12,7 +12,7 @@
 //      It is partly from xemu, by LGB (Gabor Lenart), https://github.com/lgblgblgb/xemu, GPL v2 or later.
 //
 //      Made from commander-x16's c02_execute.h, for speed, with the instructions of c65-emulator's
-//      cpu6510_execute.h. A machine's file includes it, after defining :
+//      cpu6510_execute.h, which this replaced. A machine's file includes it, after defining :
 //
 //          M65_CPU                         Its state, a M65STATE variable
 //          M65_NAME(n)                     The functions' names : M65_NAME(Reset), M65_NAME(Execute)

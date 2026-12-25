@@ -89,7 +89,10 @@ typedef struct {                                                                
     IMGDIRPOS pos;uint8_t entry[32];                                                // In an image : where, and the entry
 } FILEINFO;
 
-static UNIT units[DRV_UNITS];
+#ifdef RUNTIME
+#define EXT_RAM_BSS_ATTR
+#endif
+static EXT_RAM_BSS_ATTR UNIT units[DRV_UNITS];                                      // 24K : in PSRAM, as it is seldom used
 static int listener = -1,talker = -1;                                               // Units on the bus, or -1
 static int listenChannel,listenCode,talkChannel;
 

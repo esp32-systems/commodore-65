@@ -2,7 +2,7 @@
 
 ### C65 Emulation on the ESP32-P4-PC board
 
-This is an emulator for a Commodore 65 : its 4510 CPU, VIC-III, two SIDs, two CIAs, DMA controller, F011 floppy controller and UART, with the 911210 ROM built in, on the Olimex ESP32-P4-PC (HDMI, USB keyboard) and, the same code, on a PC. `documents/limits.md` has how close that is. 
+This is an emulator for a Commodore 65 : its 4510 CPU, VIC-III, two SIDs, two CIAs, DMA controller, F011 floppy controller and UART. It needs the 911210 ROM, which is not included (`documents/roms.md`). It runs on the Olimex ESP32-P4-PC (HDMI, USB keyboard) and, the same code, on a PC. `documents/limits.md` has how close that is. 
 
 It is not a Mega65. It does have a 'fast mode' - which is no speed restrictions. This is currently about 7-8 Mhz
 
@@ -13,16 +13,15 @@ This is a summary of the improvements made beyond a stock machine.
 | | |
 | :-: | --- |
 | **1MB of expansion RAM** | As the C65's RAM expansion card would give it ("1024K EXPANSION RAM" at start up, BANK 8-15 in BASIC). On the board it is in the PSRAM. |
-| **Disk images, not disks** | The drives take D81 disk images (800K, as a 1581's) from the SD card (or, built with `USESDCARD` 0, a USB key). DIR, DLOAD, DSAVE and the rest work on them as on real disks; what is written is in the file at once. Two drives. |
-| **The disk menu** | Print Screen opens it, over the C65's screen : choose the disk in drive 0 or 1 from the SD card, take one out, switch flat out on and off, reset the C65 (R), or reset it and run the demo disk's menu (Backspace). The C65 stops while it is open. |
-| **C64 mode's CPU** | A 6510, with the undocumented instructions that C64 games use and the C65's 4510 hasn't got. `-4510` for only the 4510. |
+| **Disk images, not disks** | The four drives take D64, D71 and D81 disk images, or a directory, from the SD card. DIR, DLOAD, DSAVE and the rest work on them as on real disks; what is written is in the file at once. |
+| **The menu** | Print Screen opens it, over the C65's screen : the disk in each drive, the mode to start in, turbo, the speed, the joysticks, the SIDs and the volume. The C65 stops while it is open. |
+| **C64 mode** | It is a C64 : a 6510 with the undocumented instructions, a VIC-II timed to the cycle, and a 1541 with its own CPU, from the Commodore 128 emulator. So games with fast loaders work. `-4510`, or the menu, has a real C65's C64 mode. |
 | **Turbo** | `POKE 0,65`, as on a MEGA65 : only the CPU is faster, up to 40MHz on a PC. `POKE 0,64` stops it. |
-| **Flat out** | Runs as fast as it can, rather than at the C65's speed : about 1.6 times on the board, 20 times or more on a PC. From the disk menu (F), `-fast`, or a program (`POKE $D6FF,1`). |
+| **Flat out** | Runs as fast as it can, rather than at the C65's speed : about 1.6 times on the board, 20 times or more on a PC. From the menu, `-speed 0`, or a program (`POKE $D6FF,1`). |
 | **A PC keyboard** | Mapped to the C65's by position, so it types as the C65's keyboard would; the C65's extra keys are on the PC's (ESC, TAB, ALT, HELP, RUN/STOP and RESTORE on Escape, Tab, Right Alt, Page Up, End and Page Down). |
 | **USB gamepads and a mouse** | Gamepads are the joysticks (the numeric keypad is one too, without a gamepad); a USB mouse is a Commodore 1351 in port 1. |
 | **The UART on a connector** | The C65's RS-232 port is the board's UEXT connector (3.3V), for a USB serial adapter; on the PC, a TCP port (`-uart`). |
-| **ROM fixes** | Bugs in the C65's ROM fixed as it starts : IF ... ELSE BEGIN ... BEND skipping what follows BEND, `RUN "NAME"` in a program giving ?BREAK ERROR, APPEND losing all but the start of a file, CONCAT not working, and temporary strings corrupting string memory (rarely, with a lot of string work).  Only on the 911210 ROM, and they can be turned off (`documents/rompatch.md`). |
-| **Another ROM** | `c65.rom` on the SD card (or `-rom` on the PC) replaces the built in one, for the other C65 ROM versions. |
+| **ROM fixes** | Bugs in the C65's ROM fixed as it starts : IF ... ELSE BEGIN ... BEND skipping what follows BEND, `RUN "NAME"` in a program giving ?BREAK ERROR, APPEND losing all but the start of a file, CONCAT not working, and temporary strings corrupting string memory (rarely, with a lot of string work).  Only on the 911210 ROM, and they can be turned off (`documents/components/rompatch.md`). |
 | **The DMA controller's modulo mode** | Rectangular fills and copies, done as the C65 specification describes them. Xemu and the Mega65 do not implement this. |
 
 ### Debugging
@@ -53,7 +52,7 @@ You can, of course, use the PC based emulator as well. The primary difference is
 | **The demos** | `source/demos` : twelve programs, each in its own directory with its own Makefile, assembled with 64tass, commented throughout to be read : the keyboard, sound, joysticks, mouse, display modes, sprites, sprite multiplexing, music on both SIDs, and the DMA controller (the "blitter"), and all of it at once ("hammer"). `make` there builds them all onto `default.d81`. |
 | **The START menu** | On the demo disk : `RUN "START"` lists the demos, and a letter runs one. |
 | **`helloworld`** | The smallest demo, printing with the Kernal's CHROUT, with a Makefile that needs only 64tass : a skeleton to copy and start from. |
-| **The PC's options** | `-load` a program, `-type` text, `-run` it, `-go64` to start in C64 mode, `-disk` and `-disk1` for the drives, `-debug` to start stopped, `-headless` for testing. |
+| **The PC's options** | `-load` a program and run it, `-type` text, `-c64` to start in C64 mode, `-8` to `-11` for the drives, `-debug` to start stopped, `-headless` for testing. |
 
 ### PC Based Emulator
 
@@ -61,7 +60,19 @@ The emulator is one set of library code. On the board the C65 runs on one of the
 
 ## Documents
 
-`documents/install.md` is how to set up the board and build it, `documents/gettingstarted.md` how to use it (on the board and on the PC, the debugger, `control.py`), `documents/limits.md` what it doesn't do, `documents/rompatch.md` the fixes made to the ROM's bugs, and `documents/scripts` the Python scripts in `source/scripts` (`control.py`, `basic.py` for writing BASIC on the PC, `makedisk.py`, `bin2c.py`). `documents/components` describes each part in `source/components`, `documents/reference` has the C65 specification, the ROM and the board's manual, and `documents/aistatus.md` is where the project is, for an AI (or a person) picking it up.
+| In `documents` | |
+| --- | --- |
+| `install.md` | Putting it on the board, or running it on Windows |
+| `usage.md` | How to build and use it |
+| `roms.md` | The two ROMs it needs, and where they go |
+| `limits.md` | What it doesn't do, and speeds |
+| `enhancements.md` | What it has that a real C65 doesn't |
+| `validation.md` | Programs that were tried |
+| `todo.md` | What is left to do |
+| `components` | Each part of `source/components`, and the fixes to the ROM's bugs (`rompatch.md`) |
+| `scripts` | `basic.py`, for writing BASIC on the PC, `makedisk.py` and others |
+| `development` | For whoever works on it : `aistatus.md` first |
+| `reference` | The C65's specification, and the board's manual |
 
 ## Acknowledgements
 

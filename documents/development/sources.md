@@ -1,0 +1,34 @@
+# Sources
+
+| Source | What was taken from it |
+| --- | --- |
+| Fred Bowen's C65 System Specification (`../reference/c65.txt`) | Registers, the DMA controller's modulo, the expansion RAM |
+| Olimex's demo code | The board's pins. `hardware.md` |
+
+## Code from elsewhere
+
+| | |
+| --- | --- |
+| `components/c65` (`c65_machine.c`, `c65_io.c`, `c65_fdc.c`, `c65_keyboard.c`), `vic3`, `cpu4510`, `dma` | Adapted from xemu's C65, by LGB (Gábor Lénárt), https://github.com/lgblgblgb/xemu. **GPL v2 or later** |
+| `components/cpu6502` | Partly from xemu |
+| `components/vic2e` | What it does started from xemu's |
+| `components/display/src/lt8912b.c`, `esp_lcd_lt8912b.h` | Espressif's HDMI bridge driver, Apache 2.0 |
+| `components/common/src/font.c` | The debugger's and menu's font, from the Neo6502 firmware, MIT |
+| `components/storage/src/usbkey.c` | By Veselin Sladkov and the owner. It has no licence notice |
+| TinyUSB, ESP-IDF, esp_codec_dev | Downloaded when building |
+
+## From the owner's other projects
+
+| | |
+| --- | --- |
+| `commodore-128`, at `dd5c228` | The shared parts, the runtime and build system, `cpu6502`, `via`, `vic2e`, `drive1541`, `cia`, `sid`, `roms` : as they are. `drives` : without the 1571's burst commands. `c65_c64memory.c`, `c65_c64.c`, `c65_c64video.c`, `c65_run.c`, the debugger, `control` and `source/c65` : changed for this machine |
+
+Which component was the better was looked at for each, as the reference says. The 4510, VIC-III, DMA controller and UART are only here.
+
+## The licence
+
+**GPL version 3** (`LICENSE`), with the parts by others in `NOTICE`, as the C128's. It was version 2 or later : version 3 is one of those, and Apache 2.0 doesn't go with version 2.
+
+## Before it is made public
+
+- **The C65's ROM is in the history** (`documents/reference/c65-system.rom`, taken out on 25th December 2026), and the repository on Codeberg has it.

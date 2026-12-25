@@ -35,11 +35,11 @@ build/%.prg: %.bas $(SCRIPTS)/basic.py
 
 runtime: $(PRG)
 	$(CONTROL) -r load $(PRG)
-	$(CONTROL) -r run
+	$(CONTROL) -r type 'run\n'
 
 board: $(PRG)
 	$(CONTROL) load $(PRG)
-	$(CONTROL) run
+	$(CONTROL) type 'run\n'
 
 clean:
 	rm -rf build

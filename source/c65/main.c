@@ -116,9 +116,9 @@ static void _Information(int item,const char **name,char *value) {
         case 4:     sprintf(value,"%02X",REG(0x16));break;
         case 5:     sprintf(value,"%02X",c65Memory[1]);break;
         case 6:     strcpy(value,(isC64 || cpu4510.slow) ? "1" : "3.5");break;
-        case 7: case 8: {                                                           // MAP's offset for each half, and its blocks
+        case 7: case 8: {                                                           // MAP for each half : which 8Ks (a digit), and the offset
             const uint8_t *m = &cpu4510.map[(item - 7) * 2];
-            if (isC64) strcpy(value,"-"); else sprintf(value,"%X%02X:%X",m[1] & 15,m[0],m[1] >> 4);
+            if (isC64) strcpy(value,"-"); else sprintf(value,"%02X%02X",m[1],m[0]);
             break;
         }
     }

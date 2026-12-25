@@ -1,0 +1,21 @@
+# Validation
+
+What has been tried, and what was seen. All on 25th December 2026, with C64 mode as it is since then.
+
+- **Running** : ticked when Claude has seen it work.
+- **User tested** : ticked by the owner, after trying it by hand.
+
+| Program | Mode | PC | Board | User tested | What was seen |
+| :--- | :--- | :---: | :---: | :---: | :--- |
+| BASIC 10 | C65 | ✓ | ✓ |  | Starts, and `PRINT 6*7` is 42 |
+| BASIC V2 | C64 | ✓ | ✓ |  | The same. `SYS 64738` restarts it (PC) |
+| `GO64` | C65 to C64 | ✓ |  |  | C64 mode's start up screen |
+| C64 mode as a real C65's (`-4510`) | C64 | ✓ |  |  | Starts, and lists a D64 |
+| Drives by the KERNAL | Both | ✓ |  |  | `DIRECTORY` and `LOAD"$",8` of a D64 |
+| The demo disk's menu | C65 | ✓ |  |  | `RUN "START"` lists the demos |
+| Nine demos : keyboard, modes, sprites, multiplex, music, blitter, hammer, mouse, sound | C65 | ✓ |  |  | Their first screens. Keys, joysticks and the mouse weren't tried in them, and nobody has listened |
+| hammer, multiplex, blitter | C65 |  | ✓ |  | They run. Speeds are in `limits.md`. Only hammer's picture was looked at |
+| Mayhem in Monsterland (`mayhemim.d64`) | C64, 1541 | ✓ | ✓ |  | PC : loaded by its own fast loader, to the first level, with the time counting down. Board : the introduction only |
+| Armalyte (`ARMALYTE.D64`) | C64, 1541 | ✓ |  |  | The introduction only |
+| Turrican (`turrican0.d64`) | C64, 1541 | ✓ |  |  | The introduction only |
+| The Windows version | Both | ✓ |  |  | Starts under Wine in C64 mode, and begins to load from the 1541 |

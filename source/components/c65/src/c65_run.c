@@ -22,7 +22,7 @@
 
 #define SEEN_US         (16000)                                                     // Faster than real : drawn this often,
 #define TURBO_PERCENT   (95)                                                        // Of a frame, for turbo. The rest is USB and so on
-#define LATE_US         (40000)                                                     // and when late, this often
+#define LATE_US         (80000)                                                     // and when late, at least this often
 
 static int speed = 1;
 static bool paused = false,drawNext = false;
@@ -119,8 +119,10 @@ bool C65Update(void) {
     if (isShowing) draw = false; else if (wasShowing) C65DrawNextFrame();
     wasShowing = isShowing;
     #endif
-    if (draw) { lastDrawn = now;statistics.drawn++; }
+    if (draw) statistics.drawn++;
     C65RunFrame(draw);
+    if (draw) lastDrawn = COMClockMicroseconds();                                   // (The VIC-III's can take 40ms to draw, so from
+                                                                                    // its end : then some are skipped, to keep up.)
     framesSince++;statistics.frames++;
     const int taken = COMClockMicroseconds() - now;
     statistics.busy += taken;

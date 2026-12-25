@@ -17,7 +17,7 @@
 //      while the DOS runs, ROM $0C000-$0CFFF at $C000.
 //
 //      The fixes are our own, written from the ROM's code : bugs others have found are
-//      described in documents/rompatch.md, with where they were found.
+//      described in documents/components/rompatch.md, with where they were found.
 //
 //      C65_ROM_PATCHES 0 (c65_module.h) turns them off : the ROM as Commodore left it.
 //
@@ -284,7 +284,7 @@ void C65PatchROM(uint8_t *rom) {
 
 // *******************************************************************************************
 //
-//      The drives (c65_drive.c) : the kernal's eight serial bus routines, in the C65's
+//      The drives (components/drives) : the kernal's eight serial bus routines, in the C65's
 //      kernal (at $C000 : ROM $2C000) and the C64's (ROM $2E000), become STA $D6Fn : RTS,
 //      n the routine (TALK LISTEN TKSA SECOND ACPTR CIOUT UNTLK UNLSN). Each would first
 //      call the C65's DOS, for its own drive, then go to the serial bus. These are not
