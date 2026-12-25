@@ -3,6 +3,7 @@
 What has been tried, and what was seen. All on 25th December 2026, with C64 mode as it is since then.
 
 - **Running** : ticked when Claude has seen it work.
+- The games were played for a few seconds each, with joystick moves that weren't aimed at anything. None was finished, and nobody has listened.
 - **User tested** : ticked by the owner, after trying it by hand.
 
 | Program | Mode | PC | Board | User tested | What was seen |
@@ -15,7 +16,11 @@ What has been tried, and what was seen. All on 25th December 2026, with C64 mode
 | The demo disk's menu | C65 | ✓ |  |  | `RUN "START"` lists the demos |
 | Nine demos : keyboard, modes, sprites, multiplex, music, blitter, hammer, mouse, sound | C65 | ✓ |  |  | Their first screens. Keys, joysticks and the mouse weren't tried in them, and nobody has listened |
 | hammer, multiplex, blitter | C65 |  | ✓ |  | They run. Speeds are in `limits.md`. Only hammer's picture was looked at |
-| Mayhem in Monsterland (`mayhemim.d64`) | C64, 1541 | ✓ | ✓ |  | PC : loaded by its own fast loader, to the first level, with the time counting down. Board : the introduction only |
-| Armalyte (`ARMALYTE.D64`) | C64, 1541 | ✓ |  |  | The introduction only |
-| Turrican (`turrican0.d64`) | C64, 1541 | ✓ |  |  | The introduction only |
+| Mayhem in Monsterland (`mayhemim.d64`) | C64, 1541 | ✓ | ✓ |  | PC : loaded by its own fast loader, to the first level, moving along it, and a life lost. Board : the same loader, to the first level, walking, at 50 frames a second and 72% of core 0 |
+| Armalyte (`ARMALYTE.D64`) | C64, 1541 | ✓ |  |  | The menus, the title and the first level, with waves of enemies. After End (RUN/STOP) for its documents, fire chooses the game |
+| Bubble Bobble (`bubblebo.d64`) | C64, 1541 | ✓ |  |  | The first round, bubbles and enemies moving, a life lost, 1,020 points. SPACE, End, SPACE, then 1 at the title |
+| Bubble Mania (`bubble.d64`) | C64, 1541 | ✓ |  |  | The player, the water rising and the score |
+| Last Ninja 2 (`lninja2a.d64`) | C64, 1541 | ✓ |  |  | Central Park, on the bandstand, walking, 1,500 points. The second disk wasn't used |
+| Rainbow Islands (`rainbowi.d64`) | C64, 1541 | ✓ |  |  | The first round, 400 points |
+| Turrican (`turrican0.d64`) | C64, 1541 | ✓ |  |  | The first level, 460 points and a life lost. After fire at the title it asks for the second disk, which was changed as it ran |
 | The Windows version | Both | ✓ |  |  | Starts under Wine in C64 mode, and begins to load from the 1541 |

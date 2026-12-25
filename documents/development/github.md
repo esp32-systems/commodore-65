@@ -1,8 +1,10 @@
 # GitHub, and putting it on the board
 
-**The repository isn't on GitHub.** It is https://codeberg.org/paulscottrobson/c65-emulator. `.github/workflows/build.yml` is the C128's, with this project's names, and is ready for when it is. It hasn't been run.
+The repository is https://github.com/esp32-systems/commodore-65. It is private. `gh` is signed in as `esp32-systems`.
 
-**Before it goes there** : the C65's ROM was in the repository until 25th December 2026, so it is still in its history (`documents/reference/c65-system.rom`). Take it out first. The owner decides.
+Each push to `main` has GitHub build the Linux and Windows versions, and the board's file (`.github/workflows/build.yml`).
+
+**The history was changed on 25th December 2026**, to take the C65's ROM out before it went there, so every commit has a new id. The older repository, https://codeberg.org/paulscottrobson/c65-emulator, still has the old history and the ROM. It is the remote `codeberg` here : don't push to it, or merge from it, as that would bring the ROM back.
 
 ## A release
 

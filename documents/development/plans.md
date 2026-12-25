@@ -24,4 +24,3 @@ The owner : "import the vic code and the c64 mode only floppy emulator from the 
 
 ## Put off till later
 
-- Whether to put it on GitHub, and take the ROM out of its history : the owner's to decide.

@@ -31,4 +31,4 @@ Which component was the better was looked at for each, as the reference says. Th
 
 ## Before it is made public
 
-- **The C65's ROM is in the history** (`documents/reference/c65-system.rom`, taken out on 25th December 2026), and the repository on Codeberg has it.
+- **The C65's ROM isn't here, or in the history** : it was taken out on 25th December 2026. The older repository on Codeberg still has it.

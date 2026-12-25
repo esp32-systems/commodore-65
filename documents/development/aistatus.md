@@ -10,11 +10,11 @@ A Commodore 65 emulator : 4510 CPU, VIC-III, two SIDs, two CIAs, DMA controller,
 
 Much of it follows xemu's C65 emulator (LGB, GPL v2 or later). The project is GPL so that code can be used : credit xemu in the header of any file adapted from it.
 
-The owner is Paul Robson. The repository is https://codeberg.org/paulscottrobson/c65-emulator (Codeberg, so `gh` doesn't work).
+The owner is Paul Robson. The repository is https://github.com/esp32-systems/commodore-65 (`github.md`).
 
 ## Where it is now
 
-- **Branch `reference`**, from `main`, has all of this, committed here and not pushed or merged. The owner decides.
+- Branch `reference` has all of this, and isn't merged into `main`. The owner decides.
 - It follows the reference design (`/aux/systems/common/reference.md`), whose pattern is `/aux/systems/commodore-128`. Most of the shared parts are copies of that project's.
 - C65 mode is the 4510 and VIC-III, as before. C64 mode is the C128's 6502, VIC-II and 1541.
 - It runs on the PC (Linux and Windows) and the board. `../validation.md` has what was tried.
