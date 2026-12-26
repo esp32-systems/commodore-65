@@ -2,7 +2,7 @@
 
 What has changed, newest first, from the commits (their ids are in brackets) ; `git log` has the details. Speeds are the board's.
 
-## 26th December 2026 : since version 1.0
+## 26th December 2026 : version 1.1
 
 - **The board's green LED flashes while something loads.**
 - **The VIA's timer 1 doesn't go off again after a one shot** if free running is turned on later, until the timer is written. The Oric's ROM showed it.
