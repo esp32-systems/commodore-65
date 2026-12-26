@@ -15,11 +15,6 @@ Outstanding work only. **When something is done, take it out of here.** As of 25
 - The menu, the debugger, 60Hz and 50Hz, a mouse, a gamepad and the UART.
 - `hammer` draws 17 frames a second, and drew 24 before : the C65's memory is in PSRAM now. Making room for it inside the chip would help.
 
-## For the owner
-
-- Listen to the sound, in both modes.
-- The old repository on Codeberg still has the C65's ROM, in its files and history. `development/github.md`.
-
 ## Later, if wanted
 
 - UART : synchronous mode, and line errors.
