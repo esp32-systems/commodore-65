@@ -1,17 +1,16 @@
 # To do
 
-Outstanding work only. **When something is done, take it out of here.** As of 25th December 2026.
+Outstanding work only. **When something is done, take it out of here.** As of 26th December 2026.
 
 ## On the PC
 
-- `source/scripts/control.py` : `d81 rm` and `d81 mv`, in the new version.
 - The demos' keys, and the joystick demo.
 
 ## On the board
 
 **Only when the owner says that it can be used.**
 
-- The menu, the debugger, 60Hz and 50Hz, a mouse, a gamepad and the UART.
+- 60Hz and 50Hz, a mouse, a gamepad and the UART.
 - `hammer` draws 17 frames a second, and drew 24 before : the C65's memory is in PSRAM now. Making room for it inside the chip would help.
 
 ## Later, if wanted
