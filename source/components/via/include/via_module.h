@@ -69,6 +69,7 @@ typedef struct {
     uint16_t t1Latch;
     uint32_t t1Until;                                                               // Cycles until timer 1 next times out.
     bool t1Armed,pb7;                                                               // One shot : flag not yet set. PB7 out.
+    bool t1Spent;                                                                   // A one shot has set it, so free running won't.
     uint8_t t2LatchLow;
     uint16_t t2Counter;
     bool t2Armed;

@@ -16,7 +16,9 @@
 //      Timer 1 : counts down from the value written ; the cycle after 0 it shows $FFFF and
 //      sets its flag, then reloads from the latch, so free running it times out every
 //      latch + 2 cycles (the first after latch + 1, from the write). One shot, it reloads
-//      and carries on counting too, but sets the flag (and PB7) only once per write.
+//      and carries on counting too, but sets the flag (and PB7) only once per write. Once it
+//      has, turning on free running doesn't set it again until the timer is written. (The
+//      Oric's ROM needs that, after CLOAD.)
 //
 //      Timer 2 : one shot, counts down, sets its flag once going past 0, then carries on
 //      from $FFFF. Counting pulses (ACR bit 5), it counts falling edges on PB6 and sets
@@ -138,12 +140,11 @@ static void _Sync(VIA *v,uint64_t now) {
         uint64_t past = d - v->t1Until;                                             // Cycles since the first time out.
         uint64_t count = 1 + past / period;                                         // Time outs.
         v->t1Until = period - (uint32_t)(past % period);
-        if (T1_FREE()) {
+        if (T1_FREE() && !v->t1Spent) {
             v->ifr |= VIA_INT_T1;
             if (count & 1) v->pb7 = !v->pb7;
-        } else if (v->t1Armed) {
-            v->ifr |= VIA_INT_T1;
-            v->pb7 = true;
+        } else if (!T1_FREE()) {
+            if (v->t1Armed) { v->ifr |= VIA_INT_T1;v->pb7 = true;v->t1Spent = true; }
             v->t1Armed = false;
         }
     }
@@ -317,7 +318,7 @@ void VIAWrite(VIA *v,int reg,uint8_t data,uint64_t now) {
             v->t1Latch = (v->t1Latch & 0x00FF) | (data << 8);
             v->t1Until = (uint32_t)v->t1Latch + 1;
             v->ifr &= ~VIA_INT_T1;
-            v->t1Armed = true;
+            v->t1Armed = true;v->t1Spent = false;
             if (v->acr & 0x80) v->pb7 = false;
             break;
         case VIA_T1LH:
@@ -378,7 +379,7 @@ uint32_t VIACyclesToInterrupt(VIA *v,uint64_t now) {
     _Sync(v,now);
     if (v->ifr & v->ier & 0x7F) return 0;
     uint32_t next = 0xFFFFFFFF;
-    if ((v->ier & VIA_INT_T1) && (T1_FREE() || v->t1Armed)) {
+    if ((v->ier & VIA_INT_T1) && (T1_FREE() ? !v->t1Spent : v->t1Armed)) {
         if (v->t1Until < next) next = v->t1Until;
     }
     if ((v->ier & VIA_INT_T2) && v->t2Armed && !T2_PULSES()) {
