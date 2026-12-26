@@ -2,6 +2,15 @@
 
 What has changed, newest first, from the commits (their ids are in brackets) ; `git log` has the details. Speeds are the board's.
 
+## 26th December 2026 : since version 1.0
+
+- **"Restart, and run "START"" works.** The menu's RETURN was still held as it typed, and it typed more than BASIC had room for.
+- **LOAD from the 1541 is quick** in C64 mode : the drive finds the file and opens it, and the rest is copied from the D64 in no time. "The 1541 loads" in the menu, and `-slowdrive`, make it a real one's speed.
+- **Everything can run flat out while the 1541 is used** ("Quick, flat out"), for games with their own loaders.
+- **Changing the speed to flat out no longer crashes** the PC version (a division by 0).
+- **The first joystick can have both ports** ("First joystick" in the menu). If there is a second gamepad, each has its own.
+- **In a list of files, a letter goes to the first name that starts with it**, and again to the next.
+
 ## 25th December 2026
 
 ### C64 mode is a C64
