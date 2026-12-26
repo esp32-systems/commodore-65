@@ -4,6 +4,7 @@ What has changed, newest first, from the commits (their ids are in brackets) ; `
 
 ## 26th December 2026 : since version 1.0
 
+- **The board's green LED flashes while something loads.**
 - **"Restart, and run "START"" works.** The menu's RETURN was still held as it typed, and it typed more than BASIC had room for.
 - **LOAD from the 1541 is quick** in C64 mode : the drive finds the file and opens it, and the rest is copied from the D64 in no time. "The 1541 loads" in the menu, and `-slowdrive`, make it a real one's speed.
 - **Everything can run flat out while the 1541 is used** ("Quick, flat out"), for games with their own loaders.

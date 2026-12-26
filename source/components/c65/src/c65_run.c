@@ -10,6 +10,7 @@
 // *******************************************************************************************
 
 #include <stdlib.h>
+#include "storage_module.h"
 #include "common_module.h"
 #include "sound_module.h"
 #include "display_module.h"
@@ -123,6 +124,7 @@ bool C65Update(void) {
     #endif
     if (draw) statistics.drawn++;
     C65RunFrame(draw);
+    if (C64IsOn() && D41IsBusy()) STGLoading();                                     // Flash the LED
     if (draw) lastDrawn = COMClockMicroseconds();                                   // (The VIC-III's can take 40ms to draw, so from
                                                                                     // its end : then some are skipped, to keep up.)
     framesSince++;statistics.frames++;
