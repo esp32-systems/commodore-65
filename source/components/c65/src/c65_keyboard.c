@@ -115,6 +115,8 @@ static const uint8_t typeSpecial[][2] = {
 
 static char typing[512];
 #define TYPE_WAIT       (10)                                                        // Frames the cursor must have been there
+#define KEYS_WAITING    (0xD0)                                                      // C65 mode : how many keys are in BASIC's buffer
+#define TYPE_PATIENCE   (300)                                                       // Frames : a program may use that for something else
 static int typeAt = -1,typeFrame = 0,typeWait = 0;                                  // -1 : not typing
 static bool waitForUp = false;                                                      // The menu's RETURN may still be down
 
@@ -140,6 +142,9 @@ static void _PressTyped(void) {
         const bool ready = C64IsOn() && c65Memory[0xCC] == 0 && c65Memory[0xC6] == 0;
         typeWait = (ready || !C64IsOn()) ? typeWait + 1 : 0;                        // A new line : BASIC must want it, if this is
         if (C64IsOn()) return;                                                      // C64 mode, where that is easily seen.
+    }
+    if (typeFrame == 0 && !C64IsOn() && c65Memory[KEYS_WAITING] != 0 && typeWait < TYPE_PATIENCE) { // BASIC's buffer only holds 10, and it
+        typeWait++;return;                                                          // doesn't look until it has started
     }
     typeWait = 0;
     if (typeFrame < TYPE_FRAMES) {
