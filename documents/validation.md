@@ -28,3 +28,7 @@ What has been tried, and what was seen. All on 25th December 2026, with C64 mode
 ## Relative files
 
 `python3 source/tests/relative.py`, on the PC, 26th December 2026 : all right. BASIC makes files in a directory and in each kind of image, with records of 33 to 254 bytes and up to 3000 of them, writes in any order, changes part of a record, reads them back, and copies them. Then a checker that uses nothing of the emulator's reads the image as the disk's format says : the chain, the side sectors, the 1581's super side sector, the block map, and every record. It wasn't compared with a real drive, or VICE.
+
+## The UART
+
+`python3 source/tests/uart.py`, on the PC, 26th December 2026 : right. BASIC sends a line and sends back what arrives, one higher, and so does a program through the registers at 19200 baud. On the board it hasn't been tried since version 1.0.

@@ -4,7 +4,6 @@ Outstanding work only. **When something is done, take it out of here.** As of 25
 
 ## On the PC
 
-- The UART, since the runtime became the C128's.
 - `source/scripts/control.py` : `d81 rm` and `d81 mv`, in the new version.
 - The demos' keys, and the joystick demo.
 
