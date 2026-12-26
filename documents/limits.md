@@ -50,7 +50,7 @@ It is the C128's 6502 core, VIC and 1541, in the C65's own memory, with the C64 
 ## Drives, other than the 1541
 
 - Units 8-11 are like an SD2IEC : the KERNAL's serial bus routines are caught, and the emulator does what the drive would. D64, D71 and D81 images, or a directory.
-- The C65's own DOS and its F011 controller aren't used (the controller is still there, with no disk). HEADER, BACKUP, COPY and the DOS's other commands aren't done, nor REL files.
+- The C65's own DOS and its F011 controller aren't used (the controller is still there, with no disk). HEADER, RENAME, COPY, SCRATCH and relative files work. BACKUP and the DOS's other commands don't.
 - A program with its own fast loader doesn't work with these.
 
 ## DMA controller

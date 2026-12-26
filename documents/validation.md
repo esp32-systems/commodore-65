@@ -24,3 +24,7 @@ What has been tried, and what was seen. All on 25th December 2026, with C64 mode
 | Rainbow Islands (`rainbowi.d64`) | C64, 1541 | ✓ |  |  | The first round, 400 points |
 | Turrican (`turrican0.d64`) | C64, 1541 | ✓ |  |  | The first level, 460 points and a life lost. After fire at the title it asks for the second disk, which was changed as it ran |
 | The Windows version | Both | ✓ |  |  | Starts under Wine in C64 mode, and begins to load from the 1541 |
+
+## Relative files
+
+`python3 source/tests/relative.py`, on the PC, 26th December 2026 : all right. BASIC makes files in a directory and in each kind of image, with records of 33 to 254 bytes and up to 3000 of them, writes in any order, changes part of a record, reads them back, and copies them. Then a checker that uses nothing of the emulator's reads the image as the disk's format says : the chain, the side sectors, the 1581's super side sector, the block map, and every record. It wasn't compared with a real drive, or VICE.

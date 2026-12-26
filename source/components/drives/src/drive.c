@@ -38,6 +38,7 @@
 #include "common_module.h"
 #include "storage_module.h"
 #include "drives_module.h"
+#include "relative.h"
 
 #define FIRST_UNIT      (8)
 #define CHANNELS        (16)
@@ -56,7 +57,7 @@
 #define TYPE_REL        (4)
 #define TYPE_DIR        (6)
 
-enum { CH_CLOSED,CH_BUFFER,CH_HOSTREAD,CH_HOSTWRITE,CH_IMGREAD,CH_IMGWRITE,CH_DIRECT };
+enum { CH_CLOSED,CH_BUFFER,CH_HOSTREAD,CH_HOSTWRITE,CH_IMGREAD,CH_IMGWRITE,CH_DIRECT,CH_RELATIVE };
 
 typedef struct {
     int mode;                                                                       // CH_xxx
@@ -68,6 +69,7 @@ typedef struct {
     int firstTrack,firstSector,blocks;                                              // the one being written ; and its
     IMGDIRPOS entryPos;uint8_t entry[32];                                           // directory entry, when writing.
     uint8_t block[256];
+    RELFILE *relative;                                                              // Both read and written
 } CHANNEL;
 
 typedef struct {
@@ -192,6 +194,20 @@ static bool _IsImageName(const char *name) {
 //
 // *******************************************************************************************
 
+/**
+ * @brief      Set the status for something done to a relative file.
+ *
+ * @param      u      The unit
+ * @param[in]  error  REL_xxx, or 0
+ */
+static void _RelativeStatus(UNIT *u,int error) {
+    static const struct { int code;const char *text; } all[] = {
+        { 0," OK" },{ REL_CANTREAD," READ ERROR" },{ REL_CANTWRITE," WRITE PROTECT ON" },{ REL_NOTPRESENT," RECORD NOT PRESENT" },
+        { REL_OVERFLOW," OVERFLOW IN RECORD" },{ REL_TOOLARGE," FILE TOO LARGE" },{ REL_FULL," DISK FULL" }
+    };
+    for (size_t i = 0;i < sizeof(all) / sizeof(all[0]);i++) if (all[i].code == error) _Status(u,error,all[i].text,0,0);
+}
+
 //
 //      A file on the storage, as a directory entry : .prg .seq .usr shown without it.
 //
@@ -208,6 +224,7 @@ static void _HostInfo(const FSOBJECTINFO *info,FILEINFO *f) {
         if (strcasecmp(ext,"prg") == 0) name[n-4] = '\0';
         else if (strcasecmp(ext,"seq") == 0) { name[n-4] = '\0';f->type = TYPE_SEQ; }
         else if (strcasecmp(ext,"usr") == 0) { name[n-4] = '\0';f->type = TYPE_USR; }
+        else if (strcasecmp(ext,"rel") == 0) { name[n-4] = '\0';f->type = TYPE_REL; }
     }
     f->nameLength = _ToPetscii(name,f->name,NAME_SIZE);
     strcpy(f->host,info->name);
@@ -447,6 +464,11 @@ static int _ReadChannel(UNIT *u,CHANNEL *c,bool *eoi) {
         *eoi = c->pos == 255;c->pos = (c->pos + 1) & 255;
         return b;
     }
+    if (c->mode == CH_RELATIVE) {
+        const int b = RELRead(c->relative,eoi);
+        if (b < 0) _RelativeStatus(u,REL_NOTPRESENT);
+        return b;
+    }
     if (c->mode != CH_BUFFER && c->mode != CH_HOSTREAD && c->mode != CH_IMGREAD) return -1;
     if (c->ended) return -1;
     while (c->pos >= c->len) {                                                      // (An empty block : the next.)
@@ -482,6 +504,9 @@ static void _WriteChannel(UNIT *u,CHANNEL *c,uint8_t b) {
             return;
         }
         c->block[c->len++] = b;
+    } else if (c->mode == CH_RELATIVE) {
+        const int error = RELWrite(c->relative,b);
+        if (error != 0) _RelativeStatus(u,error);
     }
 }
 
@@ -492,6 +517,9 @@ static void _CloseChannel(UNIT *u,CHANNEL *c) {
             break;
         case CH_HOSTREAD:
             FSClose(c->handle);
+            break;
+        case CH_RELATIVE:
+            RELClose(c->relative);c->relative = NULL;
             break;
         case CH_HOSTWRITE:
             if (c->len > 0) FSWrite(c->handle,c->block,c->len);
@@ -518,6 +546,57 @@ static void _CloseAll(UNIT *u) {
 //                                          OPEN
 //
 // *******************************************************************************************
+
+/**
+ * @brief      Open a relative file, or make it. The status says if it can't be.
+ *
+ * @param      u        The unit
+ * @param      c        The channel
+ * @param[in]  name     The name, PETSCII
+ * @param[in]  length   Its length
+ * @param[in]  record   How long a record is : 0 for one that is there already
+ */
+static void _OpenRelative(UNIT *u,CHANNEL *c,const uint8_t *name,int length,int record) {
+    FILEINFO f;
+    int error = 0;
+    char path[PATH_SIZE];
+    const bool exists = _Find(u,name,length,true,&f);
+    if (exists && f.type != TYPE_REL) { _Status(u,64," FILE TYPE MISMATCH",0,0);return; }
+    if (!exists && record == 0) { _Status(u,62," FILE NOT FOUND",0,0);return; }
+    if (record > REL_LONGEST) { _RelativeStatus(u,REL_OVERFLOW);return; }
+    if (!exists && (length == 0 || _HasWildcard(name,length))) { _Status(u,33," SYNTAX ERROR",0,0);return; }
+    if (exists && u->inImage) c->relative = RELOpenImage(&u->image,&f.pos,f.entry,record,&error);
+    else if (exists) { _Join(path,u->dir,f.host);c->relative = RELOpenFile(path,record,&error); }
+    else if (u->inImage) c->relative = RELCreateImage(&u->image,name,length,record,&error);
+    else {
+        char host[NAME_SIZE+8];
+        _ToHost(name,length,host,NAME_SIZE);strcat(host,".rel");
+        _Join(path,u->dir,host);
+        c->relative = RELCreateFile(path,record,&error);
+    }
+    if (c->relative != NULL) c->mode = CH_RELATIVE;
+    _RelativeStatus(u,error);
+}
+
+/**
+ * @brief      P : go to a record, and a byte in it : "P" channel low high byte. The bytes aren't text.
+ */
+static void _Position(UNIT *u,const uint8_t *text,int length) {
+    if (length > 3 && text[length - 1] == 0x0D) length--;                           // PRINT#'s
+    if (length < 2) { _Status(u,30," SYNTAX ERROR",0,0);return; }
+    CHANNEL *c = &u->channels[text[1] & 15];
+    if (c->mode != CH_RELATIVE) { _Status(u,70," NO CHANNEL",0,0);return; }
+    const int record = (length > 2 ? text[2] : 1) | (length > 3 ? text[3] << 8 : 0);
+    _RelativeStatus(u,RELPosition(c->relative,record,length > 4 ? text[4] : 1));
+}
+
+/**
+ * @brief      Give back all the sectors that a file in an image has.
+ */
+static void _FreeFile(UNIT *u,const uint8_t *entry) {
+    IMGFreeChain(&u->image,entry[3],entry[4]);
+    if ((entry[2] & 7) == TYPE_REL) IMGFreeChain(&u->image,entry[0x15],entry[0x16]); // (The side sectors)
+}
 
 //
 //      Open a file to read.
@@ -571,7 +650,7 @@ static void _OpenWrite(UNIT *u,CHANNEL *c,const uint8_t *name,int length,int typ
     }
     if (append) { _Status(u,31," SYNTAX ERROR",0,0);return; }                       // (Not in images.)
     if (exists) {                                                                   // @ : the old one goes.
-        IMGFreeChain(&u->image,f.entry[3],f.entry[4]);
+        _FreeFile(u,f.entry);
         f.entry[2] = 0;
         IMGDirectoryUpdate(&u->image,&f.pos,f.entry);
     }
@@ -624,20 +703,27 @@ static void _Open(UNIT *u,int channel,uint8_t *name,int length) {
     if (colon >= 0) i = colon + 1;
     int end = i;
     while (end < length && name[end] != ',') end++;
-    int type = -1;char mode = (channel == 1) ? 'W' : 'R';
+    int type = -1,record = 0;char mode = (channel == 1) ? 'W' : 'R';
     for (int j = end;j < length;j++) {                                              // ,P ,S ,U ,L and ,R ,W ,A
         if (name[j] != ',' || j + 1 >= length) continue;
         switch (_Fold(name[j+1])) {
             case 'P':   type = TYPE_PRG;break;
             case 'S':   type = TYPE_SEQ;break;
             case 'U':   type = TYPE_USR;break;
-            case 'L':   type = TYPE_REL;break;
+            case 'L':   type = TYPE_REL;                                            // Then a comma, and a byte
+                        if (j + 3 < length && name[j+2] == ',') { record = name[j+3];j += 3; }
+                        break;
             case 'R':   mode = 'R';break;
             case 'W':   mode = 'W';break;
             case 'A':   mode = 'A';break;
         }
     }
-    if (type == TYPE_REL) { _Status(u,64," FILE TYPE MISMATCH",0,0);return; }       // (Relative files : not done.)
+    if (type == TYPE_REL) { _OpenRelative(u,c,name + i,end - i,record);return; }
+    FILEINFO f;                                                                     // One can be opened without the L.
+    if (channel > 1 && type < 0 && mode == 'R' && _Find(u,name + i,end - i,true,&f) && f.type == TYPE_REL) {
+        _OpenRelative(u,c,name + i,end - i,0);
+        return;
+    }
     if (channel <= 1 && type < 0) type = TYPE_PRG;
     if (mode == 'R') {
         _OpenRead(u,c,name + i,end - i,(channel == 0) ? -1 : type);
@@ -723,7 +809,7 @@ static int _Scratch(UNIT *u,const uint8_t *name,int length) {
     FILEINFO f;
     while (count < 1000 && _Find(u,name,length,true,&f)) {
         if (u->inImage) {
-            IMGFreeChain(&u->image,f.entry[3],f.entry[4]);
+            _FreeFile(u,f.entry);
             f.entry[2] = 0;
             IMGDirectoryUpdate(&u->image,&f.pos,f.entry);
         } else {
@@ -798,6 +884,20 @@ static void _Copy(UNIT *u,const uint8_t *arg,int length) {
         for (at = start;at < length && arg[at] != ',';) at++;
         FILEINFO f;
         if (!_Find(u,arg + start,at - start,true,&f)) { _CloseChannel(u,&to);_Status(u,62," FILE NOT FOUND",0,0);return; }
+        if (f.type == TYPE_REL && to.mode == CH_CLOSED) {                           // It has its records' length too.
+            _OpenRelative(u,&from,arg + start,at - start,0);
+            if (from.mode == CH_CLOSED) return;
+            FILEINFO g;
+            if (_Find(u,arg,newLength,false,&g)) { _CloseChannel(u,&from);_Status(u,63," FILE EXISTS",0,0);return; }
+            _OpenRelative(u,&to,arg,newLength,RELLength(from.relative));
+            const int error = (to.mode == CH_CLOSED) ? 0 : RELCopy(from.relative,to.relative);
+            const bool isMade = to.mode != CH_CLOSED;
+            _CloseChannel(u,&from);_CloseChannel(u,&to);
+            if (isMade && error != 0) _Scratch(u,arg,newLength);                    // (Not half of it.)
+            if (isMade) _RelativeStatus(u,error);
+            return;
+        }
+        if (f.type == TYPE_REL) { _CloseChannel(u,&to);_Status(u,64," FILE TYPE MISMATCH",0,0);return; }
         if (to.mode == CH_CLOSED) {
             _OpenWrite(u,&to,arg,newLength,f.type,false,false);
             if (to.mode == CH_CLOSED) return;                                       // (It says why.)
@@ -818,6 +918,7 @@ static void _Command(UNIT *u,uint8_t *text,int length) {
         _OK(u);
         return;
     }
+    if (length > 1 && text[0] == 'P') { _Position(u,text,length);return; }          // (Bytes too)
     while (length > 0 && (text[length-1] == 0x0D || text[length-1] == ' ')) length--;
     if (length == 0) return;
     int colon = -1;
@@ -873,7 +974,8 @@ static void _Command(UNIT *u,uint8_t *text,int length) {
             _ToHost(arg,eq,host,NAME_SIZE);
             const char *dot = strrchr(f.host,'.');                                  // Keep a .prg .seq .usr
             if (dot != NULL && strlen(dot) == 4 && f.type != TYPE_DIR &&
-                    (strcasecmp(dot,".prg") == 0 || strcasecmp(dot,".seq") == 0 || strcasecmp(dot,".usr") == 0)) strcat(host,dot);
+                    (strcasecmp(dot,".prg") == 0 || strcasecmp(dot,".seq") == 0 || strcasecmp(dot,".usr") == 0 ||
+                    strcasecmp(dot,".rel") == 0)) strcat(host,dot);
             _Join(from,u->dir,f.host);_Join(to,u->dir,host);
             if (FSRename(from,to) < 0) { _Status(u,62," FILE NOT FOUND",0,0);return; }
         }
@@ -1008,6 +1110,9 @@ uint8_t DRVTrap(int function,uint8_t a,uint8_t *st) {
                     _Command(u,u->command,u->commandLength);
                     _Log(u,"command",15,u->command,u->commandLength);
                     u->commandLength = 0;
+                } else if (listenChannel >= 0 && listenCode == 0x60 && u->channels[listenChannel].mode == CH_RELATIVE) {
+                    const int error = RELEndWrite(u->channels[listenChannel].relative); // What was sent is a whole record.
+                    if (error != 0) _RelativeStatus(u,error);
                 }
             }
             listener = -1;
