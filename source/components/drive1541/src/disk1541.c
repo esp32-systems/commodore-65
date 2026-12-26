@@ -53,6 +53,13 @@ static uint8_t *_Sector(int track,int sector) {
 bool DSKInitialise(void) { return true; }
 void DSKClose(void) { DSKSave();free(image);image = NULL; }
 bool DSKIsIn(void) { return image != NULL; }
+bool DSKReadSector(int track,int sector,uint8_t *data) {
+    if (image == NULL || isG64 || track < 1 || track > tracks || sector >= _Sectors(track)) return false;
+    const uint8_t *from = _Sector(track,sector);
+    if (from + 256 > image + imageSize) return false;
+    memcpy(data,from,256);
+    return true;
+}
 bool DSKIsChanged(void) { return isChanged; }
 
 /**

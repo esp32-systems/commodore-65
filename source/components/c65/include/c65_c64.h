@@ -39,6 +39,7 @@ void C64MemoryStart(void);
 uint8_t C64Port(void);                                                              // What $0001 puts out
 uint8_t C64Peek(uint16_t a);                                                        // As the 6510 sees it, but not the chips
 void C64Poke(uint16_t a,uint8_t d);
+void C64Store(uint16_t a,uint8_t d);                                                // As an instruction does
 void C64CPUReset(void);
 int C64CPUExecute(int cycles);
 
@@ -62,6 +63,8 @@ void C64AdjustTurbo(int taken,int most);
 int C64FrameCycle(void);
 
 //      c65_patches.c : the C64 KERNAL's serial routines
+#define C64_LOAD_LOOP   (0xF4F3)                                                    // In the KERNAL : LOAD's, once it has the address,
+#define C64_LOAD_DONE   (0xF528)                                                    // and after it
 #define C64_CATCH       (0x02)                                                      // What jams the 6510, in place of each
 typedef enum { C64_SERIAL_C65,C64_SERIAL_CAUGHT,C64_SERIAL_REAL } C64SERIAL;        // The 4510's, caught, or left alone
 void C65PatchC64(C64SERIAL how);

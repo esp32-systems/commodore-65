@@ -157,6 +157,7 @@ uint8_t C64Peek(uint16_t a) {
     const uintptr_t p = map->read[a >> 10];
     return (p != 0) ? *(uint8_t *)(p + a) : c65Memory[a];
 }
+void C64Store(uint16_t a,uint8_t d) { _Write(a,d,0); }                              // As an instruction would
 void C64Poke(uint16_t a,uint8_t d) { if (a < 2) _WritePort(a,d); else c65Memory[a] = d; }
 
 /**

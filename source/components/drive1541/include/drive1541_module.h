@@ -32,5 +32,7 @@ void D41SetBus(uint8_t lines,int64_t now);                                      
 uint8_t D41GetBus(int64_t now);                                                     // What is low : waits for the drive to get there
 void D41Advance(int64_t now);                                                       // It can run up to now. Call it at each line
 bool D41IsBusy(void);                                                               // It is being used
+bool D41FileStart(int *track,int *sector);                                          // Where the last file it opened is, if that can be read
+bool D41ReadSector(int track,int sector,uint8_t *data);                             // From the image, in no time. D64s only
 void D41Update(void);                                                               // Once a frame : saves the disk, if it was written
 uint32_t D41Position(void);                                                         // For looking at : half track, and flags

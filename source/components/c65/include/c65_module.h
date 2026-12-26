@@ -50,6 +50,9 @@ void C65SetOnly4510(bool only);                                                 
 bool C65GetOnly4510(void);
 void C65SetReal1541(bool on);                                                       // Have one, in C64 mode, for a D64 or G64
 bool C65GetReal1541(void);
+enum { C65_LOAD_REAL,C65_LOAD_QUICK,C65_LOAD_FLAT_OUT };                            // Its speed : a real one's, or LOAD is quick, or
+void C65Set1541Loading(int how);                                                    // also everything is flat out while it is used
+int C65Get1541Loading(void);
 void C65DiskChanged(void);                                                          // What is in drive 8 is something else
 void C65SetTurbo(bool on);                                                          // Only the CPU is faster (also POKE 0,65)
 bool C65GetTurbo(void);

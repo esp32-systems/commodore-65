@@ -16,6 +16,7 @@
 #include "c65_module_local.h"
 #include "c65_c64.h"
 #include "vic3_module.h"
+#include "drive1541_module.h"
 #ifdef CPU_DEBUGGER
 #include "cpu_debugger.h"
 #endif
@@ -85,7 +86,8 @@ void C65Starting(bool on) { startingFrames = on ? READY_FRAMES : 0; }
 static int _Speed(void) {
     if (busyFrames > 0) busyFrames--;
     if (startingFrames > 0 && --startingFrames % LOOK_EVERY == 0 && C65IsReady()) startingFrames = 0;
-    if (busyFrames == 0 && startingFrames == 0) return speed;
+    const bool isDrive = C64IsOn() && C65Get1541Loading() == C65_LOAD_FLAT_OUT && D41IsBusy();
+    if (busyFrames == 0 && startingFrames == 0 && !isDrive) return speed;
     _StartAgain();
     return 0;
 }
@@ -103,7 +105,7 @@ bool C65Update(void) {
     if (isFrameDue) { speedNow = _Speed();isFrameDue = false; }                     // (Once a frame)
     if (speedNow != 0) {
         const uint64_t frameTime = C65_FRAME * 1000000ULL / C65_CLOCK;
-        uint64_t due = startTime + framesSince * C65_FRAME * 1000000ULL / C65_CLOCK / speed;
+        uint64_t due = startTime + framesSince * C65_FRAME * 1000000ULL / C65_CLOCK / speedNow;
         if (now < due) return false;
         if (now - due > frameTime * 10) { _StartAgain();due = now; }                // Far too late : start again from here.
         _KeepInStep(due,frameTime);
@@ -126,7 +128,7 @@ bool C65Update(void) {
     framesSince++;statistics.frames++;
     const int taken = COMClockMicroseconds() - now;
     statistics.busy += taken;
-    if (speedNow != 0) C65AdjustTurbo(taken,C65_FRAME * 1000000ULL / C65_CLOCK / speed * TURBO_PERCENT / 100);
+    if (speedNow != 0) C65AdjustTurbo(taken,C65_FRAME * 1000000ULL / C65_CLOCK / speedNow * TURBO_PERCENT / 100);
     if (framesLeft != 0) framesLeft--;
     return true;
 }

@@ -394,4 +394,6 @@ void C65PatchC64(C64SERIAL how) {
         if (how == C64_SERIAL_REAL) memcpy(used,jump,3); else memcpy(used,store,4);
         if (how == C64_SERIAL_CAUGHT) used[0] = C64_CATCH;
     }
+    uint8_t *loop = rom + C64_LOAD_LOOP;                                            // LOAD's loop, for a 1541 : LDA #$FD : AND $90
+    if (loop[1] == 0xFD && loop[2] == 0x25 && loop[3] == 0x90) loop[0] = (how == C64_SERIAL_REAL) ? C64_CATCH : 0xA9;
 }

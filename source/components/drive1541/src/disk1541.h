@@ -23,4 +23,5 @@ bool DSKIsIn(void);
 int DSKReadTrack(int halfTrack,uint8_t *track);                                     // Its size in bytes (0 is track 1)
 void DSKWriteTrack(int halfTrack,const uint8_t *track,int size);
 bool DSKIsChanged(void);
+bool DSKReadSector(int track,int sector,uint8_t *data);                              // As it is in a D64 : false for a G64
 void DSKSave(void);                                                                 // Write the file, if it is changed

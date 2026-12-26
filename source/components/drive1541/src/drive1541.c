@@ -544,6 +544,22 @@ uint8_t KEEPINRAM(D41GetBus)(int64_t time) {
 }
 
 /**
+ * @brief      Where the last file that its DOS opened begins : it keeps that for LOAD"*".
+ *
+ * @return     false if the image isn't up to date, as what is under the head has been written to.
+ */
+#define DOS_TRACK       (0x7E)
+#define DOS_SECTOR      (0x26F)
+
+bool D41FileStart(int *track,int *sector) {
+    if (!exists || trackWritten || writing) return false;
+    *track = ram[DOS_TRACK];*sector = ram[DOS_SECTOR];
+    return *track != 0;
+}
+
+bool D41ReadSector(int track,int sector,uint8_t *data) { return exists && DSKReadSector(track,sector,data); }
+
+/**
  * @brief      Save the disk a while after it was last written to.
  */
 void D41Update(void) {

@@ -14,6 +14,7 @@
 //          -c65 -c64           Start in this mode (otherwise the menu's)
 //          -4510               C64 mode as a real C65's : its 4510 and VIC-III, not a C64
 //          -turbo              The CPU as fast as it will go
+//          -slowdrive          C64 mode's 1541 LOADs as slowly as a real one
 //          -fastdrive          C64 mode's drive 8 isn't a 1541, so is faster
 //          -8580               The newer SIDs
 //          -8 -9 -10 -11 <what>  What is in that drive : a D64, D71 or D81, or a directory, on the storage
@@ -66,6 +67,7 @@ static void _Options(void) {
         #ifdef CPU_DEBUGGER
         if (strcmp(option,"-debug") == 0) DBGStartStopped();
         #endif
+        if (strcmp(option,"-slowdrive") == 0) C65Set1541Loading(C65_LOAD_REAL);
         if (strcmp(option,"-fastdrive") == 0) C65SetReal1541(false);
         if (strcmp(option,"-8580") == 0) SETSet8580(1);
         if (strcmp(option,"-turbo") == 0) C65SetTurbo(true);

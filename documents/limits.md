@@ -36,7 +36,7 @@ It is the C128's 6502 core, VIC and 1541, in the C65's own memory, with the C64 
 - The ROM is the C65's, whose BASIC and KERNAL differ from a C64's in a few places. A program that adds the ROM up will say that it is bad.
 - A program that jumps through the reset vector goes to C65 mode, as it would on a C65.
 - No cartridges.
-- A real 1541 is as slow as it was : about 400 bytes a second. The menu can turn it off. It is only unit 8, and only for a D64 or G64. Its disk is saved a second after it was last written to.
+- A real 1541 is as slow as it was : about 400 bytes a second. LOAD isn't, from a D64 (not a G64, a directory or VERIFY) : its data comes from the image, once the drive has opened the file. The menu can turn it off. It is only unit 8, and only for a D64 or G64. Its disk is saved a second after it was last written to.
 - Turbo : the VIC doesn't stop the CPU at bad lines or for sprites. Programs that count cycles don't work in it.
 
 ## Sound (SID)

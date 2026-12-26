@@ -274,9 +274,55 @@ void C64WriteIO(uint16_t a,uint8_t d) { _WriteChip(a,d,0); }
 static const C64CHIPS chips = { _ReadChip,_WriteChip,_Changed };
 
 //
+//      LOAD from the 1541. The drive has found the file and opened it, and sent its address, all as a real one does.
+//      Then the rest is copied from the image, and the KERNAL closes the file. So the drive is left as it would be, for a
+//      loader that comes next. It isn't for a directory, VERIFY, or a G64.
+//
+#define MOST_SECTORS    (802)
+
+static int loading1541 = C65_LOAD_QUICK;
+void C65Set1541Loading(int how) { loading1541 = how; }
+int C65Get1541Loading(void) { return loading1541; }
+
+static bool _QuickLoad(void) {
+    uint8_t data[256];
+    int track,sector;
+    const uint8_t *zero = c65Memory;
+    if (zero[0x93] != 0 || (zero[0xBA] & 0x1F) != 8 || C64Peek(zero[0xBB] | (zero[0xBC] << 8)) == '$') return false;
+    if (!D41FileStart(&track,&sector) || !D41ReadSector(track,sector,data)) return false;
+    const bool own = zero[0xAE] == data[2] && zero[0xAF] == data[3];                // Its own address, or the one asked for
+    if (!own && (zero[0xAE] != zero[0xC3] || zero[0xAF] != zero[0xC4])) return false;
+    if (data[0] == 0 && data[1] < 4) return false;
+    uint8_t next[256];                                                              // Is all of it there ? Nothing is changed if not
+    int t = data[0],s = data[1],count = 1;
+    while (t != 0) {
+        if (++count > MOST_SECTORS || !D41ReadSector(t,s,next)) return false;
+        t = next[0];s = next[1];
+    }
+    for (int from = 4;;from = 2) {
+        const int last = (data[0] == 0) ? data[1] : 255;
+        for (int i = from;i <= last;i++) {
+            C64Store(zero[0xAE] | (zero[0xAF] << 8),data[i]);                       // (As the KERNAL does : it can load over these)
+            if (++c65Memory[0xAE] == 0) c65Memory[0xAF]++;
+        }
+        if (data[0] == 0) break;
+        D41ReadSector(data[0],data[1],data);
+    }
+    c65Memory[0x90] |= 0x40;                                                        // The end of the file
+    return true;
+}
+
+//
 //      The KERNAL's serial routines, caught : each starts with an instruction that jams the 6510.
 //
 static void _Trapped(void) {
+    if (cpu6510.pc == C64_LOAD_LOOP && C64Peek(cpu6510.pc) == C64_CATCH) {
+        cpu6510.jammed = false;
+        if (loading1541 != C65_LOAD_REAL && _QuickLoad()) { cpu6510.pc = C64_LOAD_DONE;return; }
+        cpu6510.a = 0xFD;cpu6510.pc += 2;                                           // LDA #$FD, which was there
+        cpu6510.p = (cpu6510.p & ~M65_P_Z) | M65_P_N;
+        return;
+    }
     for (int i = 0;i < 8;i++) {
         if (cpu6510.pc != c65DriveTraps[1][i] || C64Peek(cpu6510.pc) != C64_CATCH) continue;
         uint8_t st;

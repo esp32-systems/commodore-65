@@ -84,6 +84,7 @@ static const struct {
     { "display",50,60,SETGetDisplay,SETSetDisplay },
     { "only4510",0,1,_GetReal65,_SetReal65 },                                       // C64 mode is a real C65's
     { "turbo",0,1,_GetTurbo,_SetTurbo },
+    { "loading1541",0,2,C65Get1541Loading,C65Set1541Loading },                      // As a real one, quick LOAD, and flat out too
     { "real1541",0,1,_GetReal,_SetReal },                                           // In C64 mode
     { "sid8580",0,1,SETGet8580,SETSet8580 },
     { "volume",0,100,SETGetVolume,SETSetVolume },
