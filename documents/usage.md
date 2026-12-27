@@ -156,7 +156,9 @@ It is always there : **Scroll Lock** stops the C65 and shows it, and Scroll Lock
 | F9 | stopped | Set the breakpoint at the code address, or clear it |
 | F2 | stopped | The code address back to the PC |
 | 0-9, A-F | stopped | Type a code address, a hex digit at a time |
+| F3, then F4 and F6 | stopped | The memory is a page of the RAM, and the one before or after |
 | Shift or Ctrl + 0-9, A-F | stopped | Type the memory address |
+| Up, Down | stopped | The memory, a screenful back or on |
 | Tab (held) | stopped | Show the C65's screen |
 | F1 | stopped | Reset the C65 |
 
@@ -171,7 +173,7 @@ There is one breakpoint. Memory and addresses are as the CPU sees them now (MAP 
 
 ## Controlling it from the PC
 
-`source/scripts/control.py -h` lists what it can do : copy files, make and change disks, press keys, take pictures, read memory and measure. `-r` is for the PC version, started with `-control`.
+`source/scripts/control.py` controls the emulator from a PC while it runs : the board, over its USB-C cable, or with `-r` the PC version, if that was started with `-control`. It copies files, starts programs, presses keys, takes pictures, reads and changes memory, and measures the speed. [control.md](control.md) has all its commands, as `-h` does.
 
 ```
 control.py newdisk games.d81 "GAMES" 01        a new disk
