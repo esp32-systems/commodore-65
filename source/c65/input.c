@@ -74,6 +74,7 @@ void INPUpdate(void) {
     int32_t x,y,buttons;
     const bool isMouse = HIDGetMouseMovement(&x,&y);
     HIDGetMouseStatus(NULL,NULL,&buttons);
+    buttons = (buttons & 1) | ((buttons & 4) >> 1) | ((buttons & 2) << 1);      // Here 2 is the right one, and 4 the middle one.
     KEYSetMouse(isMouse ? mousePort - 1 : -1,x / MOUSE_SLOWER,-y / MOUSE_SLOWER,(buttons & 1) != 0,(buttons & 2) != 0);
     if (turboWanted) { turboWanted = false;C65SetTurbo(!C65GetTurbo()); }
     if (resetWanted) { resetWanted = false;INPStart(SETGetStart()); }
