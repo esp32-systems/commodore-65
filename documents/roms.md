@@ -4,7 +4,7 @@ The C65 needs two. Neither is built in.
 
 ## Where they go
 
-**`/roms/commodore-65/` on the SD card**, each as a file of its own, with the name it has below. Make the two directories, and put them there. There is nothing to build or join.
+**`/commodore-65/system/` on the SD card**, each as a file of its own, with the name it has below. Make the two directories, and put them there. There is nothing to build or join.
 
 - If either is missing, or is the wrong size, the display lists it. It starts by itself when they are both there.
 - Or put them in `build/roms/commodore-65` on the PC (below), and send them to a board that is running, even one that is waiting for them : `python3 source/scripts/control.py roms`.

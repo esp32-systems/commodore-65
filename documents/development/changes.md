@@ -4,7 +4,7 @@ What has changed, newest first, from the commits (their ids are in brackets) ; `
 
 ## Not released yet
 
-- **Its directories on the SD card have the same name as the project** : `/c65` is now `/commodore-65`, and `/roms/c65` is `/roms/commodore-65`. Rename yours, or it won't find your files.
+- **On the SD card, everything is in `/commodore-65`** : the ROMs in `/commodore-65/system`, which were in `/roms`. It was `/c65` for the rest. Move yours, or it won't find them.
 
 ## 28th December 2026 : version 1.3
 
