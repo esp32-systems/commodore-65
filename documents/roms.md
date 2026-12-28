@@ -4,11 +4,11 @@ The C65 needs two. Neither is built in.
 
 ## Where they go
 
-**`/roms/c65/` on the SD card**, each as a file of its own, with the name it has below. Make the two directories, and put them there. There is nothing to build or join.
+**`/roms/commodore-65/` on the SD card**, each as a file of its own, with the name it has below. Make the two directories, and put them there. There is nothing to build or join.
 
 - If either is missing, or is the wrong size, the display lists it. It starts by itself when they are both there.
-- Or put them in `build/roms/c65` on the PC (below), and send them to a board that is running, even one that is waiting for them : `python3 source/scripts/control.py roms`.
-- **On the PC** the "SD card" is the `-storage` directory, so it is `roms/c65/` in that. If they aren't there, `build/roms/c65/`, beside the program, is looked in.
+- Or put them in `build/roms/commodore-65` on the PC (below), and send them to a board that is running, even one that is waiting for them : `python3 source/scripts/control.py roms`.
+- **On the PC** the "SD card" is the `-storage` directory, so it is `roms/commodore-65/` in that. If they aren't there, `build/roms/commodore-65/`, beside the program, is looked in.
 
 ## What is needed
 
@@ -27,7 +27,7 @@ Neither has a project of its own that gives it away.
 - **The 1541's** : VICE, https://vice-emu.sourceforge.io/, has it in its `data/DRIVES` directory. C64 Forever, sold by Cloanto, https://www.c64forever.com/, says that it has Commodore's ROMs legally. It hasn't been checked that this one is there.
 - **The C65's** : no place that is known to have permission has been found. This one came with the project. There are many versions, so check the sum.
 
-To copy them to `build/roms/c65`, checking each one's SHA-256 (the second name can be left out) :
+To copy them to `build/roms/commodore-65`, checking each one's SHA-256 (the second name can be left out) :
 
 ```
 python3 source/scripts/getroms.py /path/to/vice/data /path/to/the/c65/rom

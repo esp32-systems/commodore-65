@@ -11,13 +11,13 @@
 #
 #       python3 getroms.py <vice's data directory> [the C65's ROM, a file]
 #
-#       They are put in build/roms/c65, with their names, where the PC's emulator looks as well as in
-#       /roms/c65 on its storage. "control.py roms" sends them from there to the SD card. Any that
+#       They are put in build/roms/commodore-65, with their names, where the PC's emulator looks as well as in
+#       /roms/commodore-65 on its storage. "control.py roms" sends them from there to the SD card. Any that
 #       aren't there, or aren't right, are listed : the rest are still copied. See documents/roms.md.
 #
 import hashlib,os,sys
 
-TARGET = os.path.join(os.path.dirname(os.path.abspath(__file__)),"../../build/roms/c65")
+TARGET = os.path.join(os.path.dirname(os.path.abspath(__file__)),"../../build/roms/commodore-65")
 SYSTEM = "911210.bin","3c56839adfe427e55eca079b809d88422b481002c6b11d7b4617c685f3f0828a" # And its SHA-256
 DRIVE = "dos1541-325302-01+901229-05.bin","d1d45afb46fd4e2b48d93ca367b889d75654a3b7acf73044e51f6d880c09369e"
 

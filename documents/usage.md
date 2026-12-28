@@ -12,7 +12,7 @@ In `source/c65` :
 | `make upload` | Build it for the board, and send it (about a minute) |
 | `make windows` | The Windows version, on Linux, `build/windows/c65.exe` |
 
-**It needs two ROMs**, which aren't included : they go in `/roms/c65/` on the SD card, or `build/roms/c65/` for the PC. `roms.md` says what they are.
+**It needs two ROMs**, which aren't included : they go in `/roms/commodore-65/` on the SD card, or `build/roms/commodore-65/` for the PC. `roms.md` says what they are.
 
 ## The PC version
 
@@ -37,7 +37,7 @@ In `source/c65` :
 
 ## The board
 
-Put disks on the SD card, in `/c65`. The drives start there, if it exists.
+Put disks on the SD card, in `/commodore-65`. The drives start there, if it exists.
 
 ## Keys that aren't the C65's
 

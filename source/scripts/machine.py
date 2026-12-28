@@ -20,7 +20,7 @@ from control import *
 
 NAME = "the Commodore 65"
 GREETING = "C65CONTROL"
-ROMS = "c65"
+ROMS = "commodore-65"
 HAS = "turbo sound network profile regs type joy mouse nmi screen"
 FRAME_RATE = 985248 / (312 * 63)   # 50.12 frames a second
 REGISTERS = ["A","X","Y","Z","B","SP","PC","P"]

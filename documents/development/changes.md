@@ -2,6 +2,10 @@
 
 What has changed, newest first, from the commits (their ids are in brackets) ; `git log` has the details. Speeds are the board's.
 
+## Not released yet
+
+- **Its directories on the SD card have the same name as the project** : `/c65` is now `/commodore-65`, and `/roms/c65` is `/roms/commodore-65`. Rename yours, or it won't find your files.
+
 ## 28th December 2026 : version 1.3
 
 - **Shift-Pause goes to the launcher's menu**, and so does Ctrl-Alt-AltGr with Shift, on a board that has the launcher.

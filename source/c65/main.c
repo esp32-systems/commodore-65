@@ -161,7 +161,7 @@ int MAINPROGRAM(void) {
     NETInitialise();
     if (!C65Initialise()) { LOG("Not enough memory");return 1; }
     CTLSetWaiting(true);
-    if (!ROMLoad("c65",roms,CTLUpdate)) return 1;
+    if (!ROMLoad("commodore-65",roms,CTLUpdate)) return 1;
     C65SetROMs(roms[ROM_SYSTEM].data,roms[ROM_1541].data);
     ROMFree(&roms[ROM_SYSTEM]);
     CTLSetWaiting(false);
