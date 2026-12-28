@@ -2,7 +2,7 @@
 
 What has changed, newest first, from the commits (their ids are in brackets) ; `git log` has the details. Speeds are the board's.
 
-## Not released yet
+## 28th December 2026 : version 1.4
 
 - **On the SD card, everything is in `/commodore-65`** : the ROMs in `/commodore-65/system`, which were in `/roms`. It was `/c65` for the rest. Move yours, or it won't find them.
 
