@@ -181,3 +181,7 @@ control.py d81 put games.d81 invaders.prg      a program onto it
 control.py disk 8 games.d81                    into drive 8
 control.py type 'dload "invaders"\nrun\n'      load and run it
 ```
+
+## The launcher
+
+On a board with the launcher, which keeps several systems in its flash, **Shift-Pause goes to the launcher's menu**. The machine is stopped at once, as when the board is reset. Without the launcher it does nothing.
