@@ -8,7 +8,7 @@ The C65 needs two. Neither is built in.
 
 - If either is missing, or is the wrong size, the display lists it. It starts by itself when they are both there.
 - Or put them in `build/roms/commodore-65` on the PC (below), and send them to a board that is running, even one that is waiting for them : `python3 source/scripts/control.py roms`.
-- **On the PC** the "SD card" is the `-storage` directory, so it is `roms/commodore-65/` in that. If they aren't there, `build/roms/commodore-65/`, beside the program, is looked in.
+- **On the PC** the "SD card" is the `-storage` directory, so it is `commodore-65/system/` in that. If they aren't there, `build/roms/commodore-65/`, beside the program, is looked in.
 
 ## What is needed
 
