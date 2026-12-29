@@ -469,7 +469,6 @@ bool C65Initialise(void) {
     #endif
     if (c65Memory == NULL) return false;
     if (c65Expansion == NULL) LOG("No memory for the expansion RAM"); else memset(c65Expansion,0xFF,C65_EXPANSION_SIZE);
-    memset(c65Memory,0xFF,C65_RAM_SIZE);
     cia1.inA = _KeysA;cia1.inB = _KeysB;cia1.changed = _KeysChanged;cia1.setInterrupt = _Interrupt1;
     cia2.inA = _SerialA;cia2.inB = _UserB;cia2.changed = _PortChanged;cia2.setInterrupt = _Interrupt2;
     static const VIC3ACCESS access = { _VICInterrupt,C65ApplyMemoryConfig,_SpeedChanged };
@@ -501,10 +500,12 @@ static void _SetSIDs(bool c64) {                                                
 }
 
 /**
- * @brief      Reset the machine. For START_C64 the 4510 goes straight to the C64 KERNAL's reset, as GO64 does.
+ * @brief      Turn it off and on, so nothing of the last program is in its 128K : in C64 mode the KERNAL starts what is at
+ *             $8000 if it has CBM80 there. (The expansion RAM is left.) For START_C64 the 4510 goes straight to the C64 KERNAL's reset, as GO64 does.
  */
 void C65Reset(C65START start) {
     C64Stop();
+    memset(c65Memory,0xFF,C65_RAM_SIZE);
     c65Memory[0] = c65Memory[1] = 0xFF;
     mapMask = mapLow = mapHigh = 0;
     VIC3Reset();

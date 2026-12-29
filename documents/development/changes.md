@@ -2,6 +2,10 @@
 
 What has changed, newest first, from the commits (their ids are in brackets) ; `git log` has the details. Speeds are the board's.
 
+## Since version 1.4
+
+- **Reset is turning it off and on**, so nothing of the last game is left in RAM. In C64 mode, one that had put its own start at `$8000` was started again. The test is `source/tests/restart.py`.
+
 ## 29th December 2026 : version 1.4
 
 - **On the SD card, the ROMs go in `/systems/roms/commodore-65`**, which were in `/roms`. **Everything else is in `/commodore-65`**, which was `/c65`. Move yours, or it won't find them.
