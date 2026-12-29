@@ -31,7 +31,7 @@ This is the emulator as it is now. Each part's own notes (`documents/components`
 
 It is the C128's 6502 core, VIC and 1541, in the C65's own memory, with the C64 parts of the C65's ROM. A real C65 has none of those : `-4510`, or "A real C65's" in the menu, is as it would be, with the VIC-III's limits above.
 
-- **Nearly cycle exact, not quite.** The C128's `limits.md` has how its VIC and CIAs compare with VICE. Run with this emulator (`EMULATOR`, in `tests.md`), its tests give the same : all 61 of the timing, and all 26 pictures.
+- **Nearly cycle exact, not quite.** The C128's `limits.md` has how its VIC and CIAs compare with VICE. Run with this emulator (`EMULATOR`, in `tests.md`), its tests give the same : all 63 of the timing, and all 26 pictures.
 - The VIC is the C128's without its extra registers. It is as an 8565, the newer chip, and the CIAs are the newer ones too.
 - The ROM is the C65's, whose BASIC and KERNAL differ from a C64's in a few places. A program that adds the ROM up will say that it is bad.
 - A program that jumps through the reset vector goes to C65 mode, as it would on a C65.

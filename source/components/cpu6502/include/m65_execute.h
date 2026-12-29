@@ -23,6 +23,8 @@
 //          M65_FETCH_CHIP(address,cycles)  (Optional) M65_FETCH gives $02 for I/O. This is the instruction
 //                                          really there, or $02 if it isn't I/O. M65_FETCH gives the rest of it
 //          M65_WRITE_RMW(a,old,new,left)   (Optional) INC and so on, which write twice. I/O needs both
+//          M65_WRITE_INDEXED(a,b,data,left) (Optional) STA a,X and so on, whose address was b before the index was added.
+//                                          They read first, before any carry. I/O needs that
 //
 //      left is the cycles that will be left, of those asked for, after this instruction : I/O needs
 //      the time. While it runs the registers are held in locals, so those must not use M65_CPU's.
@@ -38,6 +40,9 @@
 #ifndef M65_WRITE_RMW
 #define M65_WRITE_RMW(ad,o,d,left) M65_WRITE(ad,d,left)
 #endif
+#ifndef M65_WRITE_INDEXED
+#define M65_WRITE_INDEXED(ad,b,d,left) M65_WRITE(ad,d,left)
+#endif
 #ifndef KEEPINRAM
 #define KEEPINRAM(f)        f
 #endif
@@ -47,6 +52,7 @@
 #define LEFT            (cycles - (int)opCycles)
 #define RD(ad)          ((uint32_t)M65_READ((uint16_t)(ad),LEFT))
 #define WR(ad,d)        M65_WRITE((uint16_t)(ad),(uint8_t)(d),LEFT)
+#define WRX(ad,d)       M65_WRITE_INDEXED((uint16_t)(ad),(uint16_t)b,(uint8_t)(d),LEFT)
 #define FETCH(ad)       ((uint32_t)M65_FETCH((uint16_t)(ad)))
 #define FETCH16(ad)     ((uint32_t)M65_FETCH16((uint16_t)(ad)))
 #define RD16(ad)        ({ const uint32_t _ad = (ad); const uint32_t _low = RD(_ad); _low | (RD(_ad + 1) << 8); })
@@ -271,10 +277,10 @@ __attribute__((optimize("jump-tables","tree-switch-conversion"))) KEEPINRAM(int 
             case 0x81:  EA_ZPXI;WR(ea,a);break;                                     // STA
             case 0x85:  EA_ZP;WR(ea,a);break;
             case 0x8D:  EA_ABS;WR(ea,a);break;
-            case 0x91:  EA_ZPIYW;WR(ea,a);break;
+            case 0x91:  EA_ZPIYW;WRX(ea,a);break;
             case 0x95:  EA_ZPX;WR(ea,a);break;
-            case 0x99:  EA_ABSYW;WR(ea,a);break;
-            case 0x9D:  EA_ABSXW;WR(ea,a);break;
+            case 0x99:  EA_ABSYW;WRX(ea,a);break;
+            case 0x9D:  EA_ABSXW;WRX(ea,a);break;
             case 0x84:  EA_ZP;WR(ea,y);break;                                       // STY
             case 0x8C:  EA_ABS;WR(ea,y);break;
             case 0x94:  EA_ZPX;WR(ea,y);break;
@@ -407,11 +413,13 @@ __attribute__((optimize("jump-tables","tree-switch-conversion"))) KEEPINRAM(int 
 
 #undef M65_FETCH16
 #undef M65_WRITE_RMW
+#undef M65_WRITE_INDEXED
 #undef M65_FETCH_CHIP
 #undef UNSTABLE
 #undef LEFT
 #undef RD
 #undef WR
+#undef WRX
 #undef FETCH
 #undef FETCH16
 #undef RD16

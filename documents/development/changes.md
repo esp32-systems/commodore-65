@@ -13,6 +13,7 @@ From the Commodore 64 emulator, which was compared with VICE more closely. All b
 - **Sprites that end just before a bad line no longer hold the CPU up on the next line as well.** Creatures noticed, and stopped at a blue screen after its title.
 - **What is read where there is nothing** (`$DE00` to `$DFFF`, and the top half of colour RAM) is what the VIC has just fetched, not `$FF`. Rock'n Wrestle needs it.
 - **Quick LOAD leaves a file that takes over the STOP vector to the KERNAL**, as F-14 Tomcat does to start itself.
+- **`STA` with an index reads the address before it writes to it**, which clears a CIA's flags. Pool Billard needs it.
 - **An instruction can end in the VIC's registers**, as one at `$CFFF` does.
 
 ## 28th December 2026 : version 1.4

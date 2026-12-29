@@ -160,6 +160,21 @@ uint8_t C64Peek(uint16_t a) {
 void C64Store(uint16_t a,uint8_t d) { _Write(a,d,0); }                              // As an instruction would
 void C64Poke(uint16_t a,uint8_t d) { if (a < 2) _WritePort(a,d); else c65Memory[a] = d; }
 
+//
+//      STA with an index reads the address first, before any carry has gone into its top half. For the chips that is a read
+//      as good as any : Pool Billard clears $DC0D's flags by it.
+//
+static __attribute__((noinline)) void KEEPINRAM(_WriteIndexedSlow)(uint16_t a,uint16_t from,uint8_t d,int left) {
+    const uint16_t first = (from & 0xFF00) | (a & 0xFF);
+    if (first >= 0xD000 && first < 0xE000 && map->read[first >> 10] == 0) chips->read(first,left + 1);
+    _WriteSlow(a,d,left);
+}
+ALWAYS void _WriteIndexed(uint16_t a,uint16_t from,uint8_t d,int left) {
+    const uintptr_t p = map->write[a >> 10];
+    if (__builtin_expect(p != 0,1)) *(uint8_t *)(p + a) = d;
+    else if (a >= 2 && a < 0x400) c65Memory[a] = d; else _WriteIndexedSlow(a,from,d,left);
+}
+
 /**
  * @brief      One of the VIC's first C64_CHIP_CODE registers has been written. An instruction at $CFFE or $CFFF ends in
  *             them, so they are kept where M65_FETCH looks : they read as they were written. (Lorenz's tests do this.)
@@ -188,5 +203,6 @@ static __attribute__((noinline)) uint8_t _FetchChip(uint16_t a,int cycles) {
 #define M65_READ(a,left)            _Read(a,left)
 #define M65_WRITE(a,d,left)         { cpu6510.pc = pc;_Write(a,d,left); }          // (The VIC can fetch the next opcode)
 #define M65_WRITE_RMW(a,o,d,left)   { cpu6510.pc = pc;_WriteBoth(a,o,d,left); }
+#define M65_WRITE_INDEXED(a,b,d,left) { cpu6510.pc = pc;_WriteIndexed(a,b,d,left); }
 #define M65_FETCH(a)                (*(uint8_t *)(map->code[(a) >> 10] + (a)))
 #include "m65_execute.h"
