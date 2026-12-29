@@ -10,6 +10,7 @@ From the Commodore 64 emulator, which was compared with VICE more closely. All b
 - **The scroll register (`$D016`) can change in the middle of a line** without spoiling the character it is in. The side borders open where they should.
 - **A picture moved across by a late bad line (VSP, FLI)** has the right first line, and the right rubbish at its left.
 - **`$D012` is right in the cycle that line 0 starts.**
+- **Sprites that end just before a bad line no longer hold the CPU up on the next line as well.** Creatures noticed, and stopped at a blue screen after its title.
 - **An instruction can end in the VIC's registers**, as one at `$CFFF` does.
 
 ## 28th December 2026 : version 1.4

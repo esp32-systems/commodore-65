@@ -212,14 +212,22 @@ bool KEEPINRAM(VICIsBad)(int line) {
 }
 
 /**
- * @return     Which sprites will be fetched at the end of this line, as things are.
+ * @return     Which sprites will be fetched at the end of this line, or the next, as things are.
  */
-uint8_t KEEPINRAM(VICSpritesNext)(void) {
+uint8_t KEEPINRAM(VICSpritesNext)(bool isNext) {
     uint8_t n = 0;
     for (int s = 0;s < 8;s++) {
-        const uint8_t bit = 1 << s;
-        const bool last = !based && sprites[s].flip && sprites[s].count == 63;
-        if ((sprites[s].on && !last) || ((vic.reg[0x15] & bit) && vic.reg[s * 2 + 1] == (vic.raster & 0xFF))) n |= bit;
+        const uint8_t bit = 1 << s,y = vic.reg[s * 2 + 1];
+        const bool enabled = vic.reg[0x15] & bit;
+        const uint8_t base = (!based && sprites[s].flip) ? sprites[s].count : sprites[s].base;
+        const bool goesOn = sprites[s].on && base != 63,starts = enabled && y == (vic.raster & 0xFF);
+        bool isOn = goesOn || starts;
+        if (isNext) {                                                               // This line's may be its last.
+            const bool flip = (goesOn ? sprites[s].flip : true) != ((vic.reg[0x17] & bit) != 0);
+            const bool last = (((goesOn ? base : 0) + 3) & 63) == 63 && flip;
+            isOn = (isOn && !last) || (enabled && y == ((vic.raster + 1) & 0xFF));
+        }
+        if (isOn) n |= bit;
     }
     return n;
 }

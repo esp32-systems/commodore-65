@@ -450,7 +450,7 @@ static void KEEPINRAM(_AddBad)(int next,int64_t from) {
 static void KEEPINRAM(_AddSprites)(int line) {
     if (spritesAdded[0]) return;
     spritesAdded[0] = true;
-    const uint8_t on = VICSpritesNext();
+    uint8_t on = VICSpritesNext(false);
     if (on == 0) return;
     const bool goesOn = (on & 0xE0) && VICIsBad(line + 1);
     for (int next = 0;next <= (goesOn ? 1 : 0);next++) {
@@ -458,7 +458,7 @@ static void KEEPINRAM(_AddSprites)(int line) {
             const int64_t at = lineStart + next * LINE + SPRITE_AT(s);
             if (on & (1 << s)) _AddStop(at,at + SPRITE_FOR);
         }
-        if (goesOn && next == 0) _AddBad(1,0);
+        if (goesOn && next == 0) { _AddBad(1,0);on = VICSpritesNext(true); }
     }
     spritesAdded[1] = goesOn;
 }
