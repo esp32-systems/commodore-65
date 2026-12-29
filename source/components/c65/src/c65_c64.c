@@ -223,10 +223,10 @@ bool C65GetReal1541(void) { return real1541; }
 static uint8_t KEEPINRAM(_ReadVIC)(uint16_t a,int left) {
     const int reg = a & 0x3F;
     if (reg >= 0x2F) return 0xFF;                                                   // (A C128 has registers there.)
-    const int past = (reg == 0x11 || reg == 0x12) ? (int)(_Now(left) - lineStart) - LINE - RASTER_AT : -1;
-    if (past < 0) return VICRead(a);
-    const int line = vic.raster;
-    vic.raster = (line + 1 < LINES) ? line + 1 : 0;
+    if (reg != 0x11 && reg != 0x12) return VICRead(a);
+    const int at = (int)(_Now(left) - lineStart) - RASTER_AT,line = vic.raster,last = LINES - 1;
+    if (at >= LINE + (line == last)) vic.raster = (line == last) ? 0 : line + 1; // (Line 0's number is a cycle late.)
+    else if (at == 0 && line == 0) vic.raster = last;
     const uint8_t d = VICRead(a);
     vic.raster = line;
     return d;
@@ -255,7 +255,9 @@ static void KEEPINRAM(_WriteChip)(uint16_t a,uint8_t d,int left) {
     switch ((a >> 8) & 15) {
         case 0: case 1: case 2: case 3:
             if ((a & 0x3F) >= 0x2F) break;
+            if ((a & 0x3F) == 0x11) vic.bus = C64Peek(cpu6510.pc);
             VICWrite(a,d,_Now(left) - lineStart);
+            if ((a & 0x3F) < C64_CHIP_CODE) C64SetChipCode(a & 0x3F,d);
             if ((a & 0x3F) == 0x11) _Scrolled(_Now(left));
             break;
         case 4: case 5: case 6: case 7:
@@ -549,6 +551,7 @@ void C64Start(void) {
     vic.cycles = LINE;vic.lines = LINES;vic.ends = SPRITES_AT;
     CIAReset(&cia1);CIAReset(&cia2);
     C64MemoryStart();
+    for (int i = 0;i < C64_CHIP_CODE;i++) C64SetChipCode(i,0);
     VICReset();
     C64CPUReset();
     cpu6510.a = cpu4510.a;cpu6510.x = cpu4510.x;cpu6510.y = cpu4510.y;cpu6510.s = cpu4510.s;cpu6510.p = cpu4510.p | M65_P_U | M65_P_I;

@@ -45,20 +45,24 @@ static void KEEPINRAM(_Graphics)(const VICLINE *l,WORK *w) {
     uint8_t r11 = l->reg[0x11],r16 = l->reg[0x16];
     int next = 0;
     memset(w->codes + PAD,BACK,VIC_WIDTH);memset(w->front + PAD,0,VIC_WIDTH);
-    if (r16 & 7) {                                                                  // Before the first, when scrolled : nothing, in the
+    int scroll,scrolled = r16 & 7;                                                  // This character's, and the next's
+    for (int i = 0;i < l->changes && l->change[i].x < 32;i++) if (l->change[i].reg == 0x16) scrolled = l->change[i].value & 7;
+    if (scrolled != 0) {                                                             // Before the first, when scrolled : nothing, in the
         const uint8_t mode = ((r11 & 0x60) >> 4) | ((r16 & 0x10) >> 4);             // colours of the last there was
         const uint8_t gap = (mode == 2) ? w->last & 15 : (mode == 4) ? BACK + (w->last >> 6) : (mode > 4) ? 0 : BACK;
-        memset(w->codes + PAD + 32,gap,r16 & 7);
+        memset(w->codes + PAD + 32,gap,scrolled);
     }
     if (!l->border) w->last = l->display ? l->matrix[39] : 0;
     for (int i = 0;i < 40;i++) {
         const int x = 32 + i * 8;
+        scroll = scrolled;
         while (next < l->changes && l->change[next].x <= x) {
             if (l->change[next].reg == 0x11) r11 = l->change[next].value;
             if (l->change[next].reg == 0x16) r16 = l->change[next].value;
             next++;
         }
-        uint8_t *c = w->codes + PAD + x + (r16 & 7),*f = w->front + PAD + x + (r16 & 7);
+        scrolled = r16 & 7;                                                         // (It is seen a character after the mode is.)
+        uint8_t *c = w->codes + PAD + x + scroll,*f = w->front + PAD + x + scroll;
         const uint8_t g = l->graphics[i];
         const uint8_t m = l->display ? l->matrix[i] : 0,colour = l->display ? l->colour[i] : 0;
         switch (((r11 & 0x60) >> 4) | ((r16 & 0x10) >> 4)) {
@@ -124,7 +128,7 @@ static void KEEPINRAM(_Border)(const VICLINE *l,WORK *w,bool *open) {
     uint8_t csel = l->reg[0x16] & 8;
     for (int i = 0;i <= 4;i++) {
         const int x = (i == 4) ? VIC_WIDTH : places[i].x;
-        while (next < l->changes && l->change[next].x <= x) {
+        while (next < l->changes && l->change[next].x < x) {
             if (l->change[next].reg == 0x16) csel = l->change[next].value & 8;
             next++;
         }

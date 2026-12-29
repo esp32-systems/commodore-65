@@ -49,6 +49,7 @@ static uint8_t penX = 0,penY = 0;
 #define RASTER_CYCLE    (3)                                                         // The line's number changes
 #define PEN_LATE        (1)                                                         // The light pen is seen a cycle after its pin changes,
 #define PEN_X           (1)                                                         // and this much further across (2 in the older 6569)
+#define NTSC_HOLD       (62)                                                        // In a 6567's 65 cycles, X stays for one, here
 #define CRUNCH_CYCLE    (17)                                                        // MCBASE is set just after this one
 #define DEN             (vic.reg[0x11] & 0x10)
 
@@ -164,7 +165,7 @@ void VICLightPen(bool low,int cycle) {
     int line = vic.raster,at = cycle + PEN_LATE - RASTER_CYCLE;                     // From where the line's number changes
     if (at >= vic.cycles) { at -= vic.cycles;line = (line + 1 < vic.lines) ? line + 1 : 0; }
     if (line == vic.lines - 1 && at > 0) { penSeen = true;return; }                 // (Not on the last line.)
-    const int across = (vic.cycles == 65) ? 0x198 + at * 8 : (0x190 + at * 8) % 504;
+    const int across = (vic.cycles == 65) ? 0x198 + (at - (at >= NTSC_HOLD)) * 8 : (0x190 + at * 8) % 504;
     _PenSeen(((across & 0x1FF) >> 1) + PEN_X,line);
 }
 
@@ -203,9 +204,6 @@ static inline __attribute__((always_inline)) uint8_t _Byte(int a) {
 }
 
 /**
- * @brief      What the chip fetches in the line, with the registers as they are now.
- */
-/**
  * @return     true if a line (this one, or the next) will be a bad one, as things are.
  */
 bool KEEPINRAM(VICIsBad)(int line) {
@@ -229,25 +227,27 @@ uint8_t KEEPINRAM(VICSpritesNext)(void) {
 /**
  * @brief      The characters and colours for a row, on a bad line. If it only became one after the line had begun
  *             (FLI, VSP) the row isn't set back to 0, those before that aren't fetched, and the next 3 are rubbish,
- *             as the CPU still has the bus.
+ *             as the CPU still has the bus : character $FF, in the colour of the low half of what it reads.
  */
 static void KEEPINRAM(_FetchCodes)(void) {
     const int matrix = (vic.reg[0x18] & 0xF0) << 6;
     int first = 0,rubbish = 0;
-    if (badAt >= ROW_CYCLE) { rubbish = badAt - ROW_CYCLE + 3;first = rubbish - 3; } else row = 0;
+    if (badAt > ROW_CYCLE - 3) rubbish = badAt - ROW_CYCLE + 3;
+    if (badAt >= ROW_CYCLE) first = badAt - ROW_CYCLE; else row = 0;
     if (first > 40) first = 40;
     if (!display) skipped = first;
     display = true;
     for (int i = first;i < 40;i++) {
         const int n = (counter + i - skipped) & 0x3FF;
         const bool isRubbish = i < rubbish;
-        codes[i - skipped] = isRubbish ? 0xFF : _Byte(matrix + n);codeColours[i - skipped] = isRubbish ? 15 : vic.colour[n] & 15;
+        codes[i - skipped] = isRubbish ? 0xFF : _Byte(matrix + n);codeColours[i - skipped] = (isRubbish ? vic.bus : vic.colour[n]) & 15;
     }
     memcpy(spare[0].matrix,codes,40);memcpy(spare[1].matrix,codes,40);              // (They are kept for the row.)
     memcpy(spare[0].colour,codeColours,40);memcpy(spare[1].colour,codeColours,40);
-    if (skipped != 0) {                                                             // This line has them further across.
+    if (skipped != 0) {                                                             // This line has them further across, and
         memmove(vic.now->matrix + skipped,vic.now->matrix,40 - skipped);
-        memmove(vic.now->colour + skipped,vic.now->colour,40 - skipped);
+        memmove(vic.now->colour + skipped,vic.now->colour,40 - skipped);            // is idle, so black, before them.
+        memset(vic.now->matrix,0,skipped);memset(vic.now->colour,0,skipped);
         moved = true;
     }
 }
@@ -261,6 +261,9 @@ void KEEPINRAM(VICFetch)(void) {
     _FetchGraphics();
 }
 
+/**
+ * @brief      What the chip fetches in the line, with the registers as they are now.
+ */
 static void KEEPINRAM(_FetchGraphics)(void) {
     VICLINE *l = vic.now;
     const int line = vic.raster;

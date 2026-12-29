@@ -37,6 +37,8 @@ extern M65STATE cpu6510;
 bool C64MemoryInitialise(const C64CHIPS *chips);
 void C64MemoryStart(void);
 uint8_t C64Port(void);                                                              // What $0001 puts out
+#define C64_CHIP_CODE   (0x11)                                                      // $D000 to $D010, where the sprites are
+void C64SetChipCode(int reg,uint8_t d);                                             // One has been written
 uint8_t C64Peek(uint16_t a);                                                        // As the 6510 sees it, but not the chips
 void C64Poke(uint16_t a,uint8_t d);
 void C64Store(uint16_t a,uint8_t d);                                                // As an instruction does

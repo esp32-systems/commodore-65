@@ -47,6 +47,7 @@ typedef struct {
     const uint8_t *cartridge;                                                       // What is at $3000 instead, or NULL (an Ultimax's)
     const uint8_t *colour;                                                          // Colour RAM
     uint8_t spriteSprite,spriteBackground;                                          // Collisions
+    uint8_t bus;                                                                    // What the CPU is reading as $D011 changes : its next opcode
     int wantCollisions;                                                             // Frames left of looking for them
     VICLINE *now;                                                                   // This line's
 } VIC;

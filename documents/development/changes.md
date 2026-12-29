@@ -2,6 +2,16 @@
 
 What has changed, newest first, from the commits (their ids are in brackets) ; `git log` has the details. Speeds are the board's.
 
+## Not released yet
+
+From the Commodore 64 emulator, which was compared with VICE more closely. All but the first are in C64 mode :
+
+- **The CIAs' serial register takes as long as it should to send**, by timer A, with its interrupt in the right cycle. It was sent at once.
+- **The scroll register (`$D016`) can change in the middle of a line** without spoiling the character it is in. The side borders open where they should.
+- **A picture moved across by a late bad line (VSP, FLI)** has the right first line, and the right rubbish at its left.
+- **`$D012` is right in the cycle that line 0 starts.**
+- **An instruction can end in the VIC's registers**, as one at `$CFFF` does.
+
 ## 28th December 2026 : version 1.4
 
 - **On the SD card, everything is in `/commodore-65`** : the ROMs in `/commodore-65/system`, which were in `/roms`. It was `/c65` for the rest. Move yours, or it won't find them.

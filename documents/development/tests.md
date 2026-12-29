@@ -10,4 +10,4 @@
 
 `source/tests` has test applications for the shared parts, for the board and the PC. On 25th December 2026 they were built for the PC, but not run, or built for the board. `testcpu` was taken out, as the debugger is now part of the machine.
 
-The VIC-II, CIAs and 1541 are compared with VICE in `commodore-128`, not here.
+C64 mode's VIC-II and CIAs are compared with VICE by `commodore-128`'s `source/tests/timing/timing.py` and `pictures.py`, with this emulator's program : `EMULATOR=<here>/build/c65 python3 timing.py`. The 1541 is compared there, not here.

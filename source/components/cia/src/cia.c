@@ -31,6 +31,9 @@
 #define START_DELAY     (2)                                                         // Cycles
 #define IRQ_DELAY       (2)                                                         // An instruction ending sooner doesn't see it :
                                                                                     // the CPU looks a cycle before the last.
+#define SENDS           (0x40)                                                      // (A's) The serial register sends, by timer A
+#define SENDING         (16)                                                        // A byte takes this many of A's
+#define SENT_DELAY      (4)                                                         // From the last but one, to its flag
 #define ALARM           (0x80)                                                      // (B's) Writing sets the alarm
 
 CIA cia1,cia2;
@@ -56,6 +59,7 @@ static void KEEPINRAM(_Zero)(CIA *c,int n,int64_t at) {
     CIATIMER *t = &c->timer[n];
     t->outAt = at;t->toggle = !t->toggle;
     c->flags |= 1 << n;c->interruptAt = at + (c->readAt == at - 1);
+    if (n == 0 && c->sending != 0 && --c->sending % SENDING == 1) c->sentAt = at + SENT_DELAY;
     if ((c->control[n] & ONCE) || t->onceTill == at) { t->running = false;t->count = t->latch;c->control[n] &= ~START; }
     if (n == 0 && (c->control[1] & (COUNT_A | START)) == (COUNT_A | START)) {
         c->countAt = c->timer[0].zero - c->timer[0].latch;                          // (Its next has been worked out.)
@@ -83,6 +87,11 @@ static void KEEPINRAM(_RunOne)(CIA *c,int64_t now,int delay) {
             if (c->countAt <= now) _CountB(c);
         }
     }
+    if (c->sentAt <= now) {                                                         // The serial register has sent one. Its interrupt
+        c->flags |= 8;                                                              // is a cycle before its flag can be read.
+        if (c->interruptAt > c->sentAt - 1) c->interruptAt = c->sentAt - 1;
+        c->sentAt = CIA_NEVER;
+    }
     if (c->interruptAt <= now) {
         c->assertedAt = c->interruptAt;
         const bool early = c->interruptAt + delay <= now;
@@ -101,10 +110,11 @@ int64_t KEEPINRAM(CIANext)(void) {
     for (int i = 0;i < 2;i++) {
         const CIA *c = i ? &cia2 : &cia1;
         for (int n = 0;n < 2;n++) {
-            const bool matters = (c->mask & (1 << n)) || (n == 0 && (c->control[1] & COUNT_A));
+            const bool matters = (c->mask & (1 << n)) || (n == 0 && ((c->control[1] & COUNT_A) || (c->sending != 0 && (c->mask & 8))));
             if (matters && c->timer[n].running && c->timer[n].zero + IRQ_DELAY < next) next = c->timer[n].zero + IRQ_DELAY;
         }
         if (c->interruptAt < CIA_NEVER && c->interruptAt + IRQ_DELAY < next) next = c->interruptAt + IRQ_DELAY;
+        if ((c->mask & 8) && c->sentAt < CIA_NEVER && c->sentAt - 1 + IRQ_DELAY < next) next = c->sentAt - 1 + IRQ_DELAY;
         if (c->countAt < CIA_NEVER && c->countAt + IRQ_DELAY < next) next = c->countAt + IRQ_DELAY;
     }
     return next;
@@ -166,6 +176,7 @@ static void _Control(CIA *c,int n,uint8_t d,int64_t now) {
     CIATIMER *t = &c->timer[n];
     const bool counts = (d & START) && !(d & ((n == 1) ? (COUNT_A | COUNT_CNT) : COUNT_CNT));
     if ((d & START) && !(c->control[n] & START)) t->toggle = true;
+    if (n == 0 && !(d & SENDS)) { c->sending = 0;c->sentAt = CIA_NEVER; }
     t->onceTill = (c->control[n] & ONCE) ? now + 1 : -1;                            // (It takes a cycle to clear.)
     if (t->running && counts && !(d & LOAD)) { c->control[n] = d;return; }          // It goes on as it was.
     t->changedAt = now;t->before = (t->running && t->zero <= now + 1) ? t->latch : _Count(t,now + 1);
@@ -211,7 +222,11 @@ void KEEPINRAM(CIAWrite)(CIA *c,int reg,uint8_t d,int64_t now) {
             else { c->tod[n] = d;if (n == 3) c->todStopped = true;if (n == 0) c->todStopped = false; }
             break;
         }
-        case 12:    c->serial = d;if (c->control[0] & 0x40) { c->flags |= 8;_Check(c);if (c->sent != NULL) c->sent(d); }
+        case 12:    c->serial = d;
+                    if (c->control[0] & SENDS) {
+                        if (c->sending < 2 * SENDING) c->sending += SENDING;        // (One can wait for another.)
+                        if (c->sent != NULL) c->sent(d);                            // (Whoever has it needn't wait for the flag.)
+                    }
                     break;
         case 13:    if (d & 0x80) c->mask |= d & 31; else c->mask &= ~(d & 31);
                     _Check(c);break;
@@ -255,7 +270,7 @@ void CIAReset(CIA *c) {
     memset(c->control,0,sizeof(c->control));
     c->countAt = CIA_NEVER;c->countedAt = -1;
     c->interruptAt = CIA_NEVER;c->readAt = -1;
-    c->mask = c->flags = 0;c->interrupt = false;
+    c->mask = c->flags = 0;c->interrupt = false;c->sending = 0;c->sentAt = CIA_NEVER;
     memset(c->tod,0,4);memset(c->alarm,0,4);
     c->tod[3] = 1;c->todStopped = true;c->todLatched = false;c->todCount = 0;
     c->setInterrupt(false,false);
