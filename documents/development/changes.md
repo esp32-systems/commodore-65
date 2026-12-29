@@ -2,7 +2,12 @@
 
 What has changed, newest first, from the commits (their ids are in brackets) ; `git log` has the details. Speeds are the board's.
 
-## Not released yet
+## 29th December 2026 : version 1.4
+
+- **On the SD card, the ROMs go in `/systems/roms/commodore-65`**, which were in `/roms`. **Everything else is in `/commodore-65`**, which was `/c65`. Move yours, or it won't find them.
+- **A quick tap of Scroll Lock always stops it for the debugger**, and quick taps of the debugger's own keys work too. One that was let go before the debugger looked was missed.
+- **The menu's lists start in `/commodore-65`**, if it is there and nothing has been chosen yet, and not at the top of the card.
+- **The lists of files show everything.** What can't be used here is grey, after the rest.
 
 From the Commodore 64 emulator, which was compared with VICE more closely. All but the first are in C64 mode :
 
@@ -17,12 +22,6 @@ From the Commodore 64 emulator, which was compared with VICE more closely. All b
 - **Quick LOAD leaves a file that takes over the STOP vector to the KERNAL**, as F-14 Tomcat does to start itself.
 - **`STA` with an index reads the address before it writes to it**, which clears a CIA's flags. Pool Billard needs it.
 - **An instruction can end in the VIC's registers**, as one at `$CFFF` does.
-- **A quick tap of Scroll Lock always stops it for the debugger**, and quick taps of the debugger's own keys work too. One that was let go before the debugger looked was missed.
-
-## 28th December 2026 : version 1.4
-
-- **On the SD card, everything is in `/commodore-65`** : the ROMs in `/commodore-65/system`, which were in `/roms`. It was `/c65` for the rest. Move yours, or it won't find them.
-- **The menu's lists start in `/commodore-65`**, if it is there and nothing has been chosen yet, and not at the top of the card.
 
 ## 28th December 2026 : version 1.3
 

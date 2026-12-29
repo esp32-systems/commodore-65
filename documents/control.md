@@ -30,7 +30,7 @@ Numbers are in hex (`$` or `0x` may go before them, `#` for decimal), but counts
 | `d81 rm [image] <name>` | delete a file on it |
 | `d81 mv [image] <old> <new>` | rename one |
 | `newdisk <image> [name] [id]` | make an empty D81 |
-| `roms [local dir]` | put the ROMs in /commodore-65/system (from build/roms/commodore-65) |
+| `roms [local dir]` | put the ROMs in /systems/roms/commodore-65 (from build/roms/commodore-65) |
 
 ## Disks, tapes and cartridges
 
