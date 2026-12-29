@@ -51,6 +51,8 @@ static uint8_t penX = 0,penY = 0;
 #define PEN_X           (1)                                                         // and this much further across (2 in the older 6569)
 #define NTSC_HOLD       (62)                                                        // In a 6567's 65 cycles, X stays for one, here
 #define CRUNCH_CYCLE    (17)                                                        // MCBASE is set just after this one
+#define SPRITE_BUS      (59)                                                        // Sprite 0's pointer is fetched
+#define BUS_LATE        (1)                                                         // Its cycles are one earlier than the CPU's
 #define DEN             (vic.reg[0x11] & 0x10)
 
 static void KEEPINRAM(_Check)(void) {
@@ -263,6 +265,7 @@ static void KEEPINRAM(_FetchCodes)(void) {
 static void KEEPINRAM(_FetchGraphics)(void);
 
 void KEEPINRAM(VICFetch)(void) {
+    if (fetched) return;                                                            // (VICBus has wanted it already.)
     counter = base;skipped = 0;fetched = true;
     _NextRows();
     if (badAt >= 0) _FetchCodes();
@@ -327,6 +330,28 @@ void KEEPINRAM(VICEndLine)(void) {
         sprites[s].count = (sprites[s].base + 3) & 63;
         next->spritesOn |= bit;
     }
+}
+
+/**
+ * @brief      What the chip fetched in this cycle : the CPU reads that where there is nothing. A program saved with a fast
+ *             load cartridge in calls it there, and starts properly only if it then crashes : Rock'n Wrestle.
+ */
+uint8_t VICBus(int cycle) {
+    const int idle = (vic.reg[0x11] & 0x40) ? 0x39FF : 0x3FFF,sprite0 = SPRITE_BUS + (vic.cycles == 65);
+    cycle -= BUS_LATE;
+    if (cycle >= FIRST_FETCH && cycle < FIRST_FETCH + 40) {
+        VICFetch();
+        const VICLINE *l = vic.now;
+        const bool isShown = l->line >= VIC_TOP && l->line < VIC_TOP + VIC_HEIGHT;
+        return isShown ? l->graphics[cycle - FIRST_FETCH] : _Byte(idle);
+    }
+    if (cycle >= FIRST_FETCH - 5 && cycle < FIRST_FETCH) return _Byte(0x3F00 + ((0xFF - vic.raster * 5 - (cycle - FIRST_FETCH + 5)) & 0xFF));
+    if (cycle > FIRST_FETCH && cycle < sprite0) return _Byte(idle);
+    const VICLINE *l = (cycle < FIRST_FETCH) ? vic.now : &spare[which];             // (The next line's, once this one has ended)
+    const int at = (cycle < FIRST_FETCH) ? cycle + vic.cycles - sprite0 : cycle - sprite0,s = at >> 1;
+    if (s > 7) return _Byte(idle);                                                  // (60Hz : one more cycle)
+    if ((at & 1) == 0) return _Byte(((vic.reg[0x18] & 0xF0) << 6) + 0x3F8 + s);
+    return (l->spritesOn & (1 << s)) ? l->sprite[s][1] : _Byte(idle);
 }
 
 /**
