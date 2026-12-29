@@ -32,6 +32,7 @@ void DBGSetIdle(void (*function)(void));                                        
 void DBGStartStopped(void);                                                         // Start in the debugger (-debug)
 int DBGExecute(int cycles);                                                         // The CPU, under the debugger : the 4510 (CPUExecute()),
 bool DBGIsShowing(void);                                                            // The debugger's screen is on the display.
+void DBGKeyPressed(uint8_t code);                                                   // For every key, as it goes down, that isn't the menu's
 bool DBGIsStopped(void);
 int DBGStepOverAddress(uint16_t address);                                           // After a JSR there, else -1.
 int DBGExecute6510(int cycles);                                                     // or the 6510, which is C64 mode's

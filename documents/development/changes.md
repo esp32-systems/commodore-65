@@ -17,6 +17,7 @@ From the Commodore 64 emulator, which was compared with VICE more closely. All b
 - **Quick LOAD leaves a file that takes over the STOP vector to the KERNAL**, as F-14 Tomcat does to start itself.
 - **`STA` with an index reads the address before it writes to it**, which clears a CIA's flags. Pool Billard needs it.
 - **An instruction can end in the VIC's registers**, as one at `$CFFF` does.
+- **A quick tap of Scroll Lock always stops it for the debugger**, and quick taps of the debugger's own keys work too. One that was let go before the debugger looked was missed.
 
 ## 28th December 2026 : version 1.4
 
