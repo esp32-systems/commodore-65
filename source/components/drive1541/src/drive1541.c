@@ -10,10 +10,13 @@
 // *******************************************************************************************
 //
 //      Time here is in the drive's cycles, of exactly 1MHz. The computer gives a time that it has got to
-//      (hostTime). The drive runs ahead of that, but when it looks at the bus it waits until the computer has
-//      got to the same time ; and when the computer looks, it waits until the drive has. What each puts on the
-//      bus goes to the other with its time. So all they see of each other is as if they ran together. Only ATN's
-//      interrupt can be late, by what the drive is ahead. (On the PC there is one task, so it isn't ahead.)
+//      (hostTime), and the drive runs up to that, and never past it (but for the end of an instruction). What each
+//      puts on the bus goes to the other with its time, so all they see of each other is as if they ran together.
+//
+//      On the board a task on core 1 does this, when the picture and the sound leave it time. When the computer
+//      looks at the bus, and the drive is behind, core 0 doesn't wait for that : it runs the drive itself. (Waiting
+//      held up a frame by as much as 14ms, as many games read $DD00 to change the VIC's bank.) Only one of them can
+//      be running it : running is set by whichever is, and the task isn't interrupted while it has it.
 //
 //      The disk is a ring of bits. One passes the head every 3.25 to 4 cycles, by the density the drive has
 //      chosen. 10 or more 1s are a sync, which starts the bytes afresh. A byte sets the 6502's overflow flag.
@@ -43,12 +46,13 @@
 
 #define MARKS           (9000)                                                      // Bytes and syncs in a track
 #define EVENTS          (256)                                                       // Waiting, each way. A power of 2
-#define AHEAD           (400)                                                       // The most the drive is, in cycles
 #define LONGEST         (64)                                                        // It runs for, before it looks round
 #define SLEEP_AFTER     (2000000)                                                   // Cycles with nothing to do
 #define CHANGE_TIME     (350000)                                                    // A disk being changed covers the light, twice : as
                                                                                     // one comes out, and as the next goes in. Some
                                                                                     // demos count both (Coma Light 13).
+
+#define ASLEEP_FOR      (20000)                                                     // While there is nothing to do, how often the task looks
 
 #define DRIVE_CLOCK     (1)
 #define DRIVE_DATA      (2)
@@ -264,8 +268,6 @@ static void _TakeEvents(uint32_t until) {
     }
 }
 
-static void _WaitForHost(uint32_t time);
-
 /**
  * @brief      What it sees of the bus.
  */
@@ -279,8 +281,7 @@ static uint8_t _BusInputs(void) {
 static __attribute__((noinline)) uint8_t _ReadChip(uint16_t a,int left) {
     const uint64_t at = now + (uint32_t)(runEnd - (uint32_t)now) - left - 1;
     if ((a & 0x1C00) == 0x1800) {
-        if ((a & 15) == 0) {                                                        // The computer must have got here.
-            if ((int32_t)(GET(hostTime) - (uint32_t)at) < 0) { SET(driveTime,(uint32_t)at - 1);_WaitForHost(at); }
+        if ((a & 15) == 0) {
             _TakeEvents(at);
             VIASetPortInputs(&via1,VIA_PORT_B,_BusInputs(),at);
         }
@@ -384,7 +385,6 @@ static void _RunTo(uint32_t until) {
 
 static void _Go(void) { _RunTo(hostTime); }
 static void _WaitFor(uint32_t time) { }
-static void _WaitForHost(uint32_t time) { }                                         // (It is never ahead by more than an instruction.)
 static bool _TaskStart(void) { return true; }
 static void _TaskStop(void) { }
 
@@ -397,13 +397,20 @@ static void _TaskStop(void) { }
 static TaskHandle_t task = NULL;
 static bool wanted = false,waiting = false,stopped = true;
 
+static bool running = false;                                                        // One of the cores is running the drive
+static inline bool _Take(void) { return !__atomic_exchange_n(&running,true,__ATOMIC_ACQUIRE); }
+static inline void _Leave(void) { SET(running,false); }
+
 /**
  * @brief      Wait for the computer to get to a time : watching, then asleep until it says that it has moved on.
  */
+static uint32_t waitingFor;
+
 static void _WaitForHost(uint32_t time) {
     uint32_t since = esp_cpu_get_cycle_count();
     while (GET(wanted) && (int32_t)(GET(hostTime) - time) < 0) {
-        if (esp_cpu_get_cycle_count() - since < SPIN_CYCLES) continue;
+        if (!asleep && esp_cpu_get_cycle_count() - since < SPIN_CYCLES) continue;
+        SET(waitingFor,time);
         SET(waiting,true);
         __atomic_thread_fence(__ATOMIC_SEQ_CST);                                    // (So that one of the two sees the other's.)
         if (GET(wanted) && (int32_t)(GET(hostTime) - time) < 0) ulTaskNotifyTake(pdTRUE,portMAX_DELAY);
@@ -417,15 +424,42 @@ static void _Task(void *arg) {
         while (!GET(wanted)) ulTaskNotifyTake(pdTRUE,portMAX_DELAY);
         SET(stopped,false);                                                         // (Only this task changes it.)
         while (GET(wanted)) {
-            _RunTo(GET(hostTime) + AHEAD);
-            _WaitForHost(asleep ? (uint32_t)now + 1 : (uint32_t)now - AHEAD / 2);
+            vTaskSuspendAll();                                                      // Not interrupted (on this core) while it has it
+            if (_Take()) {
+                const uint32_t host = GET(hostTime);
+                const uint32_t next = (uint32_t)now + LONGEST;
+                _RunTo((asleep || (int32_t)(host - next) < 0) ? host : next);
+                _Leave();
+            }
+            xTaskResumeAll();
+            _WaitForHost(GET(driveTime) + (asleep ? ASLEEP_FOR : 1));
         }
         SET(stopped,true);
     }
 }
 
-static void KEEPINRAM(_Go)(void) { __atomic_thread_fence(__ATOMIC_SEQ_CST);if (__atomic_exchange_n(&waiting,false,__ATOMIC_ACQ_REL)) xTaskNotifyGive(task); }
-static void KEEPINRAM(_WaitFor)(uint32_t time) { while ((int32_t)(GET(driveTime) - time) < 0) { } }
+static void KEEPINRAM(_Go)(void) {
+    __atomic_thread_fence(__ATOMIC_SEQ_CST);
+    if (GET(waiting) && (int32_t)(hostTime - GET(waitingFor)) >= 0 && __atomic_exchange_n(&waiting,false,__ATOMIC_ACQ_REL)) xTaskNotifyGive(task);
+}
+
+/**
+ * @brief      Have the drive get to a time, which hostTime has.
+ */
+#define STEP            (500)                                                       // Cycles, so what it says is taken in before the queue is full
+static void _TakeLines(void);
+
+static void KEEPINRAM(_WaitFor)(uint32_t time) {
+    if ((int32_t)(GET(driveTime) - time) >= 0) return;
+    while ((int32_t)(GET(driveTime) - time) < 0) {
+        if (_Take()) {
+            const uint32_t next = (uint32_t)now + STEP;
+            _RunTo(((int32_t)(time - next) < 0) ? time : next);
+            _Leave();
+        }
+        _TakeLines();
+    }
+}
 static bool _TaskStart(void) {
     if (task == NULL) xTaskCreatePinnedToCore(_Task,"1541",4096,NULL,DRIVE_PRIORITY,&task,DRIVE_CORE);
     if (task == NULL) return false;
@@ -513,19 +547,27 @@ bool D41Insert(const char *path) {
     return ok;
 }
 
-void KEEPINRAM(D41Advance)(int64_t time) {
-    if (!exists) return;
-    SET(hostTime,(uint32_t)_Time(time));
-    _Go();
+/**
+ * @brief      Take in what the drive has done to the bus.
+ */
+static void KEEPINRAM(_TakeLines)(void) {
     while (GET(toHost.in) != toHost.out && (int32_t)(toHost.event[toHost.out % EVENTS].time - hostTime) < 0) { // (Not those in this cycle)
         seenLines = toHost.event[toHost.out % EVENTS].lines;
         SET(toHost.out,toHost.out + 1);
     }
 }
 
+void KEEPINRAM(D41Advance)(int64_t time) {
+    if (!exists) return;
+    SET(hostTime,(uint32_t)_Time(time));
+    _Go();
+    _TakeLines();
+}
+
 void KEEPINRAM(D41SetBus)(uint8_t lines,int64_t time) {
     if (!exists || lines == sentLines) return;
     sentLines = lines;busy = true;
+    if (toDrive.in - GET(toDrive.out) >= EVENTS) _WaitFor(hostTime);                // Full, as it hasn't been running
     _Put(&toDrive,(uint32_t)_Time(time + 1),lines);                                 // The pins change after the cycle that writes
 }
 

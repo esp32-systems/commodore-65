@@ -10,6 +10,8 @@ From the Commodore 64 emulator, which was compared with VICE more closely. All b
 - **The scroll register (`$D016`) can change in the middle of a line** without spoiling the character it is in. The side borders open where they should.
 - **A picture moved across by a late bad line (VSP, FLI)** has the right first line, and the right rubbish at its left.
 - **`$D012` is right in the cycle that line 0 starts.**
+- **The picture no longer jumps by 8 lines when a program changes the VIC just as a bad line ends**, as Turrican 2 does for its title.
+- **On the board, the CPU no longer waits for the 1541 on the other core** each time a program reads `$DD00`. It runs the drive itself, so fewer frames are late.
 - **Sprites that end just before a bad line no longer hold the CPU up on the next line as well.** Creatures noticed, and stopped at a blue screen after its title.
 - **What is read where there is nothing** (`$DE00` to `$DFFF`, and the top half of colour RAM) is what the VIC has just fetched, not `$FF`. Rock'n Wrestle needs it.
 - **Quick LOAD leaves a file that takes over the STOP vector to the KERNAL**, as F-14 Tomcat does to start itself.

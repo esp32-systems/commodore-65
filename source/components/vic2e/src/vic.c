@@ -132,6 +132,8 @@ void KEEPINRAM(VICWrite)(int reg,uint8_t d,int cycle) {
     reg &= 0x3F;
     if (reg == 0x19) { vic.flags &= ~d & 15;_Check();return; }
     if (reg > 0x30 || reg == 0x1E || reg == 0x1F) return;
+    if (cycle >= LAST_FETCH) VICFetch();                                            // (A bad line held the CPU up in the middle of this
+                                                                                    // instruction, so it has been : Turrican 2)
     if (cycle > vic.ends) VICEndLine();                                             // (Sprites can hold the CPU up until past it)
     if (reg == 0x17) _Expand(d,cycle);
     const int past = cycle - vic.cycles;                                            // An instruction can go on into the next line
@@ -301,6 +303,7 @@ static void KEEPINRAM(_FetchGraphics)(void) {
  */
 void KEEPINRAM(VICEndLine)(void) {
     if (ended) return;
+    VICFetch();
     ended = true;
     if (vic.wantCollisions > 0 && vic.now->spritesOn != 0) {
         uint8_t s = 0,b = 0;
