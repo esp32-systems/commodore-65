@@ -85,10 +85,10 @@ Measured by `control.py cores` on 25th December 2026, but for `hammer`.
 | BASIC waiting, turbo | **18.9MHz** | 91% | | 50 |
 | `multiplex` demo | 3.5MHz | 79% | | 50 |
 | `blitter` demo | 3.5MHz | 44% | | 50 |
-| `hammer` demo (31st December) | 3.5MHz | 100% | 73% | 50, 26 of them drawn |
-| `hammer` demo, flat out (31st December) | **6.6MHz** | 100% | | 94, 19 of them drawn |
+| `hammer` demo (31st December) | 3.5MHz | 100% | 78% | 50, 30 of them drawn |
+| `hammer` demo, flat out (31st December) | **7.1MHz** | 100% | | 100, 20 of them drawn |
 | C64 mode, BASIC waiting | 1MHz | 22% | 23% | 50 |
 | C64 mode, loading from the 1541 | 1MHz | 66% | 74% : the 1541 is 50% | 50 |
 
-- When C65 mode can't draw every frame in time, some aren't drawn, so that it keeps its speed. `hammer` had 24 drawn before 25th December, then 17 until the CIAs' timers and 1280 across were made faster.
+- When C65 mode can't draw every frame in time, some aren't drawn, so that it keeps its speed. `hammer` had 24 drawn before 25th December, then 17 until the CIAs' timers, 1280 across and the sprites were made faster.
 - The C65's memory is in PSRAM, as there isn't room for all 256K inside the chip.

@@ -401,11 +401,20 @@ static void _RenderBitplane1280(void) {
 //      are 2 of the 640 (or more), and start on an even one, so these are 320 across.
 //
 #define SPRITE_WIDTH    (320)
+#define SPRITE_MULTI    (0x200)                                                     // SPRITEDRAWN.place : its X, and these
+#define SPRITE_WIDE     (0x400)
+#define SPRITE_BEHIND   (0x800)
 
 static uint32_t spriteColour[SPRITE_WIDTH];                                         // The front sprite's colour,
 static uint8_t spriteBehind[SPRITE_WIDTH];                                          // whether it is behind the foreground,
 static uint8_t spriteMask[SPRITE_WIDTH];                                            // and all the sprites, at each pixel
-static int spriteLeft,spriteRight;                                                  // Where there are any (left to right-1)
+
+typedef struct { uint32_t colour;int16_t from,to;uint8_t mask,behind; } SPRITERUN;  // Pixels next to each other, all the same
+static SPRITERUN spriteRuns[SPRITE_WIDTH];
+static int spriteRunCount;
+
+typedef struct { uint32_t bits,place,colours[3]; } SPRITEDRAWN;                     // What each was worked out from : its 24
+static SPRITEDRAWN spriteDrawn[8];                                                  // bits, where and how, and its colours
 static uint8_t spriteTouching;                                                      // Those on another sprite
 
 static bool spriteOn[8];                                                            // Being shown (its DMA),
@@ -452,7 +461,44 @@ static inline void _SpritePixels(int x,int count,uint8_t bit,uint8_t behind,uint
 }
 
 /**
- * @brief      Work out what the sprites show on this line : spriteMask and the rest.
+ * @brief      What a sprite shows on this line. All 0 is nothing.
+ */
+static inline SPRITEDRAWN _SpriteLine(int n,const uint8_t *pointers,const uint8_t *bank) {
+    SPRITEDRAWN s = { 0 };
+    if (!spriteOn[n]) return s;
+    const uint8_t bit = 1 << n,*data = bank + (pointers[n] << 6) + spriteRow[n] * 3;
+    const uint32_t bits = ((uint32_t)data[0] << 24) | (data[1] << 16) | (data[2] << 8);
+    if (bits == 0) return s;
+    s.bits = bits;
+    s.place = registers[n * 2] | ((registers[0x10] & bit) ? 0x100 : 0) | ((registers[0x1C] & bit) ? SPRITE_MULTI : 0) |
+                    ((registers[0x1D] & bit) ? SPRITE_WIDE : 0) | ((registers[0x1B] & bit) ? SPRITE_BEHIND : 0);
+    s.colours[1] = REG_COLOUR(0x27 + n);
+    if (s.place & SPRITE_MULTI) { s.colours[0] = REG_COLOUR(0x25);s.colours[2] = REG_COLOUR(0x26); }
+    return s;
+}
+
+static void _DrawSprite(int n,const SPRITEDRAWN *s) {
+    const uint8_t bit = 1 << n,behind = (s->place & SPRITE_BEHIND) ? bit : 0;
+    const bool multi = (s->place & SPRITE_MULTI) != 0;
+    const int step = multi ? 2 : 1;                                                 // Bits a pixel, and
+    const int w = (s->place & SPRITE_WIDE) ? step * 2 : step;                       // how wide it is.
+    int x = (int)(s->place & 0x1FF) - SPRITE_X_START;
+    uint32_t bits = s->bits;
+    while (bits != 0) {                                                             // Pixels of one colour together, to its last
+        const uint32_t c = multi ? bits >> 30 : bits >> 31;
+        int from = x;
+        do { bits <<= step;x += w; } while (bits != 0 && (multi ? bits >> 30 : bits >> 31) == c);
+        if (c == 0) continue;
+        const int to = x > SPRITE_WIDTH ? SPRITE_WIDTH : x;
+        if (from < 0) from = 0;
+        if (from < to) _SpritePixels(from,to - from,bit,behind,s->colours[multi ? c - 1 : 1]);
+    }
+}
+
+/**
+ * @brief      Work out what the sprites show on this line : spriteRuns and spriteTouching. They
+ *             are often the same as on the line before (always, every other line, Y expanded),
+ *             and then it is already done.
  */
 static void _BuildSprites(void) {
     uint8_t *pointers,*bank;
@@ -462,38 +508,37 @@ static void _BuildSprites(void) {
         pointers = IS_H640 ? videoMatrix80 + 0x7F8 : videoMatrix40 + 0x3F8;
         bank = bank16K;
     }
-    memset(spriteMask,0,sizeof(spriteMask));
-    spriteLeft = SPRITE_WIDTH;spriteRight = 0;spriteTouching = 0;
+    uint32_t changed = 0;
     for (int n = 0;n < 8;n++) {
-        if (!spriteOn[n]) continue;
-        uint8_t bit = 1 << n;
-        uint8_t *data = bank + (pointers[n] << 6) + spriteRow[n] * 3;
-        uint32_t bits = (data[0] << 24) | (data[1] << 16) | (data[2] << 8);
-        if (bits == 0) continue;
-        bool multi = (registers[0x1C] & bit) != 0;
-        int step = multi ? 2 : 1;                                                   // Bits a pixel, and
-        int w = (registers[0x1D] & bit) ? step * 2 : step;                          // how wide it is.
-        int x = (registers[n * 2] | ((registers[0x10] & bit) ? 0x100 : 0)) - SPRITE_X_START;
-        int end = x + 24 / step * w;
-        if (x >= SPRITE_WIDTH || end <= 0) continue;
-        if (x < spriteLeft) spriteLeft = x;
-        if (end > spriteRight) spriteRight = end;
-        bool inside = x >= 0 && end <= SPRITE_WIDTH;
-        uint8_t behind = registers[0x1B] & bit;
-        uint32_t colours[4] = { 0,REG_COLOUR(0x25),REG_COLOUR(0x27 + n),REG_COLOUR(0x26) };
-        for (;bits != 0;bits <<= step,x += w) {                                     // (To its last pixel.)
-            int c = multi ? bits >> 30 : (bits >> 31) << 1;
-            if (c == 0) continue;
-            if (inside) {
-                _SpritePixels(x,w,bit,behind,colours[c]);
-            } else {
-                int from = x < 0 ? 0 : x,to = x + w > SPRITE_WIDTH ? SPRITE_WIDTH : x + w;
-                if (from < to) _SpritePixels(from,to - from,bit,behind,colours[c]);
-            }
-        }
+        const SPRITEDRAWN s = _SpriteLine(n,pointers,bank);
+        SPRITEDRAWN *d = &spriteDrawn[n];
+        const uint32_t c = (s.bits ^ d->bits) | (s.place ^ d->place) | (s.colours[0] ^ d->colours[0]) |
+                                            (s.colours[1] ^ d->colours[1]) | (s.colours[2] ^ d->colours[2]);
+        if (c != 0) { *d = s;changed |= c; }
     }
-    if (spriteLeft < 0) spriteLeft = 0;
-    if (spriteRight > SPRITE_WIDTH) spriteRight = SPRITE_WIDTH;
+    if (changed == 0) return;
+    memset(spriteMask,0,sizeof(spriteMask));
+    spriteTouching = 0;spriteRunCount = 0;
+    int left = SPRITE_WIDTH,right = 0;                                              // Where there are any
+    for (int n = 0;n < 8;n++) {
+        const SPRITEDRAWN *s = &spriteDrawn[n];
+        if (s->bits == 0) continue;
+        const int x = (int)(s->place & 0x1FF) - SPRITE_X_START,end = x + ((s->place & SPRITE_WIDE) ? 48 : 24);
+        if (x < left) left = x;
+        if (end > right) right = end;
+        _DrawSprite(n,s);
+    }
+    if (left < 0) left = 0;
+    if (right > SPRITE_WIDTH) right = SPRITE_WIDTH;
+    for (int x = left;x < right;) {
+        const uint8_t m = spriteMask[x];
+        if (m == 0) { x++;continue; }
+        const uint32_t colour = spriteColour[x];
+        const uint8_t behind = spriteBehind[x];
+        const int from = x;
+        do x++; while (x < right && spriteMask[x] == m && spriteColour[x] == colour && spriteBehind[x] == behind);
+        spriteRuns[spriteRunCount++] = (SPRITERUN){ .colour = colour,.from = from,.to = x,.mask = m,.behind = behind };
+    }
 }
 
 /**
@@ -510,28 +555,38 @@ static void _RenderSprites(bool wide,bool second) {
     if (!showing) return;
     if (!second) _BuildSprites();
     uint8_t sb = 0;
-    uint8_t *fg = foreground + LEFT_BORDER + spriteLeft * 2;
-    uint32_t *p = wide ? wideLine + (LEFT_BORDER + spriteLeft * 2) * 2 : line + LEFT_BORDER + spriteLeft * 2;
-    int step = wide ? 4 : 2;
-    for (int x = spriteLeft;x < spriteRight;x++,fg += 2,p += step) {
-        uint8_t m = spriteMask[x];
-        if (m == 0) continue;
-        uint32_t c = spriteColour[x];
-        if (fg[0] | fg[1]) {                                                        // On the foreground : collide.
-            sb |= m;
-            if (spriteBehind[x]) {                                                  // Behind it : only where it isn't.
-                if (wide) {
-                    if (!fg[0]) p[0] = p[1] = c;
-                    if (!fg[1]) p[2] = p[3] = c;
-                } else {
-                    if (!fg[0]) p[0] = c;
-                    if (!fg[1]) p[1] = c;
+    uint32_t *start = wide ? wideLine + LEFT_BORDER * 2 : line + LEFT_BORDER;
+    const int step = wide ? 4 : 2;
+    for (int i = 0;i < spriteRunCount;i++) {
+        const SPRITERUN *r = &spriteRuns[i];
+        const uint16_t *fg = (const uint16_t *)(foreground + LEFT_BORDER) + r->from,*fgEnd = fg + (r->to - r->from);
+        const uint32_t c = r->colour;
+        uint32_t *p = start + r->from * step,*end = start + r->to * step;
+        if (r->behind || (r->mask & ~(sb | spriteBackground)) != 0) {               // Is it on any foreground ? (It doesn't
+            const uint16_t *f = fg;                                                 // matter, if it's in front, and has
+            while (f < fgEnd && *f == 0) f++;                                       // collided already.)
+            if (f < fgEnd) {
+                sb |= r->mask;
+                if (r->behind) {                                                    // Behind it : only where it isn't.
+                    const uint8_t *each = (const uint8_t *)fg;
+                    for (;p < end;p += step,each += 2) {
+                        if (wide) {
+                            if (!each[0]) p[0] = p[1] = c;
+                            if (!each[1]) p[2] = p[3] = c;
+                        } else {
+                            if (!each[0]) p[0] = c;
+                            if (!each[1]) p[1] = c;
+                        }
+                    }
+                    continue;
                 }
-                continue;
             }
         }
-        p[0] = p[1] = c;
-        if (wide) p[2] = p[3] = c;
+        while (end - p >= 8) {
+            p[0] = c;p[1] = c;p[2] = c;p[3] = c;p[4] = c;p[5] = c;p[6] = c;p[7] = c;
+            p += 8;
+        }
+        while (p < end) { p[0] = c;p[1] = c;p += 2; }
     }
     if (spriteTouching != 0) {                                                      // Collisions : an interrupt on the first
         if (spriteSprite == 0) interruptStatus |= 4;
