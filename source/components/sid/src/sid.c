@@ -36,6 +36,8 @@
 #define PLAY_MOST       (SID_CLOCK * 120 / 1000)                                    // Any more, and miss some out
 #define STEPS           (2)                                                         // In a sample
 #define CUTOFFS         (256)                                                       // Worked out before, for each 8 of the register
+#define LEVEL           (10000.0f)                                                  // A voice, top to bottom. Any more than 12000, and
+                                                                                    // three loud ones don't fit in 16 bits.
 #define RESET_EVENT     (32)                                                        // Not a register
 
 typedef struct { uint32_t time;uint8_t chip,reg,data; } EVENT;
@@ -428,7 +430,7 @@ static void _Make(int16_t *stereo,int frames,uint32_t step,uint32_t until) {
         }
         left *= 1.0f / (STEPS * 255.0f);right *= 1.0f / (STEPS * 255.0f);
         steady += ((left + right) * 0.5f - steady) * 0.0005f;                       // Nothing below about 4Hz
-        const int l = (int)((left - steady) * 20000.0f),r = (int)((right - steady) * 20000.0f);
+        const int l = (int)((left - steady) * LEVEL),r = (int)((right - steady) * LEVEL);
         *stereo++ = (l > 32767) ? 32767 : (l < -32768) ? -32768 : l;
         *stereo++ = (r > 32767) ? 32767 : (r < -32768) ? -32768 : r;
     }
