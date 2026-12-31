@@ -57,12 +57,16 @@ typedef struct {
     int32_t fades;                                                                  // With no waveform : cycles until that fades a little more
     uint8_t state,level,exponent,slow;
     bool stuck,rose;                                                                // Envelope at 0. Top bit has just been set
+    uint16_t rate,pitch,width;                                                      // From the registers : the envelope's now, the
+                                                                                    // oscillator's, and the pulse's
+    uint32_t noiseFrom,noiseOut;                                                    // What that noise puts out
 } VOICE;
 
 typedef struct {
     VOICE voice[3];
     uint8_t reg[32];
     float low,band;                                                                 // The filter's
+    float cutoff,damping,volume;                                                    // From the registers
 } SID;
 
 static SIDCHIP chips[SID_CHIPS];
@@ -93,6 +97,10 @@ static const uint16_t rates[16] = { 9,32,63,95,149,220,267,313,392,977,1954,3126
 //
 // *******************************************************************************************
 
+static inline void _Rate(VOICE *v,const uint8_t *r) {
+    v->rate = rates[(v->state == RELEASE) ? r[6] & 15 : (v->state == ATTACK) ? r[5] >> 4 : r[5] & 15];
+}
+
 /**
  * @brief      The envelope takes a step.
  */
@@ -102,7 +110,7 @@ static void _Step(VOICE *v,const uint8_t *r) {
     if (v->stuck) return;
     switch (v->state) {
         case ATTACK:
-            if (++v->level == 0xFF) v->state = DECAY;
+            if (++v->level == 0xFF) { v->state = DECAY;_Rate(v,r); }
             break;
         case DECAY:
             if (v->level != (r[6] >> 4) * 17) v->level--;
@@ -127,13 +135,15 @@ static void _Step(VOICE *v,const uint8_t *r) {
  *             less than it is already, it has to go all the way round first (the "ADSR delay bug").
  */
 static inline __attribute__((always_inline)) void _Advance(VOICE *v,const uint8_t *r,uint32_t cycles,bool is8580) {
-    uint32_t left = cycles;
-    while (true) {                                                                  // (Mostly there is no step.)
-        const uint32_t rate = rates[(v->state == RELEASE) ? r[6] & 15 : (v->state == ATTACK) ? r[5] >> 4 : r[5] & 15];
-        const uint32_t next = (v->counter < rate) ? rate - v->counter : rate + 0x7FFF - v->counter;
-        if (next > left) { v->counter += left;if (v->counter >= 0x7FFF) v->counter -= 0x7FFF;break; }
-        left -= next;v->counter = 0;
-        _Step(v,r);
+    if (v->counter < v->rate && v->counter + cycles < v->rate) v->counter += cycles; // (Mostly there is no step.)
+    else {
+        uint32_t left = cycles;
+        while (true) {
+            const uint32_t next = (v->counter < v->rate) ? v->rate - v->counter : v->rate + 0x7FFF - v->counter;
+            if (next > left) { v->counter += left;if (v->counter >= 0x7FFF) v->counter -= 0x7FFF;break; }
+            left -= next;v->counter = 0;
+            _Step(v,r);
+        }
     }
     if ((r[4] & 0xF0) == 0 && v->last != 0) {
         v->fades -= cycles;
@@ -141,7 +151,7 @@ static inline __attribute__((always_inline)) void _Advance(VOICE *v,const uint8_
     }
     v->rose = false;
     if (r[4] & 8) { v->phase = 0;v->testTime += cycles;return; }                    // Test : held at 0
-    const uint32_t old = v->phase,add = (r[0] | (r[1] << 8)) * cycles;
+    const uint32_t old = v->phase,add = v->pitch * cycles;
     v->phase = (old + add) & 0xFFFFFF;
     v->rose = !(old & 0x800000) && (v->phase & 0x800000);
     uint32_t clocks = ((old + add + 0x80000) >> 20) - ((old + 0x80000) >> 20);      // Each time bit 19 is set
@@ -168,14 +178,14 @@ static inline __attribute__((always_inline)) uint32_t _Wave(VOICE *v,const VOICE
     }
     if (control & 0x20) n &= v->phase >> 12;                                        // Sawtooth
     if (control & 0x40) {                                                           // Pulse. It comes a cycle late.
-        const uint32_t width = r[2] | ((r[3] & 15) << 8);
-        const uint32_t was = (v->phase - (r[0] | (r[1] << 8))) & 0xFFFFFF;
-        if (!(control & 8) && (was >> 12) < width) n = 0;
+        const uint32_t was = (v->phase - v->pitch) & 0xFFFFFF;
+        if (!(control & 8) && (was >> 12) < v->width) n = 0;
     }
     const uint32_t which = control & 0xF0;
     if (which == 0x30 || which == 0x50 || which == 0x60 || which == 0x70) n &= is8580 ? (n << 1) | 0x001 : (n << 1) & (n << 2);
     if (control & 0x80) {
-        const uint32_t noise = _Noise(v->noise);
+        if (v->noise != v->noiseFrom) { v->noiseFrom = v->noise;v->noiseOut = _Noise(v->noise); }
+        const uint32_t noise = v->noiseOut;
         n &= noise;
         if (which != 0x80) {                                                        // It is written into the noise, which stops.
             const uint32_t gone = noise & ~n;
@@ -192,8 +202,15 @@ static inline __attribute__((always_inline)) uint32_t _Wave(VOICE *v,const VOICE
  */
 static void _Write(VOICE *voices,uint8_t *regs,int reg,uint8_t d,int first,bool is8580) {
     const uint8_t before = regs[reg];
-    if (reg >= 21 || reg % 7 != 4 || reg / 7 < first) { regs[reg] = d;return; }
+    if (reg >= 21 || reg / 7 < first) { regs[reg] = d;return; }
     VOICE *v = &voices[reg / 7 - first];
+    const uint8_t *r = regs + reg / 7 * 7;
+    if (reg % 7 != 4) {
+        regs[reg] = d;
+        v->pitch = r[0] | (r[1] << 8);v->width = r[2] | ((r[3] & 15) << 8);
+        _Rate(v,r);
+        return;
+    }
     if ((before & 0xF0) != 0 && (d & 0xF0) == 0) {                                  // What it puts out now is what stays.
         _Wave(v,(first == 0) ? &voices[(reg / 7 + 2) % 3] : v,regs + reg - 4,is8580);
         v->fades = fadeStart[is8580];
@@ -201,6 +218,7 @@ static void _Write(VOICE *voices,uint8_t *regs,int reg,uint8_t d,int first,bool 
     regs[reg] = d;
     if (!(before & 1) && (d & 1)) { v->state = ATTACK;v->stuck = false; }
     if ((before & 1) && !(d & 1)) v->state = RELEASE;
+    _Rate(v,r);
     if (!(before & 8) && (d & 8)) v->testTime = 0;
     if ((before & 8) && !(d & 8)) {
         if (v->testTime > 0x8000) v->noise = 0x7FFFF8;                              // Long enough to start the noise again
@@ -211,6 +229,7 @@ static void _Write(VOICE *voices,uint8_t *regs,int reg,uint8_t d,int first,bool 
 static void _ResetVoice(VOICE *v) {
     memset(v,0,sizeof(VOICE));
     v->noise = 0x7FFFF8;v->state = RELEASE;v->slow = 1;v->stuck = true;
+    v->rate = rates[0];v->noiseFrom = v->noise;v->noiseOut = _Noise(v->noise);      // (The registers are 0 as well.)
 }
 
 // *******************************************************************************************
@@ -317,38 +336,56 @@ void SIDAdvance(int64_t now) { SET(machineTime,(uint32_t)now); }
 // *******************************************************************************************
 
 /**
+ * @brief      The filter's settings and the volume, from the registers.
+ */
+static void _Settings(SID *s,bool is8580) {
+    const uint8_t *r = s->reg;
+    s->cutoff = cutoffs[is8580][((r[0x15] & 7) | (r[0x16] << 3)) >> 3];
+    s->damping = 1.0f / (0.707f + (r[0x17] >> 4) * (1.0f / 15.0f));
+    s->volume = (float)(r[0x18] & 15);
+}
+
+/**
  * @brief      Move a SID on, and add what it puts out. A voice is 1 from top to bottom, and in a 6581 it is about
  *             a half when silent : that, times the volume, is how digis are heard.
  */
-static float _Sound(SID *s,uint32_t cycles,bool is8580) {
+static inline __attribute__((always_inline)) float _Sound(SID *s,uint32_t cycles,bool is8580) {
     const uint8_t *r = s->reg;
     for (int i = 0;i < 3;i++) _Advance(&s->voice[i],r + i * 7,cycles,is8580);
-    for (int i = 0;i < 3;i++) if ((r[i * 7 + 4] & 2) && s->voice[(i + 2) % 3].rose) s->voice[i].phase = 0; // Sync
+    if ((r[4] | r[11] | r[18]) & 2) {                                               // Sync
+        for (int i = 0;i < 3;i++) if ((r[i * 7 + 4] & 2) && s->voice[(i + 2) % 3].rose) s->voice[i].phase = 0;
+    }
     const uint8_t route = r[0x17],mode = r[0x18];
     float direct = 0.0f,filtered = 0.0f;
     for (int i = 0;i < 3;i++) {
         VOICE *v = &s->voice[i];
-        const int wave = (int)_Wave(v,&s->voice[(i + 2) % 3],r + i * 7,is8580) - (is8580 ? 0x800 : 0x380);
-        const float voice = (float)(wave * v->level) * (1.0f / (4096.0f * 255.0f)) + (is8580 ? 0.02f : 0.5f);
+        float voice = is8580 ? 0.02f : 0.5f;
+        if (v->level != 0 || (r[i * 7 + 4] & 0x80)) {                               // (Noise can be changed by what it puts out.)
+            const int wave = (int)_Wave(v,&s->voice[(i == 0) ? 2 : i - 1],r + i * 7,is8580) - (is8580 ? 0x800 : 0x380);
+            voice = (float)(wave * v->level) * (1.0f / (4096.0f * 255.0f)) + (is8580 ? 0.02f : 0.5f);
+        }
         if (route & (1 << i)) filtered += voice;
         else if (i != 2 || !(mode & 0x80)) direct += voice;                         // (Voice 3 can be off.)
     }
-    const float f = cutoffs[is8580][((r[0x15] & 7) | (r[0x16] << 3)) >> 3];
-    const float damping = 1.0f / (0.707f + (route >> 4) * (1.0f / 15.0f));
-    s->low += f * s->band;
-    const float high = filtered - s->low - damping * s->band;
-    s->band += f * high;
+    s->low += s->cutoff * s->band;
+    const float high = filtered - s->low - s->damping * s->band;
+    s->band += s->cutoff * high;
     if (mode & 0x10) direct += s->low;
     if (mode & 0x20) direct += s->band;
     if (mode & 0x40) direct += high;
-    return direct * (float)(mode & 15) * (1.0f / 15.0f);
+    return direct * s->volume * (1.0f / 15.0f);
 }
 
 static void _Apply(const EVENT *e) {
     SID *s = &sids[e->chip];
-    if (e->reg != RESET_EVENT) { _Write(s->voice,s->reg,e->reg,e->data,0,chips[e->chip].is8580);return; }
+    if (e->reg != RESET_EVENT) {
+        _Write(s->voice,s->reg,e->reg,e->data,0,chips[e->chip].is8580);
+        if (e->reg >= 21) _Settings(s,chips[e->chip].is8580);
+        return;
+    }
     for (int i = 0;i < 3;i++) _ResetVoice(&s->voice[i]);
     memset(s->reg,0,sizeof(s->reg));s->low = s->band = 0.0f;
+    _Settings(s,chips[e->chip].is8580);
 }
 
 /**
@@ -362,6 +399,17 @@ static inline void _Writes(uint32_t until) {
 }
 
 static void _Make(int16_t *stereo,int frames,uint32_t step,uint32_t until) {
+    struct { SID *s;float left,right;bool is8580; } on[SID_CHIPS];                  // Those there are
+    int count = 0;
+    for (int c = 0;c < SID_CHIPS;c++) {
+        const SIDCHIP chip = chips[c];
+        if (chip.address == 0) continue;
+        on[count].s = &sids[c];on[count].left = chip.left;on[count].right = chip.right;on[count++].is8580 = chip.is8580;
+        _Settings(&sids[c],chip.is8580);                                            // (It may be another sort now.)
+    }
+    const uint32_t queued = GET(in);                                                // Any that come after are for later than this.
+    bool waiting = out != queued;
+    uint32_t next = events[out % EVENTS].time;                                      // When the next write is, if there is one
     for (;frames > 0;frames--) {
         float left = 0.0f,right = 0.0f;
         for (int i = 0;i < STEPS;i++) {
@@ -369,11 +417,13 @@ static void _Make(int16_t *stereo,int frames,uint32_t step,uint32_t until) {
             const uint32_t cycles = playPart >> 16;
             playPart &= 0xFFFF;
             if ((int32_t)(until - playTime) > (int32_t)cycles) playTime += cycles;  // (Stopped : the same sound goes on.)
-            _Writes(playTime);
-            for (int c = 0;c < SID_CHIPS;c++) {
-                if (chips[c].address == 0) continue;
-                const float n = _Sound(&sids[c],cycles,chips[c].is8580);
-                left += n * chips[c].left;right += n * chips[c].right;
+            if (waiting && (int32_t)(next - playTime) <= 0) {
+                _Writes(playTime);
+                waiting = (int32_t)(queued - out) > 0;next = events[out % EVENTS].time;
+            }
+            for (int c = 0;c < count;c++) {
+                const float n = on[c].is8580 ? _Sound(on[c].s,cycles,true) : _Sound(on[c].s,cycles,false);
+                left += n * on[c].left;right += n * on[c].right;
             }
         }
         left *= 1.0f / (STEPS * 255.0f);right *= 1.0f / (STEPS * 255.0f);

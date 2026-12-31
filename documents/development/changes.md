@@ -7,6 +7,7 @@ What has changed, newest first, from the commits (their ids are in brackets) ; `
 - **Fast CIA timers take much less of the board's time.** One that has gone past 0 many times is worked out at once, not each time, unless each matters. `hammer` flat out goes from 3.54MHz to 5.99MHz, and at real speed 21 frames a second are drawn, not 17.
 - **1280 across is drawn and output faster.** 8 pixels of one colour are done at once, the side borders (which don't show) aren't drawn, and core 1 goes through a line once, not twice. `hammer` goes to 6.6MHz flat out, and 26 frames a second drawn.
 - **Sprites are drawn faster in C65 mode.** They are only worked out again when they aren't the same as on the line before, and are drawn a run of pixels at a time. `hammer` goes to 7.1MHz flat out, and 30 frames a second drawn.
+- **The SIDs take a fifth less time**, and sound exactly the same. What only changes when a register is written is worked out then, not at each step. `hammer` goes to 7.5MHz flat out, and 33 frames a second drawn.
 
 ## 29th December 2026 : version 1.5
 
