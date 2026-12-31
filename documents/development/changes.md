@@ -2,6 +2,10 @@
 
 What has changed, newest first, from the commits (their ids are in brackets) ; `git log` has the details. Speeds are the board's.
 
+## 31st December 2026 : not released
+
+- **Fast CIA timers take much less of the board's time.** One that has gone past 0 many times is worked out at once, not each time, unless each matters. `hammer` flat out goes from 3.54MHz to 5.99MHz, and at real speed 21 frames a second are drawn, not 17.
+
 ## 29th December 2026 : version 1.5
 
 - **Reset is turning it off and on**, so nothing of the last game is left in RAM. In C64 mode, one that had put its own start at `$8000` was started again. The test is `source/tests/restart.py`.

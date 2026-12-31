@@ -76,10 +76,26 @@ static void KEEPINRAM(_CountB)(CIA *c) {
     if (b->count == 0) { b->count = b->latch;_Zero(c,1,at); } else { b->count--;c->countedAt = at; }
 }
 
+/**
+ * @brief      A timer may have gone past 0 many times since it was last looked at. All but the last only change its
+ *             toggle, unless each one matters : it stops at 0, or it is A and B or the serial register counts it.
+ */
+static inline void _SkipToLast(CIA *c,int n,int64_t now) {
+    CIATIMER *t = &c->timer[n];
+    const int64_t behind = now - t->zero;
+    const int cycles = t->latch + 1;
+    if (behind < cycles || (c->control[n] & ONCE) || t->onceTill >= t->zero) return;
+    if (n == 0 && (c->sending != 0 || (c->control[1] & (COUNT_A | START)) == (COUNT_A | START))) return;
+    const int64_t times = (behind <= UINT32_MAX) ? (uint32_t)behind / (uint32_t)cycles : behind / cycles; // (64 bits is slow.)
+    t->zero += times * cycles;
+    if (times & 1) t->toggle = !t->toggle;
+}
+
 static void KEEPINRAM(_RunOne)(CIA *c,int64_t now,int delay) {
     if (c->countAt <= now) _CountB(c);
     for (int n = 0;n < 2;n++) {
         CIATIMER *t = &c->timer[n];
+        if (t->running) _SkipToLast(c,n,now);
         while (t->running && t->zero <= now) {
             const int64_t at = t->zero;
             t->zero += t->latch + 1;t->most = t->latch;
