@@ -11,7 +11,7 @@ Outstanding work only. **When something is done, take it out of here.** As of 26
 **Only when the owner says that it can be used.**
 
 - 60Hz and 50Hz, a mouse, a gamepad and the UART.
-- `hammer` draws 21 frames a second, and drew 24 before 25th December : the C65's memory is in PSRAM now. Making room for it inside the chip would help.
+- `hammer` draws 26 frames a second. Core 0 waits 15% of the time for core 1 to output the lines, and drawing the sprites is 24%. The C65's memory is in PSRAM : making room for it inside the chip would help.
 
 ## Later, if wanted
 

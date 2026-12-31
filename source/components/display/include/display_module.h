@@ -30,5 +30,6 @@ APIX void DSPFlush(int y,int lines);                                            
 void DSPSetWait(void (*wait)(void));                                                // (Board) DSPGetFrameBuffer() calls it first.
 APIX uint8_t *DSPRowBuffer(void);                                                   // A row to build (DSP_STRIDE bytes),
 APIX void DSPRowOutput(uint8_t *row,int x,int width,int y,int rows);                // then out : bytes x.. of rows y..
+APIX void DSPRowDiscard(uint8_t *row);                                              // or not wanted. (It must be one of them.)
 APIX void DSPSetPixel(int x,int y,uint32_t rgb);                                    // Write one pixel, $RRGGBB (not flushed).
 APIX void DSPFillRect(int x,int y,int w,int h,uint32_t rgb);                        // Fill a rectangle (not flushed).

@@ -41,9 +41,31 @@ static uint32_t lineHash[SCREEN_HEIGHT * 2];                                    
 _Static_assert(SCREEN_WIDTH % 8 == 0 && OUT_X % 4 == 0 && DSP_WIDTH % 4 == 0,"Lines are done in whole words");
 
 /**
+ * @brief      The same for a wide (H1280) line : 1 to 1 across the whole display, without the
+ *             side borders (which aren't drawn). They usually change, so it is made for the
+ *             display and hashed together, and not output if it hasn't.
+ */
+static void _OutputWide(const uint32_t *source,const VIC3OUTPUT *o) {
+    uint8_t *out = DSPRowBuffer();                                                  // (In internal RAM)
+    uint32_t *p = (uint32_t *)out;
+    const uint32_t *s = source + (SCREEN_WIDTH * 2 - DSP_WIDTH) / 2;                // The middle 1280
+    uint32_t h1 = 2166136261u ^ 1 ^ (o->rows << 1),h2 = 0x811C9DC5u ^ 0x5A5A,h3 = 0x9747B28Cu; // FNV-1a, in three parts,
+    for (int i = 0;i < DSP_WIDTH;i += 4) {                                          // so the multiplies overlap.
+        const uint32_t b = s[1],c = s[2];
+        const uint32_t w0 = s[0] | (b << 24),w1 = (b >> 8) | (c << 16),w2 = (c >> 16) | (s[3] << 8);
+        p[0] = w0;p[1] = w1;p[2] = w2;
+        h1 = (h1 ^ w0) * 16777619u;h2 = (h2 ^ w1) * 16777619u;h3 = (h3 ^ w2) * 16777619u;
+        s += 4;p += 3;
+    }
+    const uint32_t hash = h1 ^ (h2 * 0x9E3779B1u) ^ (h3 * 0x85EBCA77u);
+    if (!o->always && lineHash[o->slot] == hash) { DSPRowDiscard(out);return; }
+    lineHash[o->slot] = hash;
+    DSPRowOutput(out,0,DSP_STRIDE,OUT_Y + o->row,o->rows);
+}
+
+/**
  * @brief      Copy a line to the display, if it has changed : normally 2 pixels to 3
- *             across, in the middle; a wide (H1280) line 1 to 1 across the whole display,
- *             without the side borders.
+ *             across, in the middle.
  *
  * @param      source  The line
  * @param[in]  o       What it is, and where it goes
@@ -57,7 +79,8 @@ static void _Output(uint32_t *source,const VIC3OUTPUT *o) {
             source[i] = g * 0x010101;
         }
     }
-    uint32_t h1 = 2166136261u ^ (o->wide ? 1 : 0) ^ (o->rows << 1),h2 = 0x811C9DC5u ^ 0x5A5A; // FNV-1a, and how it is drawn :
+    if (o->wide) { _OutputWide(source,o);return; }
+    uint32_t h1 = 2166136261u ^ (o->rows << 1),h2 = 0x811C9DC5u ^ 0x5A5A; // FNV-1a, and how it is drawn :
     for (int i = 0;i < count;i += 2) {                                              // two halves (even and odd pixels),
         h1 = (h1 ^ source[i]) * 16777619u;                                          // so the multiplies overlap.
         h2 = (h2 ^ source[i+1]) * 16777619u;
@@ -66,30 +89,20 @@ static void _Output(uint32_t *source,const VIC3OUTPUT *o) {
     if (!o->always && lineHash[o->slot] == hash) return;
     lineHash[o->slot] = hash;
     uint8_t *out = DSPRowBuffer();                                                  // Built here (internal RAM), then copied
-    if (o->wide) {                                                                  // to its rows.
-        uint32_t *p = (uint32_t *)out;
-        uint32_t *s = source + (SCREEN_WIDTH * 2 - DSP_WIDTH) / 2;                  // (The middle 1280.)
-        for (int i = 0;i < DSP_WIDTH;i += 4) {
-            PACK4(p,s[0],s[1],s[2],s[3]);
-            s += 4;p += 3;
-        }
-    } else {
-        if (o->clearSides) {
-            memset(out,0,OUT_X * DSP_BYTES_PER_PIXEL);
-            memset(out + (OUT_X + OUT_WIDTH) * DSP_BYTES_PER_PIXEL,0,(DSP_WIDTH - OUT_X - OUT_WIDTH) * DSP_BYTES_PER_PIXEL);
-        }
-        uint32_t *p = (uint32_t *)(out + OUT_X * DSP_BYTES_PER_PIXEL);
-        uint32_t *s = source;
-        for (int i = 0;i < SCREEN_WIDTH;i += 8) {                                   // 2 pixels to 3 : 8 to 12
-            PACK4(p,s[0],s[0],s[1],s[2]);
-            PACK4(p + 3,s[2],s[3],s[4],s[4]);
-            PACK4(p + 6,s[5],s[6],s[6],s[7]);
-            s += 8;p += 9;
-        }
+    if (o->clearSides) {                                                            // to its rows.
+        memset(out,0,OUT_X * DSP_BYTES_PER_PIXEL);
+        memset(out + (OUT_X + OUT_WIDTH) * DSP_BYTES_PER_PIXEL,0,(DSP_WIDTH - OUT_X - OUT_WIDTH) * DSP_BYTES_PER_PIXEL);
     }
-    bool wholeWidth = o->wide || o->clearSides;
-    int width = wholeWidth ? DSP_STRIDE : OUT_WIDTH * DSP_BYTES_PER_PIXEL;
-    int from = wholeWidth ? 0 : OUT_X * DSP_BYTES_PER_PIXEL;
+    uint32_t *p = (uint32_t *)(out + OUT_X * DSP_BYTES_PER_PIXEL);
+    uint32_t *s = source;
+    for (int i = 0;i < SCREEN_WIDTH;i += 8) {                                       // 2 pixels to 3 : 8 to 12
+        PACK4(p,s[0],s[0],s[1],s[2]);
+        PACK4(p + 3,s[2],s[3],s[4],s[4]);
+        PACK4(p + 6,s[5],s[6],s[6],s[7]);
+        s += 8;p += 9;
+    }
+    int width = o->clearSides ? DSP_STRIDE : OUT_WIDTH * DSP_BYTES_PER_PIXEL;
+    int from = o->clearSides ? 0 : OUT_X * DSP_BYTES_PER_PIXEL;
     DSPRowOutput(out,from,width,OUT_Y + o->row,o->rows);
 }
 

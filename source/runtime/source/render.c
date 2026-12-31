@@ -54,6 +54,12 @@ uint8_t *DSPRowBuffer(void) {
 }
 
 /**
+ * @brief      Give back a row that isn't wanted : here there is only the one.
+ */
+void DSPRowDiscard(uint8_t *row) {
+}
+
+/**
  * @brief      Copy a row built (from DSPRowBuffer()) to the frame buffer : here, at once.
  *
  * @param      row    The row

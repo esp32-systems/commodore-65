@@ -5,6 +5,7 @@ What has changed, newest first, from the commits (their ids are in brackets) ; `
 ## 31st December 2026 : not released
 
 - **Fast CIA timers take much less of the board's time.** One that has gone past 0 many times is worked out at once, not each time, unless each matters. `hammer` flat out goes from 3.54MHz to 5.99MHz, and at real speed 21 frames a second are drawn, not 17.
+- **1280 across is drawn and output faster.** 8 pixels of one colour are done at once, the side borders (which don't show) aren't drawn, and core 1 goes through a line once, not twice. `hammer` goes to 6.6MHz flat out, and 26 frames a second drawn.
 
 ## 29th December 2026 : version 1.5
 

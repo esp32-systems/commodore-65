@@ -146,6 +146,15 @@ uint8_t *DSPRowBuffer(void) {
     return row;
 }
 
+/**
+ * @brief      Give back a row from DSPRowBuffer() that isn't wanted, in place of DSPRowOutput(). There are only
+ *             ROW_BUFFERS, so each must be one or the other.
+ */
+void DSPRowDiscard(uint8_t *row) {
+    xQueueSend(freeRows,&row,0);
+    __atomic_sub_fetch(&rowsWaiting,1,__ATOMIC_SEQ_CST);
+}
+
 //
 //      In a list each line has four words : its flags and length, its address, the next, and one not used.
 //      gdma_link_mount_buffers() checks everything each time, which takes longer than the rest of this.

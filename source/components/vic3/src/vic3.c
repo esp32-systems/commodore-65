@@ -63,7 +63,7 @@ static int *planes320,*planes640;                                               
 
 static uint32_t *line;                                                              // The line being drawn (a buffer from
                                                                                     // VIC3OutputBuffer())
-static uint8_t foreground[SCREEN_WIDTH];                                            // Its foreground pixels (not background)
+static uint8_t foreground[SCREEN_WIDTH] __attribute__((aligned(4)));               // Its foreground pixels (not background)
 static uint32_t *pixel;
 static uint8_t *fgPixel;                                                            // Moves with pixel
 static int collisionFrames;                                                         // Frames left of looking for them, when
@@ -341,31 +341,50 @@ BITPLANE_RENDERER(_RenderBitplane640,80,1,planes640,registers[0x32] & 15)       
 /**
  * @brief      The 640 pixel bitplanes, as 1280 : each pixel is two, the first its colour
  *             (with bitplane 7 low), the second with bitplane 7 high. The palette is set so
- *             that they show different bitplanes. Drawn into wideLine.
+ *             that they show different bitplanes. Drawn into wideLine, but not its side
+ *             borders, as they are off the display.
+ *
+ *             A byte of each of the 4 planes is 8 pixels. If each is $00 or $FF they are all
+ *             the same colour, which is common, and quicker.
  */
 static void _RenderBitplane1280(void) {
-    uint8_t *bp = ram + (videoCounter << 3) + rowCounter;
-    PLANES planes;_GetPlanes(&planes,planes640,registers[0x32] & 15);
-    const uint32_t *colours = palette;
-    uint32_t *wide = wideLine;
-    uint32_t border = REG_COLOUR(0x20);
-    for (int i = 0;i < LEFT_BORDER * 2;i++) *wide++ = border;
+    const uint8_t *bp = ram + (videoCounter << 3) + rowCounter,*plane[4];
+    uint32_t enable = 0,complement = 0;                                             // $FF or 0 in each plane's byte
+    for (int p = 0;p < 4;p++) {
+        plane[p] = bp;
+        if (registers[0x32] & (1 << p)) { plane[p] += planes640[p];enable |= 0xFFu << (p * 8); }
+        if (registers[0x3B] & (1 << p)) complement |= 0xFFu << (p * 8);
+    }
+    const uint32_t *low = palette + (registers[0x3B] & 0x70),*high = low + 0x80;    // (Planes 4 to 6 are only complemented.)
+    uint32_t *wide = wideLine + LEFT_BORDER * 2;
     memset(foreground,0,LEFT_BORDER);memset(foreground + LEFT_BORDER + 640,0,RIGHT_BORDER);
-    uint8_t *fg = foreground + LEFT_BORDER;
-    for (int i = 0;i < 80;i++) {
-        uint32_t index[2];
-        uint8_t f = _FetchPlanes(&planes,bp,&index[0],&index[1]);
-        for (int h = 0;h < 2;h++) {
-            uint32_t n = index[h] & 0x7F7F7F7F;
-            for (int k = 0;k < 4;k++) {
-                wide[0] = colours[n & 0xFF];wide[1] = colours[(n & 0xFF) + 0x80];
-                wide += 2;n >>= 8;
+    uint32_t *fg = (uint32_t *)(foreground + LEFT_BORDER);
+    for (int i = 0;i < 640;i += 8) {
+        const uint32_t planes = ((plane[0][i] | (plane[1][i] << 8) | (plane[2][i] << 16) | ((uint32_t)plane[3][i] << 24)) & enable) ^ complement;
+        const uint32_t ones = planes & 0x01010101;
+        if (planes == (ones << 8) - ones) {                                         // Each is $00 or $FF.
+            const int n = (ones | (ones >> 7) | (ones >> 14) | (ones >> 21)) & 15;
+            const uint32_t first = low[n],second = high[n];
+            wide[0] = first;wide[1] = second;wide[2] = first;wide[3] = second;
+            wide[4] = first;wide[5] = second;wide[6] = first;wide[7] = second;
+            wide[8] = first;wide[9] = second;wide[10] = first;wide[11] = second;
+            wide[12] = first;wide[13] = second;wide[14] = first;wide[15] = second;
+            wide += 16;
+            fg[0] = fg[1] = (planes & 0x10000) ? 0x01010101 : 0;
+        } else {
+            const uint32_t *bits0 = (const uint32_t *)fgExpand1[planes & 0xFF],*bits1 = (const uint32_t *)fgExpand1[(planes >> 8) & 0xFF];
+            const uint32_t *bits2 = (const uint32_t *)fgExpand1[(planes >> 16) & 0xFF],*bits3 = (const uint32_t *)fgExpand1[planes >> 24];
+            for (int h = 0;h < 2;h++) {
+                uint32_t n = bits0[h] | (bits1[h] << 1) | (bits2[h] << 2) | (bits3[h] << 3);
+                for (int k = 0;k < 4;k++) {
+                    wide[0] = low[n & 15];wide[1] = high[n & 15];
+                    wide += 2;n >>= 8;
+                }
+                fg[h] = bits2[h];
             }
         }
-        memcpy(fg,fgExpand1[f],8);fg += 8;
-        bp += 8;
+        fg += 2;
     }
-    for (int i = 0;i < RIGHT_BORDER * 2;i++) *wide++ = border;
 }
 
 // *******************************************************************************************
