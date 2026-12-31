@@ -2,6 +2,11 @@
 
 What has changed, newest first, from the commits (their ids are in brackets) ; `git log` has the details. Speeds are the board's.
 
+## 31st December 2026 : after version 1.6
+
+- **The 4510's decimal `SBC` sets the overflow flag as the C65 specification says**, for a signed overflow. It was a copy of the carry. The carry was wrong too for some bytes that aren't decimal, and so was the answer.
+- **The 65C02's decimal `SBC` is right for bytes that aren't decimal** (with a digit from A to F) as well : `$00 - $0F` is `$8B`, not `$9B`. No program is known to need it. Found by the published tests of each opcode, in the Foenix F256's emulator.
+
 ## 31st December 2026 : version 1.6
 
 - **A drive can have no disk in it** : "(none)" in the menu's list, or `control.py eject`.

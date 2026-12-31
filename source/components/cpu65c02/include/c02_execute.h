@@ -151,13 +151,12 @@ void C02Reset(void) {
     if (__builtin_expect(fD,0)) {                                                                           \
         uint32_t _c = fC ^ 1;                                                                               \
         uint32_t _diff = (a - _m - _c) & 0xFFFF;                                                            \
-        int32_t _al = (int32_t)(a & 15) - (int32_t)(_m & 15) - (int32_t)_c;                                 \
-        if ((int8_t)_al < 0) _al -= 6;                                                                      \
-        int32_t _ah = (int32_t)(a >> 4) - (int32_t)(_m >> 4) - ((int8_t)_al < 0);                           \
-        if ((int8_t)_ah < 0) _ah -= 6;                                                                      \
+        uint32_t _r = _diff;                                    /* Right for digits over 9 as well */       \
+        if (_diff & 0x8000) _r -= 0x60;                                                                     \
+        if ((a & 15) < (_m & 15) + _c) _r -= 6;                                                             \
         fC = (_diff & 0xFF00) == 0;                                                                         \
         fV = (((a ^ _m) & (a ^ _diff)) >> 7) & 1;                                                           \
-        a = (((uint32_t)_ah << 4) | ((uint32_t)_al & 15)) & 0xFF;                                           \
+        a = _r & 0xFF;                                                                                      \
         opCycles++;                                                                                         \
     } else {                                                                                                \
         uint32_t _t = (a - _m - (fC ^ 1)) & 0xFFFF;                                                         \

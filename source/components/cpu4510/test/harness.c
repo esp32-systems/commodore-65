@@ -13,7 +13,9 @@
 //      time, with IRQ and NMI asserted at random. After each instruction the registers,
 //      the cycles, the writes (address, data and order) and any MAP must be the same.
 //      Except : eight of our 3.5MHz cycle counts are corrected from xemu's (see
-//      cpu_tables.c), so for those the difference must be the correction.
+//      cpu_tables.c), so for those the difference must be the correction. Nor is xemu's
+//      decimal SBC used : its V is C, which isn't what the C65 specification says. All of
+//      that instruction's answers are checked against sums done here.
 //
 //          harness [tests] [seed]
 //
@@ -151,10 +153,51 @@ static bool _CompareDisassembly(void) {
     return true;
 }
 
+/**
+ * @brief      Is it an SBC, of any mode ?
+ */
+static bool _IsSubtract(uint8_t op) {
+    return op == 0xF2 || ((op & 0xE3) == 0xE1);
+}
+
+/**
+ * @brief      Decimal SBC, for every A, operand and carry. The carry and overflow are those of the
+ *             binary subtraction, as the C65 specification has them, and N and Z are the answer's.
+ *             The answer is worked out as a number if both are decimal, and as a 6502 does if not.
+ */
+static bool _CheckDecimalSubtract(void) {
+    for (int i = 0;i < 0x20000;i++) {
+        const int a = i & 0xFF,m = (i >> 8) & 0xFF,borrow = 1 - (i >> 16);
+        const int difference = a - m - borrow,wide = (int8_t)a - (int8_t)m - borrow;
+        int want;
+        if ((a & 15) < 10 && a < 0xA0 && (m & 15) < 10 && m < 0xA0) {
+            const int n = ((a >> 4) * 10 + (a & 15) - (m >> 4) * 10 - (m & 15) - borrow + 100) % 100;
+            want = n / 10 * 16 + n % 10;
+        } else {
+            int low = (a & 15) - (m & 15) - borrow,high = (a >> 4) - (m >> 4);
+            if (low < 0) { low -= 6;high--; }
+            if (high < 0) high -= 6;
+            want = (high & 15) << 4 | (low & 15);
+        }
+        const int flags = (want & CPU_P_N) | (wide < -128 || wide > 127 ? CPU_P_V : 0) | (want == 0 ? CPU_P_Z : 0) |
+                          (difference >= 0 ? CPU_P_C : 0),all = CPU_P_N | CPU_P_V | CPU_P_Z | CPU_P_C;
+        memory[0x1000] = 0xE9;memory[0x1001] = m;
+        cpu4510.pc = 0x1000;cpu4510.a = a;cpu4510.p = CPU_P_D | CPU_P_I | (borrow ? 0 : CPU_P_C);
+        cpu4510.lines = 0;cpu4510.lastCycles = 2;cpu4510.mapInhibit = false;
+        CPUExecute(1);
+        if (cpu4510.a != want || (cpu4510.p & all) != flags) {
+            printf("Decimal $%02X - $%02X - %d : A %02X P %02X, not %02X %02X\n",a,m,borrow,cpu4510.a,cpu4510.p & all,want,flags);
+            return false;
+        }
+    }
+    printf("Decimal SBC is right for all 131,072 sums.\n");
+    return true;
+}
+
 int main(int argc,char *argv[]) {
     int tests = (argc > 1) ? atoi(argv[1]) : 20000;
     srand((argc > 2) ? atoi(argv[2]) : 42);
-    if (!_CompareDisassembly()) return 1;
+    if (!_CompareDisassembly() || !_CheckDecimalSubtract()) return 1;
     long instructions = 0;
     int opcodeCount[256] = { 0 };
 
@@ -186,6 +229,7 @@ int main(int argc,char *argv[]) {
             }
             if ((rand() & 63) == 0) { CPUNMI();cpu65.nmiEdge = 1; }
             uint16_t pc = cpu4510.pc;uint8_t op = memory[pc];
+            const bool isDecimal = (cpu4510.p & CPU_P_D) != 0;
             ours.writes = theirs.writes = ours.maps = theirs.maps = 0;
             ours.map = theirs.map = 0;
             int c1 = CPUExecute(1);
@@ -193,6 +237,10 @@ int main(int argc,char *argv[]) {
             if (!cpu4510.slow && correction[op] != 0 && c1 - c2 == correction[op]) {      // A corrected count :
                 c2 = c1;cpu65.op_cycles = c1;                                       // xemu's next interrupt
             }                                                                       // check uses ours.
+            if (isDecimal && _IsSubtract(op) && cpu65.pc == cpu4510.pc) {               // Checked above, so use ours.
+                const uint8_t e = cpu65.pf_e;
+                cpu65.a = cpu4510.a;cpu65_set_pf(cpu4510.p);cpu65.pf_e = e;
+            }
             opcodeCount[op]++;instructions++;
             if (!_Compare(c1,c2)) {
                 printf("Test %d, instruction %d : opcode $%02X at $%04X (%02X %02X %02X)\n",t,n,op,pc,

@@ -222,12 +222,14 @@ void CPUReset(void) {
 #define SBC(n) {                                                                                            \
     uint32_t _m = (n);                                                                                      \
     if (fD) {                                                                                               \
-        uint32_t _t = (a - (_m & 0x0F) - (fC ^ 1)) & 0xFFFF;                                                \
-        if ((_t & 0x0F) > (a & 0x0F)) _t = (_t - 6) & 0xFFFF;                                               \
-        _t = (_t - (_m & 0xF0)) & 0xFFFF;                                                                   \
-        if ((_t & 0xF0) > (a & 0xF0)) _t = (_t - 0x60) & 0xFFFF;                                            \
-        fV = fC = (_t <= a);                                                                                \
-        a = _t & 0xFF;                                                                                      \
+        const uint32_t _b = fC ^ 1,_t = (a - _m - _b) & 0xFFFF;     /* C and V are binary's */              \
+        int _lo = (int)(a & 0x0F) - (int)(_m & 0x0F) - (int)_b;                                             \
+        if (_lo < 0) _lo = ((_lo - 6) & 0x0F) - 0x10;                                                       \
+        int _hi = (int)(a & 0xF0) - (int)(_m & 0xF0) + _lo;                                                 \
+        if (_hi < 0) _hi -= 0x60;                                                                           \
+        fC = (_t < 0x100);                                                                                  \
+        fV = (((a ^ _t) & (a ^ _m)) >> 7) & 1;                                                              \
+        a = _hi & 0xFF;                                                                                     \
     } else {                                                                                                \
         uint32_t _t = (a - _m - (fC ^ 1)) & 0xFFFF;                                                         \
         fC = (_t < 0x100);                                                                                  \
