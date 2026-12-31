@@ -50,9 +50,11 @@ bool IMGDirectoryUpdate(IMAGE *img,IMGDIRPOS *pos,const uint8_t *entry);
 bool IMGDirectoryFree(IMAGE *img,IMGDIRPOS *pos);
 
 #define DRV_UNITS       (4)                                                         // 8 to 11
+#define DRV_EMPTY       "-"                                                         // Where a drive is with no disk in it
 
 uint8_t DRVTrap(int function,uint8_t a,uint8_t *st);                                // One of the KERNAL's routines, 0 to 7 : A, and ST's new bits
 void DRVReset(void);
-bool DRVInsert(int drive,const char *path);                                         // An image, or a directory (NULL : the top)
+bool DRVInsert(int drive,const char *path);                                         // An image, or a directory (NULL : the top), or DRV_EMPTY
+bool DRVIsEmpty(int drive);
 bool DRVIs1541Disk(int drive);                                                      // A D64 or G64
-const char *DRVWhere(int drive);                                                    // An image, or a directory (ending in /)
+const char *DRVWhere(int drive);                                                    // An image, or a directory (ending in /), or DRV_EMPTY

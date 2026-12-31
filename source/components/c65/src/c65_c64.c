@@ -200,6 +200,7 @@ static void _Look1541(void) {
 void C64Set1541(const uint8_t *rom) { rom1541 = rom; }
 
 void C65DiskChanged(void) {
+    if (D41Exists() && DRVIsEmpty(0)) { D41Insert(NULL);return; }                   // (The 1541 is still there.)
     if (D41Exists() && DRVIs1541Disk(0)) { D41Insert(DRVWhere(0));return; }
     _Look1541();
 }

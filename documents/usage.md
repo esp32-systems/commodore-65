@@ -26,7 +26,7 @@ In `source/c65` :
 | `-slowdrive` | C64 mode's 1541 loads as slowly as a real one |
 | `-fastdrive` | C64 mode's drive 8 isn't a 1541, so is faster |
 | `-8580` | The newer SIDs |
-| `-8` to `-11 <what>` | What is in that drive : a D64, D71, D81 or G64, or a directory |
+| `-8` to `-11 <what>` | What is in that drive : a D64, D71, D81 or G64, or a directory, or `-` for no disk |
 | `-load <file>` | A program on the PC : loaded and run |
 | `-type <text>` | Type this once BASIC is ready. `\n` is RETURN |
 | `-speed <n>` | 1 to 16 times, or 0 for flat out |
@@ -72,7 +72,7 @@ It changes the mode to start in, what C64 mode is, the disk in each drive, turbo
 
 - **Restart, and run "START"** is for the demo disk, whose menu that is.
 - **C64 mode is** "A C64", with a 6510, VIC-II and 1541, which games need, or "A real C65's", which is its 4510 and VIC-III. It changes at the next restart.
-- **Drives** can hold an image or a directory.
+- **Drives** can hold an image or a directory, or "(none)" : no disk.
 - **C64 mode's drive 8** is a real 1541, as slow as one, for a D64 or G64. "Fast, not a 1541" loads quicker, but games with their own loaders won't work.
 - **The 1541 loads** : "Quick LOAD" is as it starts. The 1541 opens the file, and the rest comes straight from the D64, in a second or two and not two minutes. Games' own loaders are still as slow as they were : "Quick, flat out" makes everything as fast as it can be while the drive is in use, music too. "As a real one" changes nothing.
 - **Display** (the board) is 50Hz or 60Hz. Scrolling is only smooth at 50Hz, but not every monitor shows it. RETURN twice restarts the board with the other. If it is 50Hz, press RETURN when you see it. If you don't, it goes back to 60Hz after 15 seconds.

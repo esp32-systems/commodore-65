@@ -374,10 +374,6 @@ def ScreenLines(link):
         lines.append("".join(chr(c + 0x40) if c < 0x20 else chr(c) if c < 0x40 else chr(c) if 0x41 <= c < 0x5B or 0x61 <= c < 0x7B else "." for c in row).rstrip())
     return lines
 
-def InDrive(link,drive,name = None):                                            # (A drive always has something : a directory, / for none.)
-    if name is not None and TakenOut(name): name = "/"
-    return Text(link.Command("DISK",drive,*([ Name(name) ] if name is not None else []),timeout = 60))
-
 def ShowRegisters(link,values):                                                 # The first says which CPU it is
     p = int(values[1 + REGISTERS.index("P")],16)
     print(("6510 : " if values[0] == "6" else "4510 : ") +

@@ -82,6 +82,8 @@ static uint32_t keysIn = 0,keysOut = 0;
 static bool browsing = false;                                                       // Choosing a file
 static int browsingFor = 0;                                                         // Which drive, 0 to 3
 static ENTRY *entries = NULL;                                                       // What is in the directory
+#define NO_DISK         "(none)"
+
 static int entryCount,entry,top;                                                    // How many, the one chosen, the first shown
 static char directory[FS_MAXFILENAMESIZE+1] = "";                                   // Where it is looking
 static char message[COLUMNS+1] = "";                                                // Said until the next key
@@ -129,7 +131,7 @@ static const char *_Last(const char *name) {                                    
     return (slash == NULL || slash[1] == '\0') ? name : slash + 1;
 }
 
-static void _Disk(int unit,char *buffer,int size) { snprintf(buffer,size,"%s",_Last(DRVWhere(unit))); }
+static void _Disk(int unit,char *buffer,int size) { snprintf(buffer,size,"%s",DRVIsEmpty(unit) ? "None" : _Last(DRVWhere(unit))); }
 static void _Disk8(char *buffer,int size) { _Disk(0,buffer,size); }
 static void _Disk9(char *buffer,int size) { _Disk(1,buffer,size); }
 static void _Disk10(char *buffer,int size) { _Disk(2,buffer,size); }
@@ -233,8 +235,8 @@ static const ITEM items[] = {
 // *******************************************************************************************
 
 //
-//      It lists the directories and the disk images, and "(this directory)" : a drive can be either. The
-//      C65 isn't reset.
+//      It lists the directories and the disk images, "(none)" and "(this directory)" : a drive can be any of them.
+//      The C65 isn't reset.
 //
 static int _Compare(const void *a,const void *b) {
     const ENTRY *ea = a,*eb = b;
@@ -269,6 +271,7 @@ static void _AddFound(const char *name,bool isDirectory,bool isWanted) {
 static void _ReadDirectory(void) {
     entryCount = entry = top = 0;
     _AddEntry("(this directory)",false);
+    _AddEntry(NO_DISK,false);
     if (strcmp(directory,"/") != 0) _AddEntry("..",true);
     int first = entryCount;
     int32_t h = FSOpenDirectory(directory);
@@ -287,7 +290,7 @@ static void _Browse(int what) {
     if (!STGIsAvailable()) { _Say("There is no storage");return; }
     if (entries == NULL) entries = malloc(sizeof(ENTRY) * MAX_ENTRIES);
     if (entries == NULL) { _Say("There is no memory for it");return; }
-    snprintf(directory,sizeof(directory),"%s",DRVWhere(what)); // It starts where the drive is.
+    snprintf(directory,sizeof(directory),"%s",DRVIsEmpty(what) ? "/" : DRVWhere(what)); // It starts where the drive is.
     char *slash = strrchr(directory,'/');
     slash[(slash == directory) ? 1 : 0] = '\0';
     _StartAtHome();
@@ -315,6 +318,7 @@ static void _ChooseEntry(void) {
     strcat(name,e->name);
     if (e->isDirectory) { strcpy(directory,name);_ReadDirectory();return; }         // Into one
     if (strcmp(e->name,"(this directory)") == 0) strcpy(name,directory);
+    if (strcmp(e->name,NO_DISK) == 0) strcpy(name,DRV_EMPTY);
     if (!DRVInsert(browsingFor,name)) { _Say("It can't be used");return; }
     if (browsingFor == 0) C65DiskChanged();
     settingsChanged = true;browsing = false;

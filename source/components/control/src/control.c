@@ -41,7 +41,7 @@
 //      SCREEN                      OK <columns> <rows> <data> : the text screen, as screen codes
 //      TURBO [n]                   OK <n> : 0 or 1
 //      TYPE <text>                 Type it, as the C65 has its keys
-//      DISK <unit> [<name>]        OK <name> : what is in a drive (8 to B) : an image, or a directory
+//      DISK <unit> [<name>]        OK <name> : what is in a drive (8 to B) : an image, a directory, or - for no disk
 //      1541                        OK <n> : its half track, 100 motor, 200 asleep, 400 there is one, and its PC
 //      PAUSE, RESUME               Stop and start the C65
 //      RUN <frames>                Run that many frames, then pause

@@ -75,6 +75,7 @@ typedef struct {
 typedef struct {
     char dir[PATH_SIZE];                                                            // The directory, "/" or "/a/b"
     bool inImage;IMAGE image;                                                       // In a disk image, in that directory
+    bool empty;                                                                     // There is no disk in it.
     CHANNEL channels[CHANNELS];
     uint8_t name[NAME_SIZE];int nameLength;int naming;                              // OPEN's name, for channel (or -1)
     uint8_t command[NAME_SIZE];int commandLength;                                   // Written to channel 15
@@ -678,6 +679,7 @@ static void _Open(UNIT *u,int channel,uint8_t *name,int length) {
     if (channel == 15) { _Command(u,name,length);return; }
     CHANNEL *c = &u->channels[channel];
     _CloseChannel(u,c);
+    if (u->empty) { _Status(u,74," DRIVE NOT READY",0,0);return; }
     if (length > 0 && name[0] == '$') {                                             // The directory : $, $0, $:name, $0:name
         int i = 1;
         while (i < length && name[i] >= '0' && name[i] <= '9') i++;
@@ -755,6 +757,7 @@ static bool _SetLocation(UNIT *u,const char *dir,const char *image) {
         _CloseAll(u);
         u->inImage = false;
     }
+    u->empty = false;
     snprintf(u->dir,PATH_SIZE,"%s",dir);
     return true;
 }
@@ -927,6 +930,8 @@ static void _Command(UNIT *u,uint8_t *text,int length) {
     int argLength = (colon >= 0) ? length - colon - 1 : length - 1;
     uint8_t c0 = _Fold(text[0]),c1 = length > 1 ? _Fold(text[1]) : 0;
 
+    const bool isReset = c0 == 'U' && (c1 == 'I' || c1 == 'J' || c1 == ':' || c1 == ';');
+    if (u->empty && !isReset) { _Status(u,74," DRIVE NOT READY",0,0);return; }
     if (c0 == 'C' && c1 == 'D') {                                                   // CD:path, CD/path/, CD_
         if (colon < 0) { arg = text + 2;argLength = length - 2; }
         _ChangeDirectory(u,arg,argLength);
@@ -1002,7 +1007,7 @@ static void _Command(UNIT *u,uint8_t *text,int length) {
             _OK(u);
         } else if (c2 == 'R' || c2 == 'W') _DirectSector(u,c2 == 'W',text + 3,length - 3);
         else _OK(u);
-    } else if (c0 == 'U' && (c1 == 'I' || c1 == 'J' || c1 == ':' || c1 == ';')) {   // UI, UJ : reset
+    } else if (isReset) {                                                           // UI, UJ : reset
         _CloseAll(u);
         _Status(u,73," C65 EMULATOR DRIVE V1.0",0,0);
     } else if (c0 == 'I' || c0 == 'V') {                                            // Initialise, validate : nothing to do.
@@ -1129,16 +1134,22 @@ uint8_t DRVTrap(int function,uint8_t a,uint8_t *st) {
 // *******************************************************************************************
 
 /**
- * @brief      Set where a unit is : a disk image, or a directory.
+ * @brief      Set where a unit is : a disk image, or a directory, or that it is empty.
  *
  * @param[in]  drive  0-3, units 8-11
- * @param[in]  path   A D64, D71 or D81 file, or a directory ; NULL is the top directory.
+ * @param[in]  path   A D64, D71 or D81 file, or a directory ; NULL is the top directory ; DRV_EMPTY is no disk.
  *
  * @return     false if it can't be used (the unit is where it was).
  */
 bool DRVInsert(int drive,const char *path) {
     if (drive < 0 || drive >= DRV_UNITS) return false;
     UNIT *u = &units[drive];
+    if (path != NULL && strcmp(path,DRV_EMPTY) == 0) {
+        _CloseAll(u);
+        u->inImage = false;u->empty = true;
+        LOG("Unit %d : no disk",drive + FIRST_UNIT);
+        return true;
+    }
     char full[PATH_SIZE];
     if (path == NULL || path[0] == '\0') path = "/";
     snprintf(full,sizeof(full),"%s%s",path[0] == '/' ? "" : "/",path);
@@ -1157,15 +1168,17 @@ bool DRVInsert(int drive,const char *path) {
     return ok;
 }
 
+bool DRVIsEmpty(int drive) { return units[drive].empty; }
 bool DRVIs1541Disk(int drive) { return units[drive].inImage && (units[drive].image.type == IMG_D64 || units[drive].image.type == IMG_G64); }
 
 /**
- * @brief      Where a unit is : a disk image, or a directory (ending in /).
+ * @brief      Where a unit is : a disk image, or a directory (ending in /), or DRV_EMPTY.
  */
 const char *DRVWhere(int drive) {
     static char buffer[PATH_SIZE+1];
     if (drive < 0 || drive >= DRV_UNITS) return "";
     UNIT *u = &units[drive];
+    if (u->empty) return DRV_EMPTY;
     if (u->inImage) return u->image.path;
     snprintf(buffer,sizeof(buffer),"%s%s",u->dir,strcmp(u->dir,"/") == 0 ? "" : "/");
     return buffer;
