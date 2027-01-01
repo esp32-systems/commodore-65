@@ -37,7 +37,7 @@ In `source/c65` :
 
 ## The board
 
-Put disks on the SD card, in `/commodore-65`. The drives start there, if it exists.
+Put disks on the SD card, in `/software/commodore-65`. The drives start there, if it exists.
 
 ## Keys that aren't the C65's
 

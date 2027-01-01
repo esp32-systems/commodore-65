@@ -1192,7 +1192,7 @@ void DRVReset(void) {
     static bool first = true;
     for (int i = 0;i < DRV_UNITS;i++) {
         UNIT *u = &units[i];
-        if (first) { strcpy(u->dir,_IsDirectory("/commodore-65") ? "/commodore-65" : "/");u->inImage = false; }
+        if (first) { strcpy(u->dir,_IsDirectory("/software/commodore-65") ? "/software/commodore-65" : "/");u->inImage = false; }
         _CloseAll(u);
         u->naming = -1;u->commandLength = 0;
         _Status(u,73," C65 EMULATOR DRIVE V1.0",0,0);
