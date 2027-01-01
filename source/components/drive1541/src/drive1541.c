@@ -33,7 +33,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "common_module.h"
-#include "via_module.h"
+#include "6522.h"
 #include "drive1541_module.h"
 #include "disk1541.h"
 #include "cpu6502.h"
