@@ -20,6 +20,8 @@ In `source/c65` :
 
 | Option | |
 | --- | --- |
+| `<file>` | Start this file, from anywhere on the PC. It can be before or after the options |
+| `-start <file>` | Start one that is on the storage |
 | `-c65` `-c64` | Start in this mode |
 | `-4510` | C64 mode as a real C65's : its 4510 and VIC-III, not a C64 |
 | `-turbo` | The CPU as fast as it will go |
