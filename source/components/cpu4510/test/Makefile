@@ -16,7 +16,7 @@ XEMU = $(BUILD)/xemu-$(XEMU_VERSION)
 LIB = ../..
 
 CFLAGS = -O2 -Wall -Wno-unused-variable -Wno-unused-but-set-variable -DRUNTIME \
-         -I../include -I$(LIB)/common/include
+         -I../include -I$(LIB)/common/include -I$(LIB)/../shared/systems/common/include
 
 all: test
 
