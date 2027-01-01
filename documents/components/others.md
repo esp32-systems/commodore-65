@@ -6,4 +6,4 @@ From `commodore-128`, unchanged or nearly : `cpu6502`, `via`, `display`, `keyboa
 - `source/c65/main.c` has the options and the main loop, `input.c` the special keys, joysticks and mouse, `menu.c` the menu, and `settings.c` what is kept.
 - `control` answers `scripts/control.py`, by USB or by TCP. Its commands are in the heading of `control.c`.
 - `cpu65c02` is only here for its tests.
-- A new library file goes in both `source/components/CMakeLists.txt` and `source/runtime/CMakeLists.txt`.
+- A new library file goes in `source/components/parts.cmake`, for the board and the PC.

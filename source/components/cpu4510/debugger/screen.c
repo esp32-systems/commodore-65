@@ -55,11 +55,9 @@ static __attribute__((noinline)) void _Text(int col,int row,const char *text,int
     }
 }
 
-static void _Hex(int col,int row,uint32_t value,int digits,int colour,int background) {
-    char buffer[12];
-    snprintf(buffer,sizeof(buffer),"%0*X",digits,(unsigned)value);
-    _Text(col,row,buffer,colour,background);
-}
+#define DBG_OWN_Fields
+#define DBG_NO_Fields
+#include "debugger_screen_shared.h"
 
 //
 //      A name, and its value.
@@ -67,18 +65,6 @@ static void _Hex(int col,int row,uint32_t value,int digits,int colour,int backgr
 static void _Named(int column,int row,const char *name,const char *value) {
     _Text(column,row,name,DBG_ADDRESS,DBG_BACKGROUND);
     _Text(column + VALUE,row,value,DBG_DATA,DBG_BACKGROUND);
-}
-
-/**
- * @brief      Make an instruction lower case, but not its hexadecimal numbers.
- */
-static void _LowerCase(char *s) {
-    bool isNumber = false;
-    for (;*s != '\0';s++) {
-        if (*s == '$') isNumber = true;
-        else if (!isxdigit((uint8_t)*s)) isNumber = false;
-        if (!isNumber) *s = tolower((uint8_t)*s);
-    }
 }
 
 /**

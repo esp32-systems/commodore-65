@@ -65,44 +65,8 @@ static uint32_t lastKeyCheck,lastDraw;
 static volatile bool pressed[256];                                                  // Since they were last looked at : DBGKeyPressed()
 static bool hit[256];                                                               // Those that were, at this look
 
-/**
- * @brief      The machine's part : reading memory, its own lines, and resetting it.
- */
-void DBGSetMachine(uint8_t (*peek)(uint16_t address),DBGINFOFUNCTION info,void (*reset)(void)) {
-    dbgPeek = peek;dbgInfo = info;machineReset = reset;
-}
-
-/**
- * @brief      The machine's memory in pages, for the dump to show.
- *
- * @param[in]  read   Reads a page
- * @param[in]  pages  How many there are
- * @param[in]  first  The one shown first
- */
-void DBGSetPages(uint8_t (*read)(int page,uint16_t offset),int pages,int first) {
-    pageRead = read;pageCount = pages;pageShown = first;
-}
-
-/**
- * @return     A byte for the memory dump.
- */
-uint8_t DBGReadData(uint16_t address) {
-    return (dbg.page >= 0) ? pageRead(dbg.page,address) : dbgPeek(address);
-}
-
-void DBGSetIdle(void (*function)(void)) { idle = function; }
-
-void DBGStartStopped(void) {
-    startStopped = true;
-}
-
-bool DBGIsShowing(void) {
-    return dbg.showing;
-}
-
-bool DBGIsStopped(void) {
-    return !dbg.running;
-}
+static int patchCount = 0;
+#include "debugger_shared.h"
 
 // *******************************************************************************************
 //
@@ -118,7 +82,6 @@ static int _RunCPU(int cycles) { return C64IsOn() ? C64CPUExecute(cycles) : CPUE
 //      The 6510 looks for its breakpoints itself. The 4510's are CLV, written over what is there.
 //
 static struct { uint8_t *where;uint8_t original; } patches[2];
-static int patchCount = 0;
 
 static void _Patch(int address) {
     if (address < 0) return;
@@ -138,12 +101,6 @@ static void _SetBreaks(bool on) {
     if (anyBreaks) cpu6510.lines |= M65_LINE_BREAK; else cpu6510.lines &= ~M65_LINE_BREAK;
     cpu4510.breakEnabled = anyBreaks;
     if (on && !C64IsOn()) { _Patch(dbg.breakpoint);_Patch(dbg.stepBreakpoint); }
-}
-
-static void _Redraw(void) {
-    DBGDrawScreen();
-    DBGPlatformShow();
-    lastDraw = COMClock();
 }
 
 /**
@@ -206,24 +163,6 @@ int DBGStepOverAddress(uint16_t address) {
 static const uint8_t hexKeys[16] = {
     KEY_0,KEY_1,KEY_2,KEY_3,KEY_4,KEY_5,KEY_6,KEY_7,KEY_8,KEY_9,KEY_A,KEY_B,KEY_C,KEY_D,KEY_E,KEY_F
 };
-
-/**
- * @brief      A key has been pressed. (This is in the keyboard's task.) It is kept until the debugger looks, so one that is
- *             let go again before that isn't missed.
- *
- * @param[in]  code  Its USB code
- */
-void DBGKeyPressed(uint8_t code) { pressed[code] = true; }
-
-/**
- * @brief      Take the keys pressed since last time, into hit[].
- */
-static void _TakeKeys(void) {
-    for (int i = 0;i < 256;i++) {
-        hit[i] = pressed[i];
-        if (hit[i]) pressed[i] = false;
-    }
-}
 
 /**
  * @brief      Check the keys (at most once a millisecond), acting on those that have gone
