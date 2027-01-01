@@ -14,7 +14,7 @@ This is a summary of the improvements made beyond a stock machine.
 | :-: | --- |
 | **1MB of expansion RAM** | As the C65's RAM expansion card would give it ("1024K EXPANSION RAM" at start up, BANK 8-15 in BASIC). On the board it is in the PSRAM. |
 | **Disk images, not disks** | The four drives take D64, D71 and D81 disk images, or a directory, from the SD card. DIR, DLOAD, DSAVE and the rest work on them as on real disks; what is written is in the file at once. |
-| **The menu** | Print Screen opens it, over the C65's screen : the disk in each drive, the mode to start in, turbo, the speed, the joysticks, the SIDs and the volume. The C65 stops while it is open. |
+| **The menu** | Ctrl-F11 opens it, over the C65's screen : the disk in each drive, the mode to start in, turbo, the speed, the joysticks, the SIDs and the volume. The C65 stops while it is open. |
 | **C64 mode** | It is a C64 : a 6510 with the undocumented instructions, a VIC-II timed to the cycle, and a 1541 with its own CPU, from the Commodore 128 emulator. So games with fast loaders work. `-4510`, or the menu, has a real C65's C64 mode. |
 | **Turbo** | `POKE 0,65`, as on a MEGA65 : only the CPU is faster, up to 40MHz on a PC. `POKE 0,64` stops it. |
 | **Flat out** | Runs as fast as it can, rather than at the C65's speed : about 1.6 times on the board, 20 times or more on a PC. From the menu, `-speed 0`, or a program (`POKE $D6FF,1`). |

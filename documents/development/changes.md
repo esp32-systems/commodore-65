@@ -2,6 +2,12 @@
 
 What has changed, newest first, from the commits (their ids are in brackets) ; `git log` has the details. Speeds are the board's.
 
+## 1st January 2027 : version 1.8
+
+- **Ctrl-F11 opens the menu**, and closes it. It was Print Screen, which Windows and Linux use for a picture of the screen. Print Screen is now an ordinary key.
+- **The Windows and Linux downloads have `control.py`**, which works the emulator from a script or the command line. It needs Python 3. `control.md` has its commands.
+- `install.md` explains the launcher, which keeps several emulators on the board.
+
 ## 1st January 2027 : version 1.7
 
 - **On the SD card, everything but the ROMs is in `/software/commodore-65`**, which was `/commodore-65`. Move yours, or it won't find them. That is the games, the disks, and the settings. The ROMs stay in `/systems/roms/commodore-65`.

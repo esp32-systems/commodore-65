@@ -45,7 +45,7 @@ Put disks on the SD card, in `/software/commodore-65`. The drives start there, i
 
 | | |
 | --- | --- |
-| Print Screen | The menu |
+| Ctrl-F11 | The menu |
 | Ctrl-F12 | Turbo, on or off |
 | Ctrl-Escape | Restart, in the mode the menu says |
 | Scroll Lock | The debugger |
@@ -175,7 +175,7 @@ There is one breakpoint. Memory and addresses are as the CPU sees them now (MAP 
 
 ## Controlling it from the PC
 
-`source/scripts/control.py` controls the emulator from a PC while it runs : the board, over its USB-C cable, or with `-r` the PC version, if that was started with `-control`. It copies files, starts programs, presses keys, takes pictures, reads and changes memory, and measures the speed. [control.md](control.md) has all its commands, as `-h` does.
+`source/scripts/control.py` controls the emulator from a PC while it runs : the board, over its USB-C cable, or with `-r` the PC version, if that was started with `-control`. In the Windows and Linux downloads it is beside the emulator, as `control.py`, and needs Python 3. It copies files, starts programs, presses keys, takes pictures, reads and changes memory, and measures the speed. [control.md](control.md) has all its commands, as `-h` does.
 
 ```
 control.py newdisk games.d81 "GAMES" 01        a new disk

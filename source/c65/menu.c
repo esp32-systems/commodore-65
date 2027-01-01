@@ -9,12 +9,12 @@
 // *******************************************************************************************
 // *******************************************************************************************
 //
-//      Print Screen opens it, over the C65's display, and the C65 stops (and is silent) while it is open.
+//      Ctrl-F11 opens it, over the C65's display, and the C65 stops (and is silent) while it is open.
 //
 //          Up, down                        Move
 //          Return                          Do what is chosen, or change it
 //          Left, right                     Change it
-//          Print Screen or Escape          Close it
+//          Ctrl-F11 or Escape          Close it
 //
 //      The keyboard's handler only puts keys in a queue. They are used by the task that runs the C65, so
 //      nothing changes in the middle of a frame. (From the Spectrum Next emulator's next_menu.c.)
@@ -418,7 +418,7 @@ bool MENUpdate(void) {
             continue;
         }
         #endif
-        if (code == KEY_SYSRQ) { if (open) _Close(); else _Open(); }
+        if (code == KEY_MENU) { if (open) _Close(); else _Open(); }
         else if (open) {
             changed = true;message[0] = '\0';
             if (browsing) _BrowseKey(code); else _MenuKey(code);

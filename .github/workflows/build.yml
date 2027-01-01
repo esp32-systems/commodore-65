@@ -64,8 +64,10 @@ jobs:
         run: |
           mkdir -p out && cp build/c65 LICENSE NOTICE documents/*.md out/
           cp -L ~/sdl/lib/libSDL3.so.0 out/
+          cp source/shared/scripts/control.py source/scripts/machine.py out/
           patchelf --set-rpath '$ORIGIN' out/c65
           out/c65 --help
+          python3 -B out/control.py -h >/dev/null
           tar czf c65-linux.tar.gz --transform 's,^out,c65,' out
       - uses: actions/upload-artifact@v7
         with: { name: c65-linux, path: c65-linux.tar.gz, if-no-files-found: error }
@@ -82,6 +84,7 @@ jobs:
         run: |
           make -C source/c65 windows
           cp LICENSE NOTICE documents/*.md build/windows/
+          cp source/shared/scripts/control.py source/scripts/machine.py build/windows/
       - uses: actions/upload-artifact@v7
         with: { name: c65-windows, path: build/windows, if-no-files-found: error }
 
@@ -95,7 +98,7 @@ jobs:
       - name: It runs, and asks for its ROMs
         shell: bash
         run: |
-          cd c65 && ./c65.exe --help
+          cd c65 && ./c65.exe --help && python -X utf8 -B control.py -h >/dev/null
           mkdir card && ./c65.exe -storage card -headless -frames 5 >log.txt 2>&1 && exit 1
           cat log.txt && grep "ROMs are needed" log.txt
 
