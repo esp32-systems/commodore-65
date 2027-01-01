@@ -12,9 +12,9 @@
 | `components/c65` (`c65_machine.c`, `c65_io.c`, `c65_fdc.c`, `c65_keyboard.c`), `vic3`, `cpu4510`, `dma` | Adapted from xemu's C65, by LGB (Gábor Lénárt), https://github.com/lgblgblgb/xemu. **GPL v2 or later** |
 | `components/cpu6502` | Partly from xemu |
 | `components/vic2e` | What it does started from xemu's |
-| `components/display/src/lt8912b.c`, `esp_lcd_lt8912b.h` | Espressif's HDMI bridge driver, Apache 2.0 |
-| `components/common/src/font.c` | The debugger's and menu's font, from the Neo6502 firmware, MIT |
-| `components/storage/src/usbkey.c` | By Veselin Sladkov and the owner. It has no licence notice |
+| `source/shared/systems/display/src/lt8912b.c`, `esp_lcd_lt8912b.h` | Espressif's HDMI bridge driver, Apache 2.0 |
+| `source/shared/systems/common/src/font.c` | The debugger's and menu's font, from the Neo6502 firmware, MIT |
+| `source/shared/systems/storage/src/usbkey.c` | By Veselin Sladkov and the owner. It has no licence notice |
 | TinyUSB, ESP-IDF, esp_codec_dev | Downloaded when building |
 
 ## From the owner's other projects
