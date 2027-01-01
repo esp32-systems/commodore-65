@@ -59,7 +59,7 @@ jobs:
       - name: Build
         run: CMAKE_PREFIX_PATH="$HOME/sdl" make -C source/c65 emulator
       - name: Test the parts that need no ROMs
-        run: make -C source/shared/parts/6502/test test && for part in sid cpu4510; do make -C source/components/$part/test test; done
+        run: make -C source/shared/parts/6502/test test && make -C source/shared/parts/sid/test test && for part in cpu4510; do make -C source/components/$part/test test; done
       - name: Put it together
         run: |
           mkdir -p out && cp build/c65 LICENSE NOTICE documents/*.md out/

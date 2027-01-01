@@ -509,7 +509,7 @@ void C65Reset(C65START start) {
     c65Memory[0] = c65Memory[1] = 0xFF;
     mapMask = mapLow = mapHigh = 0;
     VIC3Reset();
-    CIAReset(&cia1);CIAReset(&cia2);
+    CIASet8521(true);CIAReset(&cia1);CIAReset(&cia2);
     DMAReset();
     _SetSIDs(false);SIDReset(c65Clock);
     C65FDCReset();

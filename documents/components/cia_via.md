@@ -1,4 +1,4 @@
-# components/cia and via : the timers and ports
+# shared/parts/cia and via : the timers and ports
 
 `cia` is the 6526, two in the computer. `via` is the 6522, two in the 1541. Timers aren't counted : they have the time they next go past 0.
 

@@ -1,4 +1,4 @@
-# components/sid : the sound
+# shared/parts/sid : the sound
 
 Writes are put in a queue with their times, on core 0. The sound task on core 1 plays them about 36ms later.
 

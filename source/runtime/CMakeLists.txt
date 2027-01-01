@@ -65,8 +65,8 @@ if (NOT EXISTS ${SHARED_DIR}/common)
 endif()
 
 include_directories(${LIBDIR}/include)
-foreach(part common display usb keyboard hid sound storage roms network 6522 cpu4510 cpu6502 cpu65c02 cia dma vic2e vic3 c65 drives drive1541 sid control)
-    if (EXISTS ${LIBDIR}/${part})
+foreach(part common display usb keyboard hid sound storage roms network 6522 cpu4510 6502 65c02 cia dma vic-iie vic3 c65 drives drive1541 sid control)
+    if (EXISTS ${LIBDIR}/${part}/src)
         include_directories(${LIBDIR}/${part}/include)
     elseif (EXISTS ${SHARED_DIR}/${part})
         include_directories(${SHARED_DIR}/${part}/include)
@@ -123,17 +123,17 @@ file(GLOB_RECURSE SHARED_LIB
     "${SHARED_DIR}/hid/src/*.c"
     "${SHARED_DIR}/roms/src/*.c"
     "${PARTS_DIR}/6522/src/*.c"
-    "${LIBDIR}/cpu6502/src/*.c"
+    "${PARTS_DIR}/6502/src/*.c"
     "${LIBDIR}/cpu4510/src/*.c"
-    "${LIBDIR}/cpu65c02/src/*.c"
-    "${LIBDIR}/cia/src/*.c"
-    "${LIBDIR}/vic2e/src/*.c"
+    "${PARTS_DIR}/65c02/src/*.c"
+    "${PARTS_DIR}/cia/src/*.c"
+    "${PARTS_DIR}/vic-iie/src/*.c"
     "${LIBDIR}/vic3/src/*.c"
     "${LIBDIR}/dma/src/*.c"
     "${LIBDIR}/c65/src/*.c"
     "${LIBDIR}/drives/src/*.c"
-    "${LIBDIR}/drive1541/src/*.c"
-    "${LIBDIR}/sid/src/*.c"
+    "${PARTS_DIR}/drive1541/src/*.c"
+    "${PARTS_DIR}/sid/src/*.c"
     "${LIBDIR}/control/src/*.c"
     "${SHARED_DIR}/network/src/network.c")
 if (CPU_DEBUGGER)

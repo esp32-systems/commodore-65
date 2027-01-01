@@ -11,7 +11,7 @@
 # *******************************************************************************************
 
 list(APPEND APP_SOURCES
-    ${LIBDIR}/cpu65c02/test/dormann.c
-    ${LIBDIR}/cpu65c02/test/memory_flat.c
-    ${LIBDIR}/cpu65c02/test/memory_x16.c)
-include_directories(${LIBDIR}/cpu65c02/test)
+    ${LIBDIR}/../shared/parts/65c02/test/dormann.c
+    ${LIBDIR}/../shared/parts/65c02/test/memory_flat.c
+    ${LIBDIR}/../shared/parts/65c02/test/memory_x16.c)
+include_directories(${LIBDIR}/../shared/parts/65c02/test)

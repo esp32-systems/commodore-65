@@ -573,7 +573,7 @@ void C64Start(void) {
     accessTime = keysTime = clock;
     isOn = true;
     vic.cycles = LINE;vic.lines = LINES;vic.ends = SPRITES_AT;
-    CIAReset(&cia1);CIAReset(&cia2);
+    CIASet8521(true);CIAReset(&cia1);CIAReset(&cia2);
     C64MemoryStart();
     for (int i = 0;i < C64_CHIP_CODE;i++) C64SetChipCode(i,0);
     VICReset();

@@ -1,4 +1,4 @@
-# components/vic2e : C64 mode's VIC
+# shared/parts/vic-iie : C64 mode's VIC
 
 The C128's, unchanged. C64 mode uses it as a C64's : `c65_c64.c` hides the registers from `$D02F` up, which only a C128 has.
 
